@@ -1,0 +1,53 @@
+{
+ "refused": "this order file cannot be used yet:\n- no order number column found: no column's name says it, and no column's cells look like one. Name it with --column \"order=<header>\".\n- Is the product in \"<img src=x onerror=alert(1)>Zorp\" (<b>B-1</b>, B-2) or \"Quux<script>alert(2)</script>\" (BOOT-41, <svg onload=alert(3)>)? Add --column \"sku=<img src=x onerror=alert(1)>Zorp\" to say so.",
+ "header": [
+  "<img src=x onerror=alert(1)>Zorp",
+  "Quux<script>alert(2)</script>",
+  "Baz",
+  "Zeit"
+ ],
+ "ask": [
+  {
+   "field": "order",
+   "label": "order number",
+   "candidates": [],
+   "best": null,
+   "option": null
+  },
+  {
+   "field": "sku",
+   "label": "product",
+   "candidates": [
+    {
+     "column": "<img src=x onerror=alert(1)>Zorp",
+     "why": "its cells change from row to row of an order",
+     "samples": [
+      "<b>B-1</b>",
+      "B-2"
+     ]
+    },
+    {
+     "column": "Quux<script>alert(2)</script>",
+     "why": "its cells change from row to row of an order",
+     "samples": [
+      "BOOT-41",
+      "<svg onload=alert(3)>"
+     ]
+    }
+   ],
+   "best": "<img src=x onerror=alert(1)>Zorp",
+   "option": {
+    "sku": "<img src=x onerror=alert(1)>Zorp"
+   }
+  }
+ ],
+ "words": {
+  "en": {
+   "refused": "- No column looks like the order number: no column's name says it, and no column's cells look like one.\n- Is the product in \"<img src=x onerror=alert(1)>Zorp\" (<b>B-1</b>, B-2) or \"Quux<script>alert(2)</script>\" (BOOT-41, <svg onload=alert(3)>)?"
+  },
+  "ko": {
+   "refused": "- 주문 번호처럼 보이는 열이 없습니다: 이름도, 칸의 값도 그렇게 보이는 열이 없습니다.\n- \"<img src=x onerror=alert(1)>Zorp\" (<b>B-1</b>, B-2), \"Quux<script>alert(2)</script>\" (BOOT-41, <svg onload=alert(3)>) 중 어느 열이 상품 코드인가요?"
+  }
+ },
+ "source": "node lab/cli.js people src/ask/examples/columns.csv"
+}

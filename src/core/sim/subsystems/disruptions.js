@@ -225,7 +225,7 @@ class DisruptionMethods {
       p.tracker.pendingTrips++;
     }
     const drop = p.waypoints[p.waypoints.length - 1], io = { x: this.io.x, z: this.io.z, stopIndex: -1 };
-    const plan = kept.length ? planWaveRoute(kept, this.supportPoints, this.T, this.io, drop) :
+    const plan = kept.length ? planWaveRoute(kept, this.floor, this.T, this.io, drop) :
       { orderedStops: [], waypoints: [io, { x: drop.x, z: this.io.z, stopIndex: -1 }, { x: drop.x, z: drop.z, stopIndex: -1 }] };
     const done = p.orderedStops.slice(0, p.stopCursor);
     p.orderedStops = done.concat(plan.orderedStops);

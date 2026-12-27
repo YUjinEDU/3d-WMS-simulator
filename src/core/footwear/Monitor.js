@@ -5,6 +5,8 @@ import { bindRoles } from "./RolePanel";
 import { bindTerminal } from "./TerminalWindow";
 import { exportRows } from "./csv";
 import { bundle } from "../session/findings";
+import { t, getLang, has } from "../words";
+import { switchButton } from "../words/dom";
 
 function element(tag,label) {
   const el=document.createElement(tag);
@@ -17,9 +19,9 @@ function button(label,action) {
   b.onclick=action;
   return b;
 }
-const compare = new Intl.Collator("ko",{numeric:true});
+const compare = new Intl.Collator(getLang(),{numeric:true});
 // Header groups. The screens of a group are picked in the title row of the screen itself.
-const groups = {work:["작업","workers","tasks","refill"], goods:["주문 · 재고","orders","stock"], study:["분석","waits","findings","log"]};
+const groups = {work:[t("mon.group.work"),"workers","tasks","refill"], goods:[t("mon.group.goods"),"orders","stock"], study:[t("mon.group.study"),"waits","findings","log"]};
 const groupOf = key=>Object.keys(groups).find(g=>groups[g].includes(key,1));
 const group = (title,items)=>'<h3>'+title+'</h3>'+items.map(k=>'<button data-module="'+k+'">'+views[k].name+'</button>').join("");
 
@@ -29,55 +31,56 @@ export function bindMonitor(w,panel) {
   el.className="wm_monitor";
   el.innerHTML=`
     <header class="wm_header">
-      <button data-tree title="업무 메뉴 접기 / 펼치기" aria-expanded="true">☰</button>
+      <button data-tree title="${t("mon.menu.tip")}" aria-expanded="true">☰</button>
       <b>WMS</b>
-      <div class="wm_tabs" role="navigation" aria-label="바로가기">
-        <button data-tab="scene">3D 현장</button><button data-tab="floor">평면도</button>
+      <div class="wm_tabs" role="navigation" aria-label="${t("mon.shortcuts")}">
+        <button data-tab="scene">${t("mon.scene")}</button><button data-tab="floor">${t("mon.floor")}</button>
         ${Object.entries(groups).map(([k,[name]])=>'<button data-group="'+k+'">'+name+'</button>').join("")}
       </div>
       <span data-depot></span>
-      <button data-mobile>조작</button>
-      <button data-home>센터 변경</button>
-      <button data-terminal title="피커 한 명의 PDA 화면을 띄워 둡니다">PDA</button>
-      <button data-sessions>기록 · 실험</button>
-      <button data-view-all>화면 확대</button>
+      <button data-mobile>${t("mon.mobile")}</button>
+      <button data-home>${t("mon.home")}</button>
+      <button data-terminal title="${t("mon.pda.tip")}">PDA</button>
+      <button data-sessions>${t("ws.session")}</button>
+      <button data-view-all>${t("mon.enlarge")}</button>
     </header>
-    <nav aria-label="업무 메뉴">
-      <h3>창고 현황</h3><button data-scene>3D 현장</button><button data-floor>평면도</button><button data-office>관리자 사무실</button>
-      ${group("현장 운영",["workers","waits","orders","tasks"])}
-      ${group("재고 관리",["stock","refill"])}
-      ${group("이력 조회",["log","findings"])}
-      <h3>실행 도구</h3>
-      <button data-disruptions>장애 실험</button><button data-note>관찰 기록</button><button data-options>운영 설정</button>
-      <details class="wm_legend"><summary>표시 설정 · 데이터</summary></details>
+    <nav aria-label="${t("mon.nav")}">
+      <h3>${t("mon.nav.status")}</h3><button data-scene>${t("mon.scene")}</button><button data-floor>${t("mon.floor")}</button><button data-office>${t("mon.office")}</button>
+      ${group(t("mon.nav.floor"),["workers","waits","orders","tasks"])}
+      ${group(t("mon.nav.stock"),["stock","refill"])}
+      ${group(t("mon.nav.history"),["log","findings"])}
+      <h3>${t("mon.nav.tools")}</h3>
+      <button data-disruptions>${t("mon.disruptions")}</button><button data-note>${t("mon.note")}</button><button data-options>${t("ws.sec.settings")}</button>
+      <details class="wm_legend"><summary>${t("mon.legend")}</summary></details>
     </nav>
     <div class="wm_sheet">
       <div class="wm_head"><strong data-name></strong>
-        <div class="wm_sub" role="navigation" aria-label="세부 화면">${Object.values(groups).flatMap(g=>g.slice(1)).map(k=>'<button data-tab="'+k+'">'+views[k].name+'</button>').join("")}</div><span data-count></span><span role="status" data-watch-alert></span>
-        <button data-toggle-run></button><button data-enlarge>목록 확대</button><button data-download>CSV 저장</button>
+        <div class="wm_sub" role="navigation" aria-label="${t("mon.subnav")}">${Object.values(groups).flatMap(g=>g.slice(1)).map(k=>'<button data-tab="'+k+'">'+views[k].name+'</button>').join("")}</div><span data-count></span><span role="status" data-watch-alert></span>
+        <button data-toggle-run></button><button data-enlarge>${t("mon.enlarge.list")}</button><button data-download>${t("mon.csv")}</button>
       </div>
       <div class="wm_plan"></div>
       <form class="wm_query">
-        <label>검색어 <input type="search" placeholder="번호, 위치, SKU" maxlength="80"></label>
-        <label data-filter-label>상태 <select aria-label="조회 상태"></select></label>
-        <button class="primary">조회</button><button type="button" data-clear>초기화</button>
-        <label><input type="checkbox" data-live checked> 자동 갱신</label>
+        <label>${t("mon.search")} <input type="search" placeholder="${t("mon.search.placeholder")}" maxlength="80"></label>
+        <label data-filter-label>${t("mon.state")} <select aria-label="${t("mon.state.label")}"></select></label>
+        <button class="primary">${t("mon.go")}</button><button type="button" data-clear>${t("ws.reset")}</button>
+        <label><input type="checkbox" data-live checked> ${t("mon.live")}</label>
       </form>
-      <div class="wm_rows" tabindex="0" aria-label="조회 결과"><table><thead></thead><tbody></tbody></table></div>
-      <div class="wm_pages"><span data-stamp></span><button data-prev>이전</button><span data-page></span><button data-next>다음</button></div>
+      <div class="wm_rows" tabindex="0" aria-label="${t("mon.results")}"><table><thead></thead><tbody></tbody></table></div>
+      <div class="wm_pages"><span data-stamp></span><button data-prev>${t("mon.prev")}</button><span data-page></span><button data-next>${t("mon.next")}</button></div>
       <section class="wm_detail"><div class="wm_links"></div><div class="wm_lines"></div></section>
     </div>
-    <footer><span>연구용 시뮬레이션 · 재고는 합성값</span><span data-tip></span></footer>`;
+    <footer><span>${t("mon.footer")}</span><span data-tip></span></footer>`;
   root.appendChild(el);
   const q = s=>el.querySelector(s);
   const legend=document.getElementById("DepotInfo");
   q(".wm_legend").append(legend);
-  q(".wm_legend").append(button("배치 다시 불러오기",()=>{
-    if (!w.sim.tickCount || confirm("현재 실행을 초기화하고 배치를 다시 불러올까요? 저장하지 않은 기록은 사라집니다.")) {
-      document.getElementById("Reload").click();
+  q(".wm_legend").append(button(t("mon.reload"),()=>{
+    if (!w.sim.tickCount || confirm(t("mon.reload.confirm"))) {
+      w.reloadLayout();
     }
   }));
-  q("[data-depot]").textContent=w.meta.strategy+" 배치";
+  q("[data-depot]").textContent=t("mon.depot", { strategy: has("page.storage." + w.meta.strategy) ? t("page.storage." + w.meta.strategy) : w.meta.strategy });
+  q(".wm_header").append(switchButton({ confirmText: t("lang.switch.confirm") }));
   q("[data-home]").onclick=()=>legend.querySelector("button").click();
   q("[data-sessions]").onclick=()=>panel.querySelector("[data-session]").click();
   const input=q("input[type=search]"), filter=q("select"), live=q("[data-live]");
@@ -99,7 +102,7 @@ export function bindMonitor(w,panel) {
     if (w.onResize && (w.renderer.domElement.clientWidth!==w.container.clientWidth ||
         w.renderer.domElement.clientHeight!==w.container.clientHeight)) w.onResize();
     const expanded=root.classList.contains("wm_full"), shown=!expanded ? "scene" : planning ? "floor" : view;
-    q("[data-enlarge]").textContent=expanded?"3D와 함께 보기":"목록 확대";
+    q("[data-enlarge]").textContent=expanded?t("mon.with3d"):t("mon.enlarge.list");
     const group=groupOf(view);
     for (const b of el.querySelectorAll(".wm_tabs [data-tab]")) b.setAttribute("aria-current",String(b.dataset.tab===shown));
     for (const b of el.querySelectorAll("[data-group]")) b.setAttribute("aria-current",String(b.dataset.group===groupOf(shown)));
@@ -121,8 +124,8 @@ export function bindMonitor(w,panel) {
     root.classList.remove("wm_mobile_panel","wm_wide","crew_active");
     root.classList.add("wm_full");
     plan(true);
-    q("[data-name]").textContent="평면도";
-    q("[data-tip]").textContent="표식이나 구역을 선택하면 상세 정보가 표시됩니다.";
+    q("[data-name]").textContent=t("mon.floor");
+    q("[data-tip]").textContent=t("mon.floor.hint");
     layout();
     if(id) w.followAgent(id);
     floorView.update(true,id);
@@ -132,7 +135,7 @@ export function bindMonitor(w,panel) {
     if(planning) { plan(false); open("workers",null,false); }
     root.classList.remove("wm_full","wm_wide");
     root.classList.add("crew_active");
-    q("[data-view-all]").textContent="화면 확대";
+    q("[data-view-all]").textContent=t("mon.enlarge");
     layout();
   }
   function openPanel(selector) {
@@ -163,7 +166,7 @@ export function bindMonitor(w,panel) {
     root.classList.remove("wm_full");
     root.classList.add("crew_active");
     const wide=root.classList.toggle("wm_wide");
-    q("[data-view-all]").textContent=wide?"기본 화면":"화면 확대";
+    q("[data-view-all]").textContent=wide?t("mon.normal"):t("mon.enlarge");
     layout();
   };
   q("[data-scene]").onclick=scene;
@@ -188,7 +191,7 @@ export function bindMonitor(w,panel) {
   }
   function track(id) {
     if (!w.timeline.getAgents().some(a=>a.id===id && a.visible!==false)) {
-      q("[data-tip]").textContent=id+" · 지금 3D 화면에 없습니다. 근무를 마친 작업자는 3D에 표시되지 않습니다.";
+      q("[data-tip]").textContent=t("mon.gone", { id });
       return;
     }
     scene();
@@ -212,42 +215,42 @@ export function bindMonitor(w,panel) {
     drawn=next;
     links.replaceChildren();
     lines.replaceChildren();
-    if (!selected) { links.textContent="상세 정보가 없습니다."; return; }
-    if(view==="orders") for(const [on,label] of [[false,"작업 라인"],[true,"처리 과정"]]) {
+    if (!selected) { links.textContent=t("mon.nodetail"); return; }
+    if(view==="orders") for(const [on,label] of [[false,t("mon.lines")],[true,t("mon.steps")]]) {
       const b=button(label,()=>{history=on;detail();q('.wm_links [aria-pressed="true"]').focus();});
       b.setAttribute("aria-pressed",String(history===on));
       links.append(b);
     }
-    if(d.loc) links.append(button(d.loc+" 3D 위치",()=>location(d.loc)));
-    if(d.from) links.append(button("출발 위치",()=>location(d.from)));
-    if(d.actor) links.append(button(d.actor+" 추적",()=>track(d.actor)));
-    if(d.blocker) links.append(button("차단 대상 "+d.blocker+" 추적",()=>track(d.blocker)));
-    if(d.order!=null) links.append(button("주문 "+d.order,()=>showOrder(d.order)));
+    if(d.loc) links.append(button(t("mon.loc3d", { loc: d.loc }),()=>location(d.loc)));
+    if(d.from) links.append(button(t("mon.from"),()=>location(d.from)));
+    if(d.actor) links.append(button(t("mon.follow", { actor: d.actor }),()=>track(d.actor)));
+    if(d.blocker) links.append(button(t("mon.follow.blocker", { blocker: d.blocker }),()=>track(d.blocker)));
+    if(d.order!=null) links.append(button(t("mon.order", { order: d.order }),()=>showOrder(d.order)));
     if(d.wait) {
-      if(d.wait.open) links.append(button("평면도에서 보기",()=>floor(d.wait.id)));
-      links.append(button("대기 시작 시점 보기",()=>w.timeline.openSessionAt(d.wait.start+.25,{actor:d.wait.id})),
-        button("현재 시점에서 조건 비교",()=>w.timeline.openComparison(selected.values.slice(0,6).join(" · "))));
+      if(d.wait.open) links.append(button(t("mon.show.floor"),()=>floor(d.wait.id)));
+      links.append(button(t("mon.show.waitstart"),()=>w.timeline.openSessionAt(d.wait.start+.25,{actor:d.wait.id})),
+        button(t("mon.compare"),()=>w.timeline.openComparison(selected.values.slice(0,6).join(" · "))));
     }
-    if(view==="tasks") for(const [key,label] of [["picker","담당 피커"],["operator","WMS 담당"],["supervisor","관리자"]])
-      if(key!=="picker" || d.actor) links.append(button(label+"에게 보이는 기록",()=>role.open(key,selected.key,d.actor)));
+    if(view==="tasks") for(const [key,label] of [["picker",t("mon.role.picker")],["operator",t("mon.role.wms")],["supervisor",t("mon.role.supervisor")]])
+      if(key!=="picker" || d.actor) links.append(button(t("mon.role.sees", { label }),()=>role.open(key,selected.key,d.actor)));
     if(view==="findings") {
       const f=w.timeline.findings;
-      for(const [minutes,label] of [[0,"전체"],[60,"최근 60분"],[30,"최근 30분"]]) {
+      for(const [minutes,label] of [[0,t("mon.all")],[60,t("mon.last60")],[30,t("mon.last30")]]) {
         const b=button(label,()=>{f.minutes=minutes;refresh();q('.wm_links [aria-pressed="true"]').focus();});
         b.setAttribute("aria-pressed",String(f.minutes===minutes));
         links.append(b);
       }
-      links.append(button("여러 시드로 확인",()=>w.timeline.openRepeat()),button("근거 저장",()=>w.timeline.saveEvidence(
+      links.append(button(t("mon.repeat"),()=>w.timeline.openRepeat()),button(t("mon.evidence.save"),()=>w.timeline.saveEvidence(
         (run)=>bundle(run,w.sim,w.timeline.log,f.minutes,currentRepeat(w)))));
     }
-    if(d.event) links.append(button("이 시점 보기",()=>w.timeline.openSessionAt(d.event.simTime)));
+    if(d.event) links.append(button(t("mon.goto"),()=>w.timeline.openSessionAt(d.event.simTime)));
     links.append(element("span",info.heading));
     if(info.note) lines.append(element("p",info.note));
     if(info.more) {
       const more=document.createElement("details");
       more.open=moreOpen;
       more.ontoggle=()=>{moreOpen=more.open;};
-      more.append(element("summary","근거와 한계"),element("p",info.more));
+      more.append(element("summary",t("mon.evidence")),element("p",info.more));
       lines.append(more);
     }
     if (!info.columns) return;
@@ -265,7 +268,7 @@ export function bindMonitor(w,panel) {
         else if(item.actor && i===3) td.append(button(value,()=>track(item.actor)));
         else if(item.time!=null && i===0) {
           const b=button(value,()=>w.timeline.openSessionAt(item.time,item.target===undefined ? {order:selected.key} : item.target));
-          b.title="실행 기록에서 이 시점 보기";
+          b.title=t("mon.goto.record");
           td.append(b);
         } else td.textContent=value??"—";
         if(history && view==="orders") td.title=td.textContent;
@@ -278,7 +281,7 @@ export function bindMonitor(w,panel) {
     grid.page=Math.min(pages-1,Math.max(0,grid.page));
     const slice=rows.slice(grid.page*pageSize,(grid.page+1)*pageSize);
     selected=slice.find(r=>r.key===grid.key) || slice[0];
-    q("[data-count]").textContent=rows.length.toLocaleString()+"건";
+    q("[data-count]").textContent=t("mon.items", { count: rows.length });
     const table=q(".wm_rows table");
     table.deleteTFoot();
     const totals=views[view].totals;
@@ -286,7 +289,7 @@ export function bindMonitor(w,panel) {
       const tr=table.createTFoot().insertRow();
       views[view].columns.forEach((_,i)=>{
         const td=tr.insertCell();
-        if(!i) td.textContent="조회 합계";
+        if(!i) td.textContent=t("mon.total");
         if(totals.includes(i)){
           td.className="numeric";
           td.textContent=rows.reduce((sum,r)=>sum+(Number(r.values[i])||0),0).toLocaleString();
@@ -309,7 +312,7 @@ export function bindMonitor(w,panel) {
         td.textContent=v??"—";
         td.title=td.textContent;
         if(views[view].totals?.includes(i) || (view==="refill" && i>=5)) td.className="numeric";
-        if(i===2 && ["부족","교통 대기","불일치","순환 대기"].includes(v)) td.className="alert";
+        if(i===2 && [t("state.task.short"),t("state.worker.traffic"),t("state.stock.mismatch"),t("state.wait.cycle")].includes(v)) td.className="alert";
       });
       tr.onclick=()=>{
         grid.key=r.key;
@@ -335,7 +338,7 @@ export function bindMonitor(w,panel) {
     if (!slice.length) {
       const tr=document.createElement("tr"), td=tr.insertCell();
       td.colSpan=views[view].columns.length;
-      td.textContent=grid.term || grid.state ? "조회 조건에 맞는 행이 없습니다." : "현재 내역이 없습니다. 재생 후 다시 조회하세요.";
+      td.textContent=grid.term || grid.state ? t("mon.empty.filtered") : t("mon.empty");
       frag.append(tr);
     }
     body.replaceChildren(frag);
@@ -356,7 +359,7 @@ export function bindMonitor(w,panel) {
       if(i>=0) grid.page=Math.floor(i/pageSize);
       else grid.key=null;
     }
-    q("[data-stamp]").textContent="조회 시점  +"+w.sim.simTime+"초";
+    q("[data-stamp]").textContent=t("mon.asof", { simTime: w.sim.simTime });
     render();
   }
   function headings() {
@@ -386,19 +389,19 @@ export function bindMonitor(w,panel) {
     if(id!=null) Object.assign(grid,{key:id,term:id,state:"",page:0});
     input.value=grid.term;
     const choices={
-      workers:["교통 대기","이동","대기","피킹","작업 중","준비","복귀","하역","휴식","하역 대기"],
-      waits:["대기 중","순환 대기","근거 부족","관측 종료"], orders:["처리 중","피킹 마감","포장 완료","출고 완료"], tasks:["피킹 마감","대기","부족","건너뜀","취소"],
-      stock:["불일치","일치"],refill:["대기","진행"],log:["info","physical","comm"],findings:["후보","기준 미달","자료 부족"]
+      workers:[t("state.worker.traffic"),t("state.worker.walking"),t("state.worker.idle"),t("state.worker.picking"),t("state.worker.working"),t("state.worker.preparing"),t("state.worker.returning"),t("state.worker.unloading"),t("state.worker.break"),t("state.worker.unloadwait")],
+      waits:[t("state.wait.open"),t("state.wait.cycle"),t("state.wait.unproven"),t("state.wait.ended")], orders:[t("state.order.open"),t("state.picked"),t("state.order.packed"),t("state.order.shipped")], tasks:[t("state.picked"),t("state.task.open"),t("state.task.short"),t("state.task.skipped"),t("state.task.cancelled")],
+      stock:[t("state.stock.mismatch"),t("state.stock.match")],refill:[t("state.refill.queued"),t("state.refill.active")],log:["info","physical","comm"],findings:[t("state.finding.candidate"),t("state.finding.below"),t("state.finding.nodata")]
     };
-    filter.replaceChildren(new Option("전체",""),...choices[key].map(s=>new Option(({info:"전산",physical:"현장",comm:"통신"})[s] || s,s)));
+    filter.replaceChildren(new Option(t("mon.all"),""),...choices[key].map(s=>new Option(({info:t("mon.log.info"),physical:t("mon.log.physical"),comm:t("mon.log.comm")})[s] || s,s)));
     filter.value=grid.state;
-    q("[data-filter-label]").firstChild.nodeValue=key==="log"?"계층 ":"상태 ";
+    q("[data-filter-label]").firstChild.nodeValue=key==="log"?t("mon.layer"):t("mon.statelabel");
     q("[data-name]").textContent=views[key].name;
-    q("[data-tip]").textContent=key==="log"?"최근 350건에서 조회합니다.":"행을 선택하면 아래에 상세 정보가 나옵니다.";
+    q("[data-tip]").textContent=key==="log"?t("mon.tip.log"):t("mon.tip.row");
     root.classList.toggle("crew_active",!expanded && key==="workers");
     root.classList.toggle("wm_full",expanded);
     root.classList.remove("wm_wide");
-    q("[data-view-all]").textContent="화면 확대";
+    q("[data-view-all]").textContent=t("mon.enlarge");
     q(".wm_rows").scrollTop=0;
     headings(); refresh(); layout();
     q('[aria-selected="true"]')?.scrollIntoView({block:"nearest"});
@@ -427,12 +430,12 @@ export function bindMonitor(w,panel) {
   };
   panel.querySelector("[data-events]").onclick=()=>open("log");
   panel.addEventListener("submit",scene);
-  for(const [tile,key,state] of [["short","tasks","부족"],["ira","stock","불일치"]]) {
+  for(const [tile,key,state] of [["short","tasks",t("state.task.short")],["ira","stock",t("state.stock.mismatch")]]) {
     const node=panel.querySelector('[data-tile="'+tile+'"]');
     node.dataset.jumpView=key;
     node.tabIndex=0;
     node.setAttribute("role","button");
-    node.title=state+" 목록 조회";
+    node.title=t("mon.tile.go", { state });
     node.onclick=()=>{
       Object.assign(states[key],{term:"",state,key:null,page:0});
       open(key);

@@ -2,10 +2,10 @@
 // Methods of WarehouseSim, moved verbatim from WarehouseSim.js (roadmap step 5.5) and attached to its prototype there
 // (subsystems/shared.js attachMethods). They run with `this` = the simulator; this class is never instantiated.
 const { skuDemandAhead, planReplenishment, isFaceOnly, needsReceipt, pick } = require("../../footwear/inventory");
-const { TROLLEY_CAPACITY, TROLLEY_TOTES, enumerateRouteCandidates, batchStops } = require("../../footwear/routing");
+const { TROLLEY_CAPACITY, TROLLEY_TOTES, TOTE_CAPACITY, enumerateRouteCandidates, batchStops } = require("../../footwear/routing");
 const { candidateViews, makeIssuedPlan, observe } = require("../planning/observe");
 const { DEVICE_TYPES } = require("../constants");
-const { sampleTriangular } = require("../parameters");
+const { sampleTriangular, pickScale } = require("../parameters");
 const { expandWaveOrders } = require("../wms/mapping");
 const { ruled } = require("../planning/workRules");
 const { WALK_SPEED } = require("./shared");
@@ -19,6 +19,26 @@ function policyDraw(streams, name, pickerId, tripKey) {
 }
 
 class DispatchMethods {
+  // tripVisits: a trip ends before its visit (order, SKU, place) count would pass the limit; an order may then
+  // continue on the next trip, as batchStops already splits an order larger than the trolley. Absent: unchanged.
+  limitVisits(batches) {
+    const most = this.config.tripVisits;
+    if (most === undefined) return batches;
+    const out = [];
+    for (const batch of batches) {
+      let cur = [], visits = 0, last = null;
+      for (const s of batch) {
+        const key = String(s.orderId) + "\0" + s.loc.id;
+        if (key !== last && visits === most) { out.push(cur); cur = []; visits = 0; last = null; }
+        if (key !== last) visits++;
+        cur.push(s);
+        last = key;
+      }
+      if (cur.length) out.push(cur);
+    }
+    return out;
+  }
+
   // Explicit Supervisor Order Release hook (called automatically if config.autoRelease, or manually from UI).
   releaseNextWave(supervisorActor = this.supervisor) {
     if (this.waveCursor >= this.waves.length) return false;
@@ -91,7 +111,9 @@ class DispatchMethods {
       return true;
     }
 
-    const batches = batchStops(this.stopsByRule(stops), TROLLEY_CAPACITY, TROLLEY_TOTES);
+    // unitsPerBox: a trip holds 27 shoe boxes' worth of pieces, a compartment 4 boxes' worth of one order.
+    const perBox = this.config.unitsPerBox ?? 1, full = Math.floor(TROLLEY_CAPACITY * perBox);
+    const batches = this.limitVisits(batchStops(this.stopsByRule(stops), Math.min(full, this.config.tripUnits ?? full), TROLLEY_TOTES, TOTE_CAPACITY * perBox));
     const tracker = {
       waveId,
       date,
@@ -226,7 +248,7 @@ class DispatchMethods {
       // fifoBatch bypasses it (the score reads true aisle occupancy, which no information level allows).
       const flags = this.dispatchFlags();
       let batchIdx = 0;
-      if (this.pendingBatches.length > 1 && !flags.fifoBatch) {
+      if (this.pendingBatches.length > 1 && !flags.fifoBatch && !this.traffic.free) { // free (toteGrid.js): no busy aisles
         let bestScore = Infinity;
         for (let b = 0; b < this.pendingBatches.length; b++) {
           const aid = this.firstAisleOfStops(this.pendingBatches[b].stops);
@@ -245,7 +267,7 @@ class DispatchMethods {
       const drop = this.traffic.packingQueueSpot(p.index % this.packStationCount);
       // Route decision (policy seam): candidate 0 is planWaveRoute's route. The policy sees allow-listed
       // copies only and returns an index; the sim keeps the real candidates (they hold live stop objects).
-      const candidates = enumerateRouteCandidates(stops, this.supportPoints, this.T, this.io, { x: drop.x, z: drop.z });
+      const candidates = enumerateRouteCandidates(stops, this.floor, this.T, this.io, { x: drop.x, z: drop.z });
       const policy = this.dispatchPolicy;
       const views = candidateViews(candidates, stops);
       const choice = policy.choose({
@@ -352,7 +374,7 @@ class DispatchMethods {
       const firstAisleId = this.firstAisleOfWaypoints(fullWaypoints, 1);
       // Stagger staging departures when another picker in setup is scheduled to leave within 10 s,
       // preventing 2-3 picker trains from leaving staging onto the corridor together.
-      if (this.pickerCount > 1) {
+      if (this.pickerCount > 1 && !this.traffic.free) { // free: nobody is in anybody's way
         let departAt = this.simTime + setupSec;
         for (let pass = 0; pass < 4; pass++) {
           let conflict = false;
@@ -371,7 +393,7 @@ class DispatchMethods {
         setupSec = Math.min(165, Math.max(setupSec, departAt - this.simTime));
       }
       const walkBase = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
-      const avgStopSec = ((this.config.searchTime || 7.5) + (this.config.touchTimeMid || 3.5) + (this.config.scanConfirmTime || 2.8)) / p.pickFactor;
+      const avgStopSec = ((this.config.searchTime || 7.5) + (this.config.touchTimeMid || 3.5) + (this.config.scanConfirmTime || 2.8)) * pickScale(this.config) / p.pickFactor;
       const distinctTotes = new Set(route.orderedStops.map((s) => s.orderId)).size;
       const unloadEst = Math.max(8, distinctTotes * (this.config.unloadPerTote || 6.5));
 

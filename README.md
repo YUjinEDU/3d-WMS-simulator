@@ -1,402 +1,222 @@
-<div align="center">
+<h1 align="center">warehouse-whatif</h1>
 
-# 3D WMS Simulator
+<p align="center">
+  <a href="https://github.com/YUjinEDU/3d-WMS-simulator/actions/workflows/warehouse.yml?query=branch%3Amain"><img src="https://github.com/YUjinEDU/3d-WMS-simulator/actions/workflows/warehouse.yml/badge.svg?branch=main" alt="The checks on main" height="20"></a>
+  <a href="LICENSE"><img src="docs/img/readme/badge-mit.svg" alt="Licence: MIT" height="20"></a>
+</p>
 
-**English** · [한국어 (README.ko.md)](README.ko.md)
+<p align="center"><b>Drop in your order file, draw your warehouse, and see how the day goes before you hire people or move shelves.</b></p>
 
-**A browser-based 3D warehouse operations & research simulator with a deterministic headless core.**
+<!-- published: open both blocks marked so (here and at the top of "Try it") when the page answers at its address.
+<h3 align="center"><a href="https://yujinedu.github.io/3d-WMS-simulator/">Open it in your browser</a></h3>
+published -->
 
-[![Node](https://img.shields.io/badge/node-%E2%89%A517-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![three.js](https://img.shields.io/badge/three.js-r124-000000?logo=three.js&logoColor=white)](https://threejs.org/)
-[![Research Lab](https://img.shields.io/badge/lab-CLI%20%C2%B7%20Python%20%C2%B7%20MCP-0f766e)](lab/README.md)
-[![Code licence](https://img.shields.io/badge/code-ISC-blue)](#license)
-[![Data licence](https://img.shields.io/badge/data-CC%20BY%204.0-lightgrey)](#dataset-the-data-behind-the-simulation)
-[![Tests](https://img.shields.io/badge/tests-npm%20test-brightgreen)](docs/testing.md)
+<p align="center">
+  <a href="#try-it-with-your-own-orders">Try it</a> ·
+  <a href="#walk-through-the-warehouse">3D warehouse</a> ·
+  <a href="#how-far-can-you-trust-it">How far to trust it</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="README.ko.md">한국어</a>
+</p>
 
-[Quick Start](#quick-start) · [Live Preview](#live-preview) · [3D Visuals](#3d-visual-showcase) · [Movement & Physics](#picker-movement-and-interaction) · [Research Lab](#local-research-lab-cli--python--mcp) · [Architecture](#how-it-works) · [Docs](docs/README.md)
+<!-- Film: npm run film:race, drawn from the engine's own runs of the example day; its numbers are in docs/img/film/race.json. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-en.webp">
+  <img src="docs/img/film/race-light-en.webp" alt="The same 208 orders played with 2, 3 and 4 pickers side by side. Two finish at 13:41, three at 12:22, four at 12:18: 3 pickers and 2 packers are enough" width="100%">
+</picture>
 
-[한국어 시작 안내](docs/start-ko.md) · [현장 동작 관찰](docs/field-ko.md) · [업무 화면·재현](docs/monitor-ko.md) · [연구 도구 예시](lab/recipes/ko.md) · [인수인계 안내](docs/handoff.md)
+### The third picker saves 79 minutes. The fourth saves 4.
 
-<br>
+One real day of a shoe warehouse, 208 orders, played person by person with 2, 3 and 4 pickers. Which person is the last
+one worth hiring in *your* warehouse? Give it a day of your orders and the size of your room, and it tells you in a minute
+or two, on your own computer.
 
-<img src="docs/img/intro/overview.jpg" alt="3D WMS Simulator overview: CAD-calibrated selective pallet racks, I/O picking station, packing benches, receiving and shipping docks" width="100%">
+<sub>The film shows one try of three. Over all three, 3 pickers and 2 packers are done at 12:24 (12:17 to 12:32) and a fourth picker saves 5 minutes. <a href="src/ask/answers/example.json">The full answer</a>.</sub>
 
-</div>
+## Your orders, your room
 
----
+<!-- Films: CI job film-page (npm run film:page, docs/img/film/page-*; page.json says how the page's waiting was shortened). -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/page-room-dark-en.webp">
+  <img src="docs/img/film/page-room-light-en.webp" alt="The answer page: the candle shop's file dropped with a deadline of 16:00, the garage drawn from the form, four aisles of 3.6 m with one real round of the file walked through it, then the answer" width="100%">
+</picture>
 
-## Why 3D WMS Simulator?
+<sub>The film is the page itself, only its waiting shortened. It adds an aisle, makes the aisles one bay longer (4.8 m) and chooses a cart.</sub>
 
-Most warehouse simulators either render simplified dots on a 2D grid or lock physics behind opaque, non-reproducible 3D engines. **3D WMS Simulator** combines a **pure, deterministic Node/browser simulation core** with a **CAD-calibrated PBR 3D warehouse** so operators and researchers can inspect every pair of shoes, every aisle conflict, and every WMS record discrepancy — down to the exact `0.25 s` tick.
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <b>1. Deterministic Core, Browser &amp; Headless</b><br>
-      The exact same JavaScript engine drives the 3D browser view and headless Node batch runs. Same seed, byte-identical results — verified on every commit by golden state digests.
-    </td>
-    <td width="50%" valign="top">
-      <b>2. Dock-to-Dock Pair-Level Traceability</b><br>
-      Every individual pair keeps its identity from <code>Rack → PDA Scan → Tote → Hand-off Shelf → Packing Carton → Bay → Truck</code>, with physical stock strictly separated from the WMS record.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>3. Articulated 23-Bone Workers &amp; Real Cart Physics</b><br>
-      The trolley turns about its own centre while the picker walks round it at the bar, hands grip the push-bar and cartons via two-link arm IK, and analytical ground-contact keeps boots planted flat on the floor.
-    </td>
-    <td width="50%" valign="top">
-      <b>4. 1.47 m Two-Way Aisle Traffic &amp; Autonomy</b><br>
-      FIFO aisle queues, forklift yielding &amp; retreat, deadlock breaking, plus opt-in autonomous movement (passing, overtaking, per-picker styles) checked on every tick.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>5. Operations Control &amp; Role-Scoped Views</b><br>
-      Live 2D floor plan, wait-chain analysis, congestion heatmap, per-picker PDA terminal, 3D operations office, disruption scheduling, and reproducible side-by-side A/B comparisons.
-    </td>
-    <td width="50%" valign="top">
-      <b>6. Local Research Lab (CLI · Python · MCP)</b><br>
-      17 local tools in <code>lab/</code> with zero external cloud calls: validate your own order CSVs, benchmark custom routing policies, connect an external WMS, or drive studies from an AI agent.
-    </td>
-  </tr>
-</table>
-
-> [!NOTE]
-> **Data honesty.** Pick lines, waves, orders, locations and the rack layout come from a **public footwear order-picking dataset** (CC BY 4.0). Stock quantities are **synthetic** (1 pair per shoe box, 6 per case), and the packing/consolidation area, floor zones and equipment props are **illustrative** additions not present in the original CAD drawing. See [`scripts/e2e/REPORT.md`](scripts/e2e/REPORT.md).
-
----
-
-## Live Preview
-
-<div align="center">
-  <a href="docs/img/intro/demo.mp4">
-    <img src="docs/img/intro/demo-teaser.gif" alt="Animated preview: top-view multi-picker routes transitioning to close-up follow camera behind an articulated picker" width="92%">
-  </a>
-  <br>
-  <sub>Live capture: top-down multi-picker route tracking transitioning to the close-up follow camera (<kbd>V</kbd>). <a href="docs/img/intro/demo.mp4"><b>Full 3-minute video (MP4, 720p)</b></a>.</sub>
-</div>
-
----
-
-## 3D Visual Showcase
-
-### Warehouse Environment, Racks & Operations Floor
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/img/intro/floor.jpg" alt="Packing and I/O station floor view with PBR racks, packers, trolleys and forklift"></td>
-    <td width="50%"><img src="docs/img/intro/picker-follow.jpg" alt="Follow camera behind a 23-bone articulated picker gripping the trolley push-bar via arm IK"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Operations Floor:</b> packing benches, I/O station, PBR racks &amp; polished concrete reflections</sub></td>
-    <td align="center"><sub><b>Follow Camera (<kbd>V</kbd>):</b> 23-bone picker with dual-arm handle IK &amp; separated cart pivot</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/img/intro/aisle-inspect.jpg" alt="Symmetrical aisle view with powder-coated steel racks, wire decks, overhead high-bay lamps and oncoming picker"></td>
-    <td width="50%"><img src="docs/img/intro/topview-routes.jpg" alt="Orthographic top view showing colour-coded picker routes, numbered stops and active packers"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>1.47 m Picking Aisle:</b> metallic uprights, steel baseplates, wire dividers &amp; high-bay lighting</sub></td>
-    <td align="center"><sub><b>Top View (<kbd>T</kbd>):</b> colour-coded picker routes, numbered stops &amp; live congestion tracking</sub></td>
-  </tr>
-</table>
-
-### Articulated Picking, Red-Laser PDA Scanning & Ground Contact
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/img/intro/pda-pick-scan.gif" alt="Animated 3D sequence of a 23-bone picker reaching for a box, aiming the RF PDA with a red laser scan beam onto the EAN-13 barcode, and placing it into the trolley tote"></td>
-    <td width="50%"><img src="docs/img/intro/picker-pda.jpg" alt="Close-up of a 23-bone picker holding a shoe box in the left hand and aiming the RF PDA scanner with a bright red laser beam"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Full Pick → Red-Laser Scan → Tote Cycle:</b> 23-bone rig with two-link arm IK &amp; rugged gun-grip RF PDA (<a href="docs/handling-ko.md">handling guide</a>)</sub></td>
-    <td align="center"><sub><b>Industrial RF PDA &amp; Laser Fan:</b> backlit WMS LCD display, physical keypad, yellow trigger &amp; triangular red scan beam onto the EAN-13 label</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/img/intro/picker-crouch.jpg" alt="Close-up of a picker crouching to pick a Level-1 box with both steel-toe work boots planted flat on the floor"></td>
-    <td width="50%"><img src="docs/img/intro/corner-pivot.gif" alt="Animated follow camera of a picker turning around a rack corner with separated cart/picker pivot and dual-arm handle IK"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Ergonomic Grounding:</b> deep Level-1 crouch with exact analytical foot grounding — zero floor clipping</sub></td>
-    <td align="center"><sub><b>Cornering &amp; Separated Cart Pivot:</b> cart steers around its own axle while hands track the handle bar via IK</sub></td>
-  </tr>
-</table>
-
-### Packing, Outbound Shipping & Forklift Operations
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/img/intro/packing-shipping.gif" alt="Animated floor view of packers working at packing benches, transferring cartons to outbound bays and staging"></td>
-    <td width="50%"><img src="docs/img/intro/forklift-replenish.gif" alt="Animated view of forklift movement, staging/shipping bays A-C, electric pallet jack and cage transport"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Packing &amp; Consolidation:</b> multi-step bench packing, carton sealing, and outbound transfer</sub></td>
-    <td align="center"><sub><b>Forklift &amp; Shipping Bays A–C:</b> reach-truck replenishment, pallet jack shuttling, and cage loading</sub></td>
-  </tr>
-</table>
-
-### Single-Pair End-to-End Traceability & 3D Operations Office
-
-Every picked pair retains its individual identity (`BOX-T-*`, SKU, picker, tote, packing carton, bay, and truck) so physical quantities and WMS records can be audited side by side — from the order detail table to the 3D operations office (<kbd>5</kbd>).
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/img/intro/pair-trace-order.jpg" alt="Order detail screen tracing every individual pair from pick task and tote to packing carton, bay and WMS confirmation status"></td>
-    <td width="50%"><img src="docs/img/intro/operations-office.jpg" alt="3D Operations Office with live WMS wall status board showing released, in-progress, packed and short orders"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Pair-Level Traceability (<a href="docs/sim/shipment-trace-ko.md">design doc</a>):</b> Rack → PDA → Tote → Shelf → Carton → Bay → Truck with physical vs WMS reconciliation</sub></td>
-    <td align="center"><sub><b>3D Operations Office (<kbd>5</kbd>):</b> live WMS wall dashboard reflecting supervisor-visible system counts every second</sub></td>
-  </tr>
-</table>
-
----
-
-## Quick Start
-
-Everything needed to build, run and test is committed in this repository (no external dataset download or cloud account required).
+**A cart or a basket:** in the film's garage, with a cart, *"1 picker and 1 packer hold your deadline of 16:00 on a
+normal day (16 December, 360 units) and on your busiest day (14 December, 506 units) alike."* With a small basket of 4,
+which the page counts when nothing is chosen, the busiest day needs 2 pickers and 2 packers.
 
 ```bash
-git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
+node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6 carry=24" --deadline 16:00   # a cart
+node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6" --deadline 16:00            # a basket of 4
+```
+
+Drop a CSV or Excel export from your shop or WMS on the page, then give the room: how many aisles, how long and wide,
+how many shelves one above the other, what people carry and, if you know it, how many order lines one person picks in
+an hour. The drawing follows every number, and the answer is for that room. **Your file never leaves your computer:** the whole simulation runs in the browser tab, with no server and no
+account.
+
+**What to measure:** seven numbers, ten minutes with a tape measure or your own steps. [Put in your own warehouse](docs/your-warehouse.md)
+
+**Then watch it:** the answer's day is played in 3D in the room you drew. Follow a person, walk an aisle, or look from above.
+
+<!-- Film: CI job film-room3d (npm run film:room3d, docs/img/film/room3d-*): a visitor's room, 6 aisles of 9.6 m, with the example day. -->
+<picture>
+  <img src="docs/img/film/room3d-en.webp" alt="A room drawn in the form, six aisles, stood up in 3D and seen from above: pickers with totes walk the aisles, two packers work at their tables" width="100%">
+</picture>
+
+<sub>The film: a room of 6 aisles of 9.6 m drawn in the form, with the example's day (5 pickers and 2 packers) at 60 times.</sub>
+
+<sub>The candle shop in the films is made up: 5 days before Christmas, 158 to 236 orders a day, 65 products. Make its file with <code>node src/ask/make/candles_csv.js candles.csv</code>.</sub>
+
+## Three questions it answers
+
+### How many people do I need?
+
+*"3 pickers and 2 packers are enough: the last order is packed at 12:24."* For the candle shop's garage, with baskets and
+the van at 16:00: 1 picker and 1 packer on a normal day, 2 and 2 on the busiest (a cart changes that: the film above).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/answer-dark-en.webp">
+  <img src="docs/img/readme/answer-light-en.webp" alt="The answer card: 3 pickers and 2 packers are enough, and when the last order is packed for 1 to 8 pickers">
+</picture>
+
+### Why are my orders late?
+
+The example day with 2 pickers, 4 packers and every order due by 12:30: a late order spends 93 % of its time *waiting for
+a free picker*. With a third picker, every one of them is on time. The page shows this for the example; for your own file it
+is one command: `node lab/cli.js why orders.csv --pickers 2 --deadline 12:30`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/why-dark-en.webp">
+  <img src="docs/img/readme/why-light-en.webp" alt="Where the late orders' time went: waiting for a free picker 2 h 23 min, 93 %; walking 4 %; picking 2 %; packing 1 %">
+</picture>
+
+### What if I move my shelves?
+
+Press <em>What if I change it?</em> and the changed room is drawn beside yours, on your own orders. In the garage, if the
+products stand in no particular order today, moving the best sellers into the aisles beside packing halves the walking:
+49 % less, about 23 minutes a day for everybody together.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/page-whatif-dark-en.webp">
+  <img src="docs/img/film/page-whatif-light-en.webp" alt="What if I change it? pressed, Best sellers next to packing chosen: the changed room is drawn beside yours with the same round of the file, and the answer: 49 % less walking" width="100%">
+</picture>
+
+## Try it with your own orders
+
+<!-- published
+**Nothing to install:** open <https://yujinedu.github.io/3d-WMS-simulator/> and drop your file. It runs in your browser tab, and the file stays on your computer.
+
+**Or on your computer,** with the command line and the same engine:
+published -->
+You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer.
+
+```bash
+git clone --depth 1 https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
+node lab/cli.js people orders.csv
+```
+
+`orders.csv` is your export, copied into that folder. No export at hand? Take the
+[example day](src/ask/examples/footwear-2023-01-12.csv): `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv`.
+There is nothing to install for this command.
+
+**In your own room:** `node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=3 carry=24 pace=80" --deadline 16:00`
+
+**In your browser**, with the page from the pictures and the 3D warehouse:
+
+```bash
 npm ci
-
-npm run build          # bundles dist/ (scopes legacy OpenSSL flag automatically)
-npm start              # mock backend + 3D app on http://localhost:3001
+npm run build
+npm start
 ```
 
-Open **http://localhost:3001**, select a warehouse strategy (`RANDOM`, `DEDICATED`, `CLASS-BASED`, `HYBRID`), and press **Play**.
+Then open <http://localhost:3001/> and drop your file. The 3D warehouse is at <http://localhost:3001/3d/>.
 
 <details>
-<summary><b>Try the full field-operations mode (autonomous movement + physical PDA + two-stop lifts + pair trace)</b></summary>
+<summary><b>What the file needs, other questions, and Windows</b></summary>
 
-In the browser top bar: **기록 · 실험 → 새 실행 → 현장 동작 선택 → 새 조건으로 초기화**.
-Then open **PDA** to step through individual barcode reads, or press **5** to visit the 3D Operations Office. Full guide: [`docs/field-ko.md`](docs/field-ko.md).
+- **The file:** one row per order line, with an order number and a product code (SKU); a time and a quantity column help.
+  Excel works too (`orders.xlsx`). The column names of Shopify, Amazon, eBay, Odoo, Cafe24, Naver Smart Store and Coupang exports are known.
+  If the reader does not know yours, it stops and names the column it could not find. Then rename those headers to
+  `order_id`, `sku`, `qty` and `order_time`.
+- **See how a file is read,** without simulating: `node lab/cli.js check_orders orders.csv`
+- **Why orders are late with 2 pickers, and what would help:** `node lab/cli.js why orders.csv --pickers 2 --deadline 16:00`
+- **Whether a change to the room makes people walk less:** `node lab/cli.js rooms orders.csv --now "aisles=8 length=12 shelves=5" --then aisles=9`
+- **Windows:** press Start, type `cmd`, press Enter, and use that window.
+
 </details>
 
-<details>
-<summary><b>Run a headless 4-hour simulation in Node (no browser)</b></summary>
-
+<!-- When the package is on npm (not decided), add:
 ```bash
-node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json
+npx warehouse-whatif people orders.csv
+npx warehouse-whatif
 ```
+-->
 
-Outputs deterministic JSON KPIs (lines/hour, picker wait share, short lines, shipped orders, unit-conservation closure).
-</details>
+## Walk through the warehouse
 
-### Controls
+The answers come from a simulator, not from a formula. Open it and the day is already running: follow one picker, look
+from above, or speed the day up. It is the shoe warehouse of a public dataset, with its real racks, products and orders.
 
-| Key | Action | Key | Action |
-|---|---|---|---|
-| <kbd>T</kbd> | Top view (press again for orbit) | <kbd>1</kbd>–<kbd>5</kbd> | Overview, I/O station, shipping docks, busiest aisle, operations office |
-| <kbd>V</kbd> | Follow camera, cycle agents | <kbd>C</kbd> | Cycle follow angle (shoulder / behind / top) |
-| <kbd>F</kbd> | Walk mode (<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, <kbd>Q</kbd>/<kbd>E</kbd>) | <kbd>M</kbd> | Congestion heat map |
-| <kbd>H</kbd> | Help overlay | <kbd>Esc</kbd> | Exit follow camera |
+<!-- Film: CI job film-3d (docs/img/film/3d-picker.*). -->
+<picture>
+  <img src="docs/img/film/3d-picker.webp" alt="Following a picker with a trolley through the aisles of the simulated shoe warehouse, picking boxes from the shelves" width="100%">
+</picture>
 
----
+Controls, more pictures and a three-minute video: [docs/simulator.md](docs/simulator.md).
 
-## Local Research Lab (CLI · Python · MCP)
+## How far can you trust it
 
-The standalone [`lab/`](lab/README.md) package exposes **17 local research tools** over the exact same deterministic core — no external server or cloud upload.
+We would rather tell you than have you find out.
 
-```bash
-# CLI: compare 4 vs 5 pickers and packing rules on synthetic orders
-node lab/cli.js run lab/samples/study.json
-node lab/cli.js report
-```
+- **Your room is drawn, not your building.** Aisles, shelves and what people carry are yours; walls, doors, stock and
+  refilling are not in it. Compare crew sizes with each other; read the clock times as a guide, not a forecast.
+- **Crowding: the best case in your room, the worst case in the shoe warehouse.** In a room you draw, people pass each
+  other freely and nobody waits for anybody. If your aisles take one person or one cart at a time, the answer is
+  optimistic: you may need more people than it says. In the shoe warehouse of the example, two trolleys cannot pass, and
+  meeting somebody costs more than it did in real warehouse work (below): read it there as the narrow-aisle worst case.
+- **The pace is yours if you give it.** Say how many order lines one person picks in an hour and the day is played at that
+  pace. If you do not, it is a real warehouse's: 50 to 100 lines an hour is ordinary on shelves; ours picks about 72 with
+  a tote, about 117 with a cart. [The measurements](docs/data/pick-rates.md)
+- **Checked against 2 million real picks** from another warehouse (129 days, about 80 pickers a day), data it was never
+  built from: one person's pace agrees; a colleague in the same aisle cost 2 s a pick there and 7 s here.
+  [How we checked](docs/data/model-check.md)
+- **The size of your items can halve the answer.** For one day of a [gift shop](docs/data/public-datasets.md), 6 pickers when one item fills a shoe box, 3 when
+  four fit in it. Say it with `--perShoeBox`. [What moves the answer](docs/design/people-review.md)
+- **The reader can misread a file.** On 57 exports it had never seen, it read 27 right at once, asked the right question
+  for 21, refused 6 and got 3 wrong without saying so (repaired since). Every answer begins with the columns it read: check them.
+
+Everything you did not give is listed beside the answer. All known gaps: [docs/product.md](docs/product.md#known-gaps-in-the-model).
+
+## For developers
 
 ```python
-# Python API (standard library only, no pip install needed)
+import sys; sys.path.insert(0, "lab/python")    # run from the repository's folder; standard library only
 from warehouse_lab import Lab
-answer = Lab().run(trial={"pickers": 4}, variants=[{"name": "five", "pickers": 5}])
+print(Lab().people("orders.csv", deadline="16:00")["text"])
 ```
 
 ```bash
-# MCP server for AI coding agents
-node lab/cli.js mcp
+claude mcp add warehouse-lab -- node lab/cli.js mcp    # the same 21 tools for an AI agent
 ```
 
-- Bring your own order CSVs (`check_orders`), run multi-seed comparisons (`run`, `optimize`), explain wait chains (`explain`), benchmark custom routing rules (`check_policy`, `benchmark`), test layout/slotting swaps (`layout`, `affinity`), or connect an external WMS (`wms-connect`).
-- Guides: [English (`lab/README.md`)](lab/README.md) · [한국어 레시피 (`lab/recipes/ko.md`)](lab/recipes/ko.md).
+- **One engine** behind the page, the command line, Python and MCP: plain JavaScript, no dependencies at run time. [Architecture](docs/architecture.md)
+- **Same file, same answer,** on every machine: a 0.25 s tick and named random streams, held by 11 runs that must stay byte-identical. [Testing](docs/testing.md)
+- **Swap the rules:** write your own dispatch policy and compare it with ours on the same luck. [lab/README.md](lab/README.md)
 
----
+New here? [CONTRIBUTING.md](CONTRIBUTING.md) takes you from clone to the first green test. Security reports: [SECURITY.md](SECURITY.md).
 
-## Picker Movement and Interaction
+## Licence and data
 
-Pickers are not dots on a graph. Each one is an articulated person pushing or pulling a `1.20 × 0.66 m` trolley through `1.47 m` two-way aisles shared with other pickers and two reach-truck forklifts. Every `0.25 s`, the engine decides who moves, who waits, who yields, and how the cart pivots around its own wheel axle.
+Code: [MIT](LICENSE). The warehouse in `data/` and the example day are derived from Furlan de Assis, R. (2024),
+*Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company* (Version 1), Mendeley Data,
+https://doi.org/10.17632/pf2w725pw3.1, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The files
+were converted and reduced, and the stock quantities are synthetic. Third-party parts we ship and where the project
+started: [NOTICE.md](NOTICE.md).
 
-### Avoiding and waiting, step by step
-
-Three fixtures from `scripts/movement_scenes.js` driven by the simulator's own movement code (`src/core/sim/movement`, `TrafficGrid`) at ~3× speed:
-
-| | |
-|---|---|
-| <img src="docs/img/intro/move-aisle.gif" alt="Two pickers with trolleys meet at a 1.47 m aisle: one waits at the aisle end until the other has come out, then goes in"> | **Two trolleys, one aisle.** Two carts cannot pass in a 1.47 m aisle. The second picker stops in the waiting bay beside the aisle end (~8 s) until the first exits, then enters. Closest approach `0.69 m`. |
-| <img src="docs/img/intro/move-lift.gif" alt="An order-picker truck slows and stops short of a person in its lane, then drives on once the person has stepped out"> | **Truck and walker.** An approaching order-picker truck slows and stops ~3 m short (`1.29 m` gap). In full runs, a picker in a forklift's lane steps into the nearest free aisle opening (`refuge for forklift FL1`) and resumes afterwards. |
-| <img src="docs/img/intro/move-lanes.gif" alt="Ten walkers in two opposing groups pass each other, every encounter on the right"> | **Keep right.** Ten walkers in two opposing groups pass each other; all 25 encounters pass on the right (`0.57 m` closest gap), steering > 3.4 s before predicted contact. |
-| <img src="docs/img/intro/corner-pivot.gif" alt="Follow camera of a picker turning a corner with separated cart/picker pivot and dual-arm handle IK"> | **Cornering &amp; separated cart pivot.** Outside narrow aisles, the cart pivots around its own wheel axle (up to ~30° articulation) while the picker walks around the handle bar and both hands track the grips via IK. |
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/img/movement/corner-encounter.png" alt="Three pickers with trolleys meeting at a corridor corner"></td>
-    <td width="50%"><img src="docs/img/movement/picker-staging.png" alt="Six pickers lined up with their trolleys at the staging area before a wave"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Corridor encounter: pickers pass and yield around each other's trolleys</sub></td>
-    <td align="center"><sub>Staging: pickers collect trolleys and totes before a wave starts</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/img/movement/turn-clearance.png" alt="Follow camera: a picker turning out of an aisle with the trolley clear of the racks"></td>
-    <td width="50%"><img src="docs/img/movement/movement-squeeze-eye.png" alt="Test fixture: a picker squeezing past a parked trolley in a narrow aisle"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Aisle-mouth turn: the cart articulates clear of the racks</sub></td>
-    <td align="center"><sub>Test fixture: passing a parked trolley with 0.097 m clearance</sub></td>
-  </tr>
-</table>
-
-| Behaviour | What the simulation does |
-|---|---|
-| **Separated picker &amp; trolley pivots** | Outside narrow aisles, the picker holds the handle hinge (`0.46 m`) while the trolley steers around its own wheel axle (up to ~30° articulation). In narrow aisles, reversing turns the picker in place and switches cleanly between push and pull without flipping the cart through the body or clipping a rack. |
-| **FIFO aisle queues &amp; autonomy** | Pickers enter narrow aisles in arrival order and follow in convoy. Opt-in `moveRule: autonomous` adds two-lane passing where free width allows (`L:9`), overtaking, and per-picker styles ([details](docs/sim/autonomous-movement-ko.md)). |
-| **Forklift yielding &amp; deadlock guard** | Forklifts lock their working aisle; corridor pickers step into an aisle refuge. A wait-for cycle detector resolves picker/forklift deadlocks (forklift retreats when needed). |
-| **Per-tick physical invariants** | Unit conservation (`unitLedger`, closure 0 every tick), liveness watch, and rack/trolley collision gates are enforced in automated tests. |
-
-<details>
-<summary><b>Wait badge status meanings (shown in follow camera &amp; wait analysis)</b></summary>
-
-| Status text | Meaning |
-|---|---|
-| `aisle queue (P5)` | Waiting its turn: P5 queued for this aisle first (entry is in arrival order) |
-| `aisle busy (P2)` | P2 is working in the aisle in a way that cannot be followed (opposite direction, or picking) |
-| `queued behind P4` | Following P4 in single file; the cell ahead is taken |
-| `forklift FL1 in aisle` | A forklift is in, or waiting for, the aisle; pickers never enter then, not even on foot |
-| `refuge for forklift FL1` | Stepped into an aisle opening to let a forklift pass; returns to its route afterwards |
-| `refuge of P1 in aisle mouth` | P1 is standing in this aisle mouth to let a forklift pass; wait until it steps out |
-| `waiting for P2 to clear aisle` | (forklift) A picker is still in the aisle the truck needs |
-| `acknowledging yield`, `yielding (backoff)` | Short pauses while two agents agree who goes first, or after a wait-for cycle was broken |
-
-Rules &amp; constants: [`docs/sim/movement-behaviour.md`](docs/sim/movement-behaviour.md) · Collision audit: [`docs/sim/trolley-collision-audit.md`](docs/sim/trolley-collision-audit.md).
-</details>
-
----
-
-## How It Works
-
-```mermaid
-flowchart LR
-    data[("data/<br/>footwear.json · waves.json · cad_layout.json")] --> sim
-    subgraph sim["src/core/sim — deterministic core (no three.js, no DOM)"]
-        direction TB
-        step["step(dt = 0.25 s)"] --> sup[supervisor] --> inb[inbound] --> dis[dispatch] --> fl[forklifts] --> pk[pickers] --> pack[packing] --> out[outbound] --> guard[deadlock guard]
-    end
-    sim --> render["Browser: src/core/FootwearSimulator.js<br/>three.js PBR scene, reads sim state only"]
-    sim --> headless["Node: scripts/sim_headless.js &amp; lab/<br/>batch experiments, Python &amp; MCP"]
-```
-
-- **Sim vs render.** `src/core/sim/` is pure, deterministic JavaScript with zero Three.js/DOM dependencies. The renderer observes simulation state only.
-- **Subsystems.** `WarehouseSim.js` orchestrates the constructor, `reset()` and tick order; domain logic lives in `src/core/sim/subsystems/*.js` (`inbound`, `dispatch`, `forklifts`, `picking`, `scanning`, `packing`, `packers`, `outbound`, `disruptions`, `kpis`).
-- **Two layers of truth.** Physical state (true inventory, units, positions) is separated from the WMS record (`InformationLayer`); all WMS interactions flow through `wms/WmsAdapter` (`LocalWms`).
-- **Isolated RNG streams.** Named, event-keyed random streams (`rngStreams.js`) ensure changing one factor never perturbs unrelated draws.
-
-Full module map: [`docs/architecture.md`](docs/architecture.md).
-
-## Project Layout
-
-```text
-├── data/                  Derived dataset files (CC BY 4.0): layout, locations, waves
-├── src/
-│   ├── app.js             Browser entry
-│   ├── static/            index.html, styles, font
-│   └── core/
-│       ├── FootwearSimulator.js   Browser app: PBR scene, IBL, HUD, cameras
-│       ├── footwear/      23-bone human rig, arm IK, PBR racks/trolleys/building, panels, TrafficGrid
-│       ├── session/       Scenario contract, recordings, role views, shipment trace, findings
-│       └── sim/           Deterministic simulation core
-│           ├── WarehouseSim.js    Constructor, reset, tick order
-│           ├── subsystems/        inbound, dispatch, forklifts, picking, scanning, packing, packers, outbound, disruptions, kpis
-│           ├── movement/          picker and trolley as one rig, making room, forklift traffic, rack clearance, opt-in autonomy
-│           ├── planning/          route candidates, observations, predictors, study arms, swappable workRules
-│           └── wms/               WmsAdapter, LocalWms (SentryWms REST: deferred)
-├── lab/                   Local research lab: CLI, Python API, MCP server, custom orders & benchmarks
-├── scripts/
-│   ├── verify.sh          Test runner (fast and full gates)
-│   ├── test_*.js          Headless tests; golden/ recorded regression outputs
-│   ├── mutation/          Mutation runner (every mutant must be killed)
-│   ├── e2e/               Browser checks via Chrome DevTools Protocol
-│   ├── research/          Study harness: run_arm, pilot, tune, fork oracle
-│   └── convert_*.py, extract_cad.py   Rebuild data/ from the original dataset
-├── research/              Study 1 recorded summaries and occupancy pipeline sketch
-├── docs/                  Design notes, reports, study design, literature
-└── CLAUDE.md              Working rules for coding agents (also a compact summary for humans)
-```
-
----
-
-## Testing
-
-| Command | What it checks | Time |
-|---|---|---|
-| `npm run check` | Type check (`scenario.js`), doc links, camera clearance, 2 golden runs, webpack build | ~25 s |
-| `npm run test:session` | Session replay, role views, disruptions, work rules, findings, packing flow, shipment trace, autonomous movement, PDA scan | ~70 s |
-| `npm run test:gates` | Dispatch policy, trolley collision gate, quick liveness sweep, field-mode settings (no bash; runs in CI) | ~50 s |
-| `npm test` | All 11 golden runs (KPIs + state digest byte-identical), build, and headless verification gate | ~3 min |
-| `npm run test:e2e` | Fast gate + Chrome CDP browser checks (`monitor`, `operations`, `roles`, `autonomous`, `scanning`, `shipment`, `handling`) | ~6 min |
-| `npm run test:full` | Slow pre-merge gate: 560-run liveness sweep, 4 h collision gate, mutation suite, browser e2e | ~20 min |
-| `npm run test:docs` | Verifies every relative link and `docs/` image path resolves | < 1 s |
-
-`VERIFY_JOBS=N` sets parallelism (default: physical cores, at most 10). Full test breakdown: [`docs/testing.md`](docs/testing.md).
-
-> [!IMPORTANT]
-> A behaviour-preserving change (refactor, optimisation) must keep `npm run test:golden` byte-identical. Re-record goldens (`node scripts/test_golden.js --record`) only for an intended model change, and note why in the commit.
-
-## Research: Study 1
-
-Congestion-aware routing decided once at dispatch: when a picker is sent out, choose the pick route using what the WMS knows about routes already issued, without mid-trip changes. Arms: `F0` (shortest route), `M1` (rule predictor), `M2` (projection predictor); learned arm `M3` is planned.
-
-- Design &amp; frozen analysis plan: [`docs/study1/experiment-design.md`](docs/study1/experiment-design.md)
-- Roadmap &amp; open steps: [`docs/roadmap.md`](docs/roadmap.md)
-- Seed partitions: development `11001–11039`, fit `13001–13024`, tune `14001–14010`. **Seeds `15001+` are the reserved test partition: do not run or read them before the confirmatory run.**
-
-## New Here? Start Here
-
-0. **Korean speakers:** start with [`docs/handoff.md`](docs/handoff.md) (한국어 인수인계 안내) or [`docs/start-ko.md`](docs/start-ko.md).
-1. **Run it:** follow [Quick Start](#quick-start), open http://localhost:3001, press **Play**, and try <kbd>T</kbd>, <kbd>V</kbd> and <kbd>1</kbd>–<kbd>5</kbd>.
-2. **Read in order:** [`docs/roadmap.md`](docs/roadmap.md) → [`docs/architecture.md`](docs/architecture.md) → [`docs/testing.md`](docs/testing.md) → [`CLAUDE.md`](CLAUDE.md). Full index: [`docs/README.md`](docs/README.md).
-3. **Make a change safely:** work on a branch, run `npm run check` and `npm test` before committing, and `npm run test:full` before merging.
-
-### Known Limitations
-
-- Stock quantities, pick and travel times are model assumptions calibrated to literature, not site measurements ([`docs/sim/calibration.md`](docs/sim/calibration.md)).
-- About 15% of lines are short because the dataset's slotting table does not match its demand ([`docs/sim/dataset-findings.md`](docs/sim/dataset-findings.md)).
-- Real wave timestamps are not yet replayed; in the headless default (`packFlow: direct`) packing is a timer, while in the browser default (`packFlow: line`) packers and dock workers are modelled as people, with a take-away line, a build area and trucks that drive over the yard. The packing area and the yard are our own design after published practice, not a plan of a real site ([`docs/sim/packing-line.md`](docs/sim/packing-line.md)).
-- Hand/box contact and upper-rack side transfer are visual approximations; physical contact forces are not simulated.
-
----
-
-## Sources, Credits and Licences
-
-### Dataset (the data behind the simulation)
-> Furlan de Assis, R. (2024). *Order Picking Dataset from a Warehouse of a Footwear Manufacturing Company* (Version 1) [Data set]. Mendeley Data. https://doi.org/10.17632/pf2w725pw3.1 — licence **CC BY 4.0**.
-
-Files in `data/` are **derived** from it, with changes:
-- `footwear.json` and `waves.json` are built by `scripts/convert_footwear.py` and `scripts/convert_waves.py`.
-- `cad_layout.json` is extracted from `Full layout.dwg` by `scripts/extract_cad.py` (converted via LibreDWG externally; LibreDWG is not distributed).
-
-The original dataset files are not redistributed here. Download them from the DOI above (needed only to rebuild `data/`).
-
-### Data article (process description, rack and box dimensions)
-> Furlan de Assis, R., de Paula Ferreira, W., &amp; Ouhimmou, M. (2025). Order picking dataset from a warehouse of a footwear manufacturing company. *Data in Brief*, 61, 111837. https://doi.org/10.1016/j.dib.2025.111837 — article licence **CC BY-NC 4.0** (per Crossref), unlike the dataset (CC BY 4.0). Only facts (process description, dimensions) are cited; no article text or figures are reproduced.
-
-### Original code base
-Started as a fork of **[confxsd/3d-warehouse-simulator](https://github.com/confxsd/3d-warehouse-simulator)** ("Visualisation for slotting in logistics warehouses", Serhat Vural). Upstream history is preserved (last upstream commit tagged `upstream-confxsd`; `package.json` declares `"license": "ISC"`).
-
-### Referenced software
-- [three.js](https://threejs.org/) r124 (MIT), [Express](https://expressjs.com/) (MIT), webpack (MIT).
-- [Sentry WMS](https://github.com/hightower-systems/sentry-wms) (Apache-2.0, © hightower-systems) — workflow reference; optional REST backend deferred.
-
-### License
-- New code in this repository: **ISC**, following the original project's declaration.
-- Derived data in `data/`: **CC BY 4.0**, with attribution above.
-- Third-party components keep their own licences.
+<!-- Every number above, with the command that makes it again: node scripts/readme_numbers.js (--run also plays the garage).
+     Pictures: docs/img/readme/{answer,why}-*.webp are crops of the CI artifact ask-page-screenshots;
+     the check of this page as GitHub shows it: npm run test:readme:screen (CI artifact readme-screenshots). -->

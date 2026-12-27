@@ -1,0 +1,36 @@
+/* The day played through (race.js): loaded with it, after the page is there, so it is not in the first download. */
+.race { --race-rack: #c9ced6; --race-bench: #aab1bc; background: var(--panel); border-radius: 10px; padding: 1rem; }
+.race.preparing { min-height: 18rem; color: var(--muted); }
+.racetop { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.racetop h2 { margin: 0; }
+.raceclock { margin: 0; font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
+.room .map { position: relative; border: 2px solid transparent; border-radius: 6px; background: var(--bg); }
+.room.chosen .map { border-color: var(--series); }
+.room canvas { display: block; width: 100%; }
+.room .done { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; text-align: center; padding: 0.25rem; }
+.room .done[hidden] { display: none; }
+.room .check { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--muted); position: relative; }
+.room.chosen .check { background: var(--series); }
+.room .check::after { content: ""; position: absolute; left: 0.55rem; top: 0.3rem; width: 0.35rem; height: 0.7rem; border: solid var(--bg); border-width: 0 0.18rem 0.18rem 0; transform: rotate(45deg); }
+.room .at { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.room .plate { display: flex; flex-direction: column; align-items: center; background: var(--panel); border-radius: 6px; padding: 0.1rem 0.4rem; }
+.room .vs { font-size: 0.75rem; color: var(--muted); line-height: 1.2; word-break: keep-all; }
+.room .vs:empty { display: none; }
+.room .vs:not(.short) { display: none; }
+.room .crew { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.4rem; margin: 0.35rem 0 0.2rem; font-size: 0.85rem; }
+.room .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.room .bar { position: relative; height: 0.4rem; border-radius: 0.2rem; background: var(--line); overflow: hidden; }
+.room .bar span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
+.room .bar .came { background: var(--muted); opacity: 0.45; }
+.room .bar .packed { background: var(--series); }
+.racecontrols { display: flex; gap: 0.75rem; align-items: center; margin-top: 0.75rem; }
+.racecontrols input { flex: 1; min-width: 0; }
+.racekey { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; list-style: none; margin: 0.6rem 0 0; padding: 0; font-size: 0.85rem; color: var(--muted); }
+.racekey li::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.35rem; vertical-align: -0.05rem; background: var(--series); }
+.racekey .wait::before { background: transparent; border: 2px solid var(--warn-line); width: 0.45rem; height: 0.45rem; }
+.racekey .idle::before { background: var(--muted); width: 0.4rem; height: 0.4rem; }
+.racekey .packedKey::before, .racekey .cameKey::before { border-radius: 0.2rem; width: 1rem; height: 0.4rem; }
+.racekey .cameKey::before { background: var(--muted); opacity: 0.45; }
+@media (prefers-color-scheme: dark) { .race { --race-rack: #3e4756; --race-bench: #5a6472; } }
+@media (min-width: 600px) { .room .vs:not(.short):not(:empty) { display: block; } .room .vs.short { display: none; } .raceclock { font-size: 2.6rem; } .room .at { font-size: 1.5rem; } .room .vs { font-size: 0.85rem; } .room .crew { font-size: 0.95rem; } }

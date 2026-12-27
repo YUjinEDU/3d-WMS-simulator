@@ -21,11 +21,15 @@ const {
 const {
   OrderToteAllocator,
   planWaveRoute,
+  TOTAL_COMPARTMENTS,
+  TOTE_CAPACITY,
 } = require("../footwear/routing");
 const { nominalPlanning } = require("./planning/observe");
 const { resolvePolicy } = require("./planning/dispatchPolicies");
 const { ruled } = require("./planning/workRules");
 const { TrafficGrid } = require("../footwear/TrafficGrid");
+const { ToteGrid, TOTE } = require("./movement/toteGrid");
+const { buildFloor } = require("./floorPlan");
 const { truckLanes } = require("../footwear/layout");
 const { Autonomy } = require("./movement/autonomy");
 const {
@@ -90,6 +94,7 @@ class WarehouseSim {
     zone,
     bounds,
     doorZs,
+    floor = null, // floorPlan.js; built from the other inputs when not given
     pickCapacity = 36,
     caseCapacity = 28,
     pickerCount = 3,
@@ -117,13 +122,18 @@ class WarehouseSim {
     this.pickerCount = Math.max(1, Math.min(8, pickerCount));
     this.config = buildDefaultParams(realism);
     this.packStationCount = Math.max(1, Math.min(8, packStationCount ?? this.config.packStationsCount));
-    this.forkliftCount = Math.max(1, Math.min(2, forkliftCount));
+    // stockRule "enough" needs no reach truck, so it accepts none; otherwise at least one.
+    this.forkliftCount = Math.max(this.config.stockRule === "enough" ? 0 : 1, Math.min(2, forkliftCount));
     this.callbacks = callbacks || {};
     // Route decision at dispatch (planning/dispatchPolicies.js): a policy object, or a built-in name; the
     // default (config.dispatchPolicy unset) is "shipped", today's behaviour.
     this.dispatchPolicy = resolvePolicy(dispatchPolicy || this.config.dispatchPolicy);
 
-    this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
+    // The floor model (floorPlan.js): an input like locs and io (sim_clone.js INPUT_FIELDS), the one place that says
+    // where corridors, blocks, I/O, packing and doors are.
+    this.floor = floor || buildFloor({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
+    // Setting carrier "tote" (the pilot, block floor only): people walk with a tote, on movement/toteGrid.js.
+    this.traffic = new (this.config.carrier === "tote" ? ToteGrid : TrafficGrid)({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs, floor: this.floor });
     this.planning = this.makePlanning();
     this.bus = new MessageBus({ maxHistory: 350 });
 
@@ -178,18 +188,21 @@ class WarehouseSim {
     }));
 
     // 8 packing station coordinates (4 primary across the north packing bay: 2 E-com + 2 B2B, + 4 south overflow)
+    // Bench x from the floor model (zone.x0 + 2.4, 7.2, 12.6, 17.8 m).
+    const bx = this.floor.benchX;
     const packTables = [
-      { x: z.x0 + 2.4, z: z.z0 + 1.4 },
-      { x: z.x0 + 7.2, z: z.z0 + 1.4 },
-      { x: z.x0 + 12.6, z: z.z0 + 1.4 },
-      { x: z.x0 + 17.8, z: z.z0 + 1.4 },
-      { x: z.x0 + 2.4, z: z.z0 + 4.4 },
-      { x: z.x0 + 7.2, z: z.z0 + 4.4 },
-      { x: z.x0 + 12.6, z: z.z0 + 4.4 },
-      { x: z.x0 + 17.8, z: z.z0 + 4.4 },
+      { x: bx[0], z: z.z0 + 1.4 },
+      { x: bx[1], z: z.z0 + 1.4 },
+      { x: bx[2], z: z.z0 + 1.4 },
+      { x: bx[3], z: z.z0 + 1.4 },
+      { x: bx[0], z: z.z0 + 4.4 },
+      { x: bx[1], z: z.z0 + 4.4 },
+      { x: bx[2], z: z.z0 + 4.4 },
+      { x: bx[3], z: z.z0 + 4.4 },
     ];
 
     if (this.config.packFlow === "line") packTables.splice(0, 8, ...lineTables(z, this.packStationCount)); // one row
+    if (this.floor.profile === "block") packTables.splice(0, 8, ...this.floor.tables.map((t) => ({ ...t }))); // against the front wall
 
     // Battery charger slots in east south-wing charging bay
     const chargerSlots = lanes.slots.map((slotZ) => ({ x: B.east - 8.4, z: slotZ }));
@@ -295,6 +308,13 @@ class WarehouseSim {
     this.refreshPackStationTypes();
   }
 
+  // Pairs per SKU over every wave the run was given (stockRule "enough": the opening stock).
+  orderedPairs() {
+    const need = new Map();
+    for (const w of this.waves) for (const i of w[2]) need.set(this.skus[i], (need.get(this.skus[i]) || 0) + 1);
+    return need;
+  }
+
   reset() {
     this.simTime = 0;
     this._accum = 0;
@@ -324,6 +344,7 @@ class WarehouseSim {
     this.trueInventory = createInventory(this.locs, this.refs, this.demand, stockSeed, {
       pickCapacity: this.pickCapacity,
       caseCapacity: this.caseCapacity,
+      enough: this.config.stockRule === "enough" ? this.orderedPairs() : null,
     });
     this.stagingUnits = 0; // Exact pairs physically sitting in Receiving Staging (conserved!)
     this.incomingReserved = new Map(); // cell -> pairs manifested on truck/staging not yet placed on shelf
@@ -385,6 +406,7 @@ class WarehouseSim {
         setupDuration: 0,
         pickDuration: 12.0,
         pickComponents: { search: 6, touch: 3.5, scan: 2.5 },
+        visitDue: undefined, // lineRule "visit": the clock time the current visit's last unit should end (subsystems/picking.js)
         unloadDuration: 10.0,
         pickedCurrent: false,
         retryPending: false,
@@ -402,7 +424,8 @@ class WarehouseSim {
         idealDuration: 0,
         actualDuration: 0,
         stalledSeconds: 0,
-        allocator: new OrderToteAllocator(),
+        // unitsPerBox (fixed at reset): pieces in one shoe-box place, so a compartment holds 4 x that of one order.
+        allocator: new OrderToteAllocator(TOTAL_COMPARTMENTS, TOTE_CAPACITY * (this.config.unitsPerBox ?? 1)),
         // Set at dispatch (stepDispatch); declared here so every picker keeps one
         // hidden class (undefined reads and digests as absent).
         tripSeq: undefined,
@@ -416,6 +439,11 @@ class WarehouseSim {
     });
 
     for (const p of this.pickers.slice(0, this.pickerCount)) this.traffic.motion.takeTrolley(p);
+    if (this.traffic.carrier === "tote") { // each one's speed factor, and the speed with a tote
+      this.traffic.people = new Map(this.pickers.map((p) => [p.id, p]));
+      this.traffic.walkSpeed = this.config.walkSpeedTote ?? TOTE.speed;
+      this.traffic.companySec = this.config.companySec ?? 0; // seconds a pick with company in its aisle costs (toteGrid.js)
+    }
 
     // de Koster (2007) time breakdown accumulators
     this.timeSplit = {

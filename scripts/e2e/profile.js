@@ -1,8 +1,9 @@
 "use strict";
 const {launch,sleep} = require("./cdp");
+const depotUrl = require("./depotUrl");
 const fs = require("node:fs");
 const duration = Number(process.env.PROFILE_SECONDS || 30);
-const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
+const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
 url.searchParams.set("debug","1");
 function emit(record) {
   console.log(JSON.stringify(record));
@@ -13,9 +14,7 @@ async function run() {
   const b = await launch({bundleOrigin:url.origin, hardware:true});
   const {send,ev,waitFor} = b;
   try {
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-RANDOM")});
     await waitFor("!!window.__wms?.timeline");
     const info = await ev(`(() => {
       const w=__wms, gl=w.renderer.getContext(), dbg=gl.getExtension('WEBGL_debug_renderer_info');

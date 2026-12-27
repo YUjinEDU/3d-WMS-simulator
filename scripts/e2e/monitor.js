@@ -4,8 +4,8 @@ const {reproduce} = require("../session");
 const {launch} = require("./cdp");
 
 async function run() {
-  const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
-  url.searchParams.set("debug","1");
+  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
+  url.searchParams.set("debug","1"); url.searchParams.set("list","1"); url.searchParams.set("lang","ko"); // this check searches the list; these checks read Korean text
   const errors = [];
   const b = await launch({bundleOrigin:url.origin, windowSize:"1366,900",
     hardware:process.env.HARDWARE==="1",
@@ -18,7 +18,6 @@ async function run() {
     await send("Page.navigate",{url:url.href});
     await waitFor("!!document.querySelector('#Depots li')");
     await ev(`window.q=s=>document.querySelector(s);
-      q('#DepotGroup').value='research';q('#DepotGroup').onchange();
       q('#DepotSearch').value='random';q('#DepotSearch').oninput()`);
     assert.equal(await ev("document.querySelectorAll('#Depots li:not([hidden])').length"),1);
     await click("#Depots li:not([hidden]) button");

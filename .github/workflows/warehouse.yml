@@ -2,50 +2,98 @@ name: Warehouse checks
 on: [push, pull_request]
 permissions:
   contents: read
+# No run is stopped by a newer commit: a stopped run is reported as "cancelled", and nobody learns whether that commit was good.
+# Work branches get a short list instead (job "plan", scripts/ci_plan.js): Node 22 and the screens they changed. main, the
+# integration branch, pull requests and a commit message with [full] get everything.
 jobs:
-  quick:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci
-      - run: npm run doctor
-      - run: npm run check
-      - run: npm run test:session
-      - run: npm run test:gates
-      - run: npm run test:lab
-  browser:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    outputs:
+      nodes: ${{ steps.plan.outputs.nodes }}
+      browser: ${{ steps.plan.outputs.browser }}
+      engines: ${{ steps.plan.outputs.engines }}
+      appearance: ${{ steps.plan.outputs.appearance }}
+      package: ${{ steps.plan.outputs.package }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: plan
+        env: # as variables, never pasted into the script: a branch name or a message is somebody's text
+          CI_REF: ${{ github.ref_name }}
+          CI_EVENT: ${{ github.event_name }}
+          CI_MESSAGE: ${{ github.event.head_commit.message }}
+        run: node scripts/ci_plan.js --ref="$CI_REF" --event="$CI_EVENT" | tee -a "$GITHUB_OUTPUT"
+  # Four parts that need nothing from each other, each on its own machine: about 8 minutes instead of 24 (measured 2026-12-27).
+  quick:
+    name: quick (node ${{ matrix.node }}, ${{ matrix.part.name }})
+    needs: plan
+    runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        checks:
-          - observation replay monitor
-          - operations roles experiments
-          - autonomous scanning shipment:screen handling
+        node: ${{ fromJSON(needs.plan.outputs.nodes) }}
+        part:
+          # check builds the page; test:ask:engine compares that build's engine with the command line
+          - { name: check, scripts: "doctor check test:ask:engine" }
+          - { name: session, scripts: "test:session" }
+          - { name: gates, scripts: "test:gates" }
+          - { name: lab, scripts: "test:lab" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - name: Run ${{ matrix.part.scripts }}
+        shell: bash
+        run: |
+          for script in ${{ matrix.part.scripts }}; do
+            echo "::group::npm run $script"
+            npm run "$script"
+            echo "::endgroup::"
+          done
+  browser:
+    needs: plan
+    if: needs.plan.outputs.browser != '[]'
+    runs-on: ubuntu-latest
+    # room3d asks three rooms in Chrome and in Node and plays each to its end (about 15 min); the other groups take under 10
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        checks: ${{ fromJSON(needs.plan.outputs.browser) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
       - run: npm run build
+      - name: ffmpeg for the film of the answer page
+        if: contains(matrix.checks, 'ask:film')
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: A Korean font for the READMEs' pictures (a reader's computer has one; the runner does not)
+        if: contains(matrix.checks, 'readme:screen')
+        run: fc-list | grep -qi "CJK KR" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk)
       - name: Observe the warehouse in Chrome
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node mock-server.js &
+          node serve.js &
           server=$!
           trap 'kill "$server"' EXIT
           for attempt in {1..30}; do
             if curl -fs --max-time 2 http://localhost:3001/ >/dev/null; then break; fi
             if ! kill -0 "$server" 2>/dev/null; then
-              echo "::error::Mock server exited before it was ready"
+              echo "::error::Server exited before it was ready"
               exit 1
             fi
             if [ "$attempt" = 30 ]; then
-              echo "::error::Mock server did not become ready on port 3001"
+              echo "::error::Server did not become ready on port 3001"
               exit 1
             fi
             sleep 1
@@ -64,3 +112,291 @@ jobs:
             echo "::error::A test Chrome profile remained after browser shutdown"
             exit 1
           fi
+      - name: Keep the answer page screenshots
+        if: always() && contains(matrix.checks, 'ask:screen')
+        uses: actions/upload-artifact@v7
+        with:
+          name: ask-page-screenshots
+          path: scripts/e2e/out/ask/
+          if-no-files-found: warn
+      - name: Keep the pictures of "Watch this day in 3D"
+        if: always() && contains(matrix.checks, 'yourday')
+        uses: actions/upload-artifact@v7
+        with:
+          name: yourday
+          path: scripts/e2e/out/yourday/
+          if-no-files-found: warn
+      - name: Keep the pictures of the room in 3D
+        if: always() && contains(matrix.checks, 'room3d')
+        uses: actions/upload-artifact@v7
+        with:
+          name: room3d
+          path: scripts/e2e/out/room3d/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Keep the pictures of the READMEs
+        if: always() && contains(matrix.checks, 'readme:screen')
+        uses: actions/upload-artifact@v7
+        with:
+          name: readme-screenshots
+          path: scripts/e2e/out/readme/
+          if-no-files-found: warn
+      - name: Keep the film of the answer page
+        if: always() && contains(matrix.checks, 'ask:film')
+        uses: actions/upload-artifact@v7
+        with:
+          name: ask-film
+          path: |
+            scripts/e2e/out/film/*.gif
+            scripts/e2e/out/film/*.mp4
+            scripts/e2e/out/film/film.json
+          if-no-files-found: warn
+
+  # The answer page's engine in Firefox and WebKit: the example and a 30-order file, each compared with the command line's
+  # answer, trial digests included (scripts/e2e/engines.js). Playwright is not a dependency: only this job installs it.
+  engines:
+    needs: plan
+    if: needs.plan.outputs.engines == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Install Playwright with Firefox and WebKit (not saved to package.json)
+        run: |
+          npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npx --no-install playwright install --with-deps firefox webkit
+      - name: Compute the answers in Firefox and WebKit and compare with the command line
+        run: node scripts/e2e/engines.js firefox webkit
+      - name: Keep the comparison
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: engines-report
+          path: scripts/e2e/out/engines/
+          if-no-files-found: warn
+
+  # What the page looks like, as files: screenshots and the computed style of every element. Two runs are compared with
+  # scripts/e2e/appearance_diff.js (download the artifact of each run with gh run download).
+  appearance:
+    needs: plan
+    if: needs.plan.outputs.appearance == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: Photograph the page in Chrome
+        run: |
+          node serve.js &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in {1..30}; do
+            if curl -fs --max-time 2 http://localhost:3001/ >/dev/null; then break; fi
+            if [ "$attempt" = 30 ]; then echo "::error::Server did not become ready"; exit 1; fi
+            sleep 1
+          done
+          export TMPDIR="$(mktemp -d)"
+          export CHROME_PATH="$(which google-chrome)"
+          export APPEARANCE_OUT="$GITHUB_WORKSPACE/appearance"
+          npm run test:appearance
+          # the first visit to the answer page in bytes, requests and time (docs/design/static-site.md); a measurement, so it does not fail the job
+          npm run test:visit || echo "::warning::the first visit was not measured"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: appearance
+          path: appearance
+          if-no-files-found: warn
+          retention-days: 30
+
+  # The npm package as a person gets it: npm pack, a new empty folder outside the repository, `npx` and the installed package with a
+  # folder that cannot be written (scripts/test_package.js). Nothing is published.
+  package:
+    needs: plan
+    if: needs.plan.outputs.package == 'true'
+    name: package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run test:package
+
+  # Films of the 3D warehouse for the front page (scripts/e2e/film_3d.js), one job per shot, side by side. Only when the
+  # commit message has [film] in it: about 15 minutes, on runners of its own; no other check waits for it.
+  film-3d:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # A film over its limits shows in its artifact (film3d.json), not as a red run.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: [arrival, picker, wait]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: ffmpeg (GIF, JPEG, MP4) and Pillow (WebP)
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          python3 -m venv "$RUNNER_TEMP/film-py" && "$RUNNER_TEMP/film-py/bin/pip" install --quiet pillow
+      - name: Film the shot in Chrome
+        run: |
+          export TMPDIR="$(mktemp -d)"
+          export CHROME_PATH="$(which google-chrome)"
+          export PYTHON="$RUNNER_TEMP/film-py/bin/python"
+          node scripts/e2e/film_3d.js --shot=${{ matrix.shot }} scripts/e2e/out/film3d
+      - name: Keep the film
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film-3d-${{ matrix.shot }}
+          path: |
+            scripts/e2e/out/film3d/3d-*
+            scripts/e2e/out/film3d/sheet-*
+            scripts/e2e/out/film3d/film3d.json
+            scripts/e2e/out/film3d/frames-*/frames.json
+            scripts/e2e/out/film3d/src-*/*.jpg
+          if-no-files-found: warn
+          retention-days: 14
+  film-3d-all:
+    needs: film-3d
+    if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: One artifact with every shot
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: film-3d
+          pattern: film-3d-*
+          separate-directories: true
+  # The README's films of the answer page (scripts/e2e/film_page.js): run by [film] or [film:page] in the head commit's
+  # message, one job per language and scheme; a film over its limits shows in page.json, not as a red run.
+  film-page:
+    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:page]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, ko]
+        scheme: [light, dark]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: ffmpeg (GIF, JPEG) and Pillow (WebP)
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          python3 -m venv "$RUNNER_TEMP/film-py" && "$RUNNER_TEMP/film-py/bin/pip" install --quiet pillow
+      - name: Film the page in Chrome
+        run: |
+          export TMPDIR="$(mktemp -d)"
+          export CHROME_PATH="$(which google-chrome)"
+          export PYTHON="$RUNNER_TEMP/film-py/bin/python"
+          node scripts/e2e/film_page.js --lang=${{ matrix.lang }} --scheme=${{ matrix.scheme }} scripts/e2e/out/film-page
+      - name: Keep the films
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film-page-${{ matrix.lang }}-${{ matrix.scheme }}
+          path: |
+            scripts/e2e/out/film-page/page-*
+            scripts/e2e/out/film-page/sheet-*
+            scripts/e2e/out/film-page/page.json
+            scripts/e2e/out/film-page/frames-*/frames.json
+            scripts/e2e/out/film-page/frames-*/error.txt
+            scripts/e2e/out/film-page/error-*.png
+          if-no-files-found: warn
+          retention-days: 14
+  film-page-all:
+    needs: film-page
+    if: always() && github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:page]'))
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: One artifact with every film of the page
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: film-page
+          pattern: film-page-*
+          separate-directories: true
+  # The film of a visitor's own room, the form's drawing and then the same room in 3D (scripts/e2e/film_room3d.js): run by
+  # [film] or [film:room3d]. The film is shot on ROOM3D_REF with this branch's film scripts laid over it: this commit now
+  # that the room in 3D is merged (it was YUjinEDU/product-race before).
+  film-room3d:
+    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:room3d]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    env:
+      ROOM3D_REF: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: films
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.ROOM3D_REF }}
+          path: app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The film scripts of this branch over the room's code
+        run: cp films/scripts/e2e/film_room3d.js films/scripts/e2e/film_webp.py films/scripts/e2e/film_check.py app/scripts/e2e/
+      - run: npm ci
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+      - name: ffmpeg (GIF, JPEG) and Pillow (WebP)
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          python3 -m venv "$RUNNER_TEMP/film-py" && "$RUNNER_TEMP/film-py/bin/pip" install --quiet pillow
+      - name: Film the room in Chrome
+        working-directory: app
+        run: |
+          export TMPDIR="$(mktemp -d)"
+          export CHROME_PATH="$(which google-chrome)"
+          export PYTHON="$RUNNER_TEMP/film-py/bin/python"
+          export LAB_TEST_JOBS=2
+          node scripts/e2e/film_room3d.js scripts/e2e/out/film-room3d
+      - name: Keep the films
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film-room3d
+          path: |
+            app/scripts/e2e/out/film-room3d/room3d*
+            app/scripts/e2e/out/film-room3d/sheet-*
+            app/scripts/e2e/out/film-room3d/error-*
+            app/scripts/e2e/out/film-room3d/frames-*/frames.json
+          if-no-files-found: warn
+          retention-days: 14

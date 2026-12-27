@@ -1,0 +1,25 @@
+{
+ "files": [
+  {
+   "name": "footwear-2023-01-12.csv",
+   "key": "55376-ed307401",
+   "answer": "example"
+  },
+  {
+   "name": "footwear-2023-01-12.csv",
+   "key": "55376-ed307401",
+   "deadline": "12:00",
+   "answer": "late"
+  },
+  {
+   "name": "refused.csv",
+   "key": "251-6fefaa54",
+   "answer": "refused"
+  },
+  {
+   "name": "columns.csv",
+   "key": "158-b0ef7680",
+   "answer": "columns"
+  }
+ ]
+}

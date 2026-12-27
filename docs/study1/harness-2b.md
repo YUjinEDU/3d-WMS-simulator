@@ -84,7 +84,7 @@ for the owner to confirm. A demand-population reading is secondary and rests on 
 
 `scripts/research/provenance.js` handles the manifest:
 
-- **What it binds.** A sha256 over every file under `src/core` and `scripts/research` (71 files, CRLF read as
+- **What it binds.** (Since 2026-12-27 also `scripts/lib/movementWatch.js` and `research/m3/train_m3.py`.) A sha256 over every file under `src/core` and `scripts/research` (71 files, CRLF read as
   LF; an LF `git archive` export and this CRLF worktree give the same hash), the node
   version, the hashes of the data files, the arm and mode, and the coefficients exactly as `run_arm` resolves
   them (inline tuning, or the selected entry of the tuning file). It also binds the static table and donor bank

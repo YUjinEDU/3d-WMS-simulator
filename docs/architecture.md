@@ -11,7 +11,7 @@ target layout. Keep this file current when modules move.
    ▼                                      ▼
  data/footwear.json, waves.json        data/cad_layout.json
    │                                      │
-   └──────────── mock-server.js (/api) ───┘          ← also serves dist/ on :3001
+   └──── webpack copies them to dist/ ────┘          ← serve.js serves dist/ on :3001; any static host does
                      │
  ┌───────────────────┼──────────────────────────────────────────────────────────┐
  │ SIM (pure JS, no three.js, deterministic, runs headless and in the browser)  │
@@ -44,29 +44,50 @@ target layout. Keep this file current when modules move.
  │   src/core/footwear/*            building, racks, props, human, handling,    │
  │                                  controlRoom, Replay/Picking/PackingStation  │
  │                                  (views over WarehouseSim), Monitor & panels │
- │   src/core/Simulator.js          upstream generic depot scene (base class)   │
  └───────────────────┬──────────────────────────────────────────────────────────┘
                      │
- UI: src/app.js → src/core/Manager.js (depot selection, panels) ; src/static/
+ UI: src/app.js → src/core/Page.js (list of warehouses, legend, loading) ; src/static/
 ```
 
 Rule for new code: **sim and session never import three.js or touch the DOM.** Render reads sim state; it never
 changes stock or statuses itself. Browser `Replay.js`, `Picking.js` and `PackingStation.js` drive and synchronise
 from the same `WarehouseSim` instance as headless runs.
 
+## Folders
+
+(Moved here from the front page on 2026-12-27.)
+
+```text
+├── bin/cli.js             The command of the npm package: the page's server, or a tool of the lab
+├── data/                  Derived dataset files (CC BY 4.0): layout, locations, waves
+├── lab/                   Local lab: CLI (lab/cli.js), Python module, MCP server, the people and why answers
+├── src/
+│   ├── app.js             Browser entry of the 3D page
+│   ├── ask/               The answer page (/, the front door): drop a file, read the answer; its engine runs the lab in the browser
+│   ├── static/            index.html, styles, font
+│   └── core/
+│       ├── FootwearSimulator.js, Page.js, footwearLayout.js   3D scene, list of warehouses, layout loader
+│       ├── footwear/      Human rig, arm IK, racks, trolleys, building, panels, TrafficGrid
+│       ├── session/       Scenario contract, recordings, role views, shipment trace, findings
+│       └── sim/           Deterministic core: WarehouseSim, subsystems/, movement/, planning/, wms/
+├── scripts/               Tests (test_*.js, golden/, mutation/, e2e/), verify.sh, research/, modelcheck/, data converters
+├── research/              Study 1 recorded summaries
+├── docs/                  Product goal, design notes, model references, study 1 (index: docs/README.md)
+└── serve.js               Small static server for dist/ (npm start)
+```
+
 ## Module map
 
 | Area | Files | Notes |
 |---|---|---|
-| Entry / UI | `src/app.js`, `src/core/Manager.js`, `src/static/` | Manager is upstream code, extended for the footwear depots |
-| Legacy upstream depot | `src/core/Simulator.js`, `src/core/DataController.js`, `src/maps/`, `src/util/` | Generic A-J grid depots (DEPO-1 e2e). `FootwearSimulator` extends `Simulator` |
+| Entry / UI | `src/app.js`, `src/core/Page.js`, `src/core/footwearLayout.js`, `src/static/` | `Page` lists the warehouses and opens one from the files next to the page; `footwearLayout` is the one reshaping of the dataset files (`design/static-site.md`) |
 | Sim core | `src/core/sim/*` | `WarehouseSim`, `InformationLayer`, `MessageBus`, `unitLedger`, `rngStreams`, `constants`, `parameters`, `pda`, `pdaGeometry`, `rackLift`, `shelfLayout`, `layoutData` |
 | Sim subsystems | `src/core/sim/subsystems/*` | 13 `WarehouseSim` subsystem modules + `shared.js` (see below) |
 | Movement | `src/core/sim/movement/*` | Picker and trolley as one rig (`cart`), walking and making room (`routeStep`, `aside`, `gaps`, `following`), what is solid (`rackClearance`), trucks (`forkliftTraffic`, `vehicles`) and opt-in autonomous movement (`autonomy`, `space`, `styles`) |
 | Planning & rules | `src/core/sim/planning/*` | Route candidates (`propagate`), observation seam (`observe`), wait predictors (`predictors`), study arms (`dispatchPolicies`, `studyArms`), swappable operational rules (`workRules`, `faceSelection`) |
 | WMS seam | `src/core/sim/wms/*` | `WmsAdapter` contract; `LocalWms` (in-memory Sentry rules); `SentryWms` (HTTP, deferred) |
 | Session & observation | `src/core/session/*` | Scenario normalization (`scenario`), reproducible recordings (`recording`), role-scoped views (`roleView`), pick-to-ship trace (`shipment`, `packingView`, `orderTimeline`), anomaly detection (`findings`), comparison/experiment/runLog/congestion |
-| Local research lab | `lab/*` | Standalone local CLI (`lab/cli.js`), Python wrapper (`lab/python/warehouse_lab.py`), MCP server (`lab/mcp.js`), 17 tools driving the same `WarehouseSim` core |
+| Local research lab | `lab/*` | Standalone local CLI (`lab/cli.js`), Python wrapper (`lab/python/warehouse_lab.py`), MCP server (`lab/mcp.js`), 20 tools driving the same `WarehouseSim` core |
 | Domain helpers | `src/core/footwear/{inventory,routing,layout,TrafficGrid}.js` | Pure simulation code; used by `WarehouseSim` |
 | Browser sim views | `src/core/footwear/{Replay,Picking,PackingStation,PackingGoods}.js` | Bind `WarehouseSim` into the browser workspace and synchronise 3D actors/goods from sim state |
 | Browser panels & HUD | `src/core/footwear/{Monitor,FloorView,Operations,ComparisonPanel,RepeatPanel,SessionPanel,RolePanel,TerminalWindow,CongestionMap,PickerBoard,Workspace}.js` | Operational dashboards, 2D floor plan, role views, per-picker PDA window, comparison & experiment tables |
@@ -144,9 +165,7 @@ and identical run records.
    (keeping only phantom stock, device channels and exceptions on top) remains the final step.
 2. **Domain code under `footwear/`.** `inventory`, `routing`, `layout` and `TrafficGrid` are pure
    simulation code but sit next to three.js files.
-3. **Legacy generic depot coupling.** `Simulator`/`Manager` still mix upstream generic-depot concerns
-   with footwear concerns (`package.json` is already renamed to `3d-wms-simulator`).
-4. **Static type-check coverage.** `npm run check:types` now checks `src/core/session/scenario.js`
+3. **Static type-check coverage.** `npm run check:types` now checks `src/core/session/scenario.js`
    in `--strict` mode plus all 20 session modules and `src/core/sim/wms/rules.js` via
    `tsconfig.session.json`; expanding `checkJs` across `src/core/sim/` remains open.
 
@@ -222,20 +241,18 @@ triggers G1 and G1b, then an order marked SHIPPED with pairs on a stalled trolle
 
 ```
 src/
-  app/        app.js, Manager.js, static/            UI shell
+  app/        app.js, Page.js, static/               UI shell
   sim/        WarehouseSim, InformationLayer, MessageBus, constants, parameters,
               domain/{inventory,routing,layout,TrafficGrid}, subsystems/, movement/, planning/, wms/
   session/    scenario, recording, roleView, shipment, findings, comparison, ...
   render/     FootwearSimulator, building, racks, props, human, handling, controlRoom,
               zones, overlays/, panels/, assets/, util3d, textures
-  legacy/     Simulator (generic depot base), DataController, maps/, util/
 ```
 
 Migration order (one PR each, `git mv` only plus import fixes, `npm test` + browser e2e green after each):
 1. `footwear/{inventory,routing,layout,TrafficGrid}` → `sim/domain/`.
 2. Render files & panels → `render/`.
-3. Upstream generic depot → `legacy/`.
-4. Collapse the two Sentry rule implementations (debt 1), behind tests.
+3. Collapse the two Sentry rule implementations (debt 1), behind tests.
 
 Do not start a file-move PR while another branch is actively editing `movement/` or `footwear/`; git follows
 renames, but large concurrent edits plus renames make reviews and merges conflict-prone.

@@ -1,21 +1,28 @@
 import { phase, waitLabel } from "./Operations";
+import { t } from "../words";
 
 // Keep button identity, focus and picker order stable while the simulation runs.
 export function bindPickerBoard(w, monitor, panel, expand) {
   const root = w.container.parentElement;
   const board = document.createElement("section");
   board.className = "wm_crew";
-  board.setAttribute("aria-label","피커 현황");
+  board.setAttribute("aria-label",t("pb.title"));
   board.innerHTML = `
-    <header><strong>피커 현황</strong><span data-size></span>
-      <button data-waiting title="교통 대기 중인 피커를 차례로 추적"></button>
-      <button data-dock></button><button data-list>전체 목록</button>
+    <header><strong>${t("pb.title")}</strong><span data-size></span>
+      <button data-waiting title="${t("pb.waiting.tip")}"></button>
+      <button data-dock></button><button data-run></button><button data-list>${t("pb.list")}</button>
     </header>
     <div class="crew_list"></div>`;
   const q = s=>board.querySelector(s);
   const list = q(".crew_list");
   const waiting = q("[data-waiting]");
   const dock = q("[data-dock]");
+  // On a phone the controls are behind "Tools" and the warehouse starts paused: the board says Play (or Pause) too, as the button of the panel does (shown at 720px and less, studio.css)
+  const run = q("[data-run]"), playButton = panel.querySelector("[data-play]");
+  run.onclick = () => playButton.click();
+  const syncRun = () => { if (run.textContent !== playButton.textContent) run.textContent = playButton.textContent; };
+  new MutationObserver(syncRun).observe(playButton, { childList: true, subtree: true, characterData: true });
+  syncRun();
   let right = true;
   try { right = localStorage.getItem("wms.pickerDock")!=="bottom"; } catch {}
   const desktop = matchMedia("(min-width: 1001px)");
@@ -25,7 +32,7 @@ export function bindPickerBoard(w, monitor, panel, expand) {
     const side = right && desktop.matches;
     root.classList.toggle("crew_right", side);
     dock.hidden = !desktop.matches;
-    dock.textContent = side ? "하단" : "오른쪽";
+    dock.textContent = side ? t("pb.dock.bottom") : t("pb.dock.right");
     if (side) panel.querySelector(".fw_wave").parentElement.before(board);
     else monitor.append(board);
     if(w.onResize) w.onResize();
@@ -76,21 +83,21 @@ export function bindPickerBoard(w, monitor, panel, expand) {
       const stops=p.active && !p.manual ? p.orderedStops : [];
       const target=stops[p.stopCursor];
       const wait=p.active && p.isBlocked;
-      const reason=wait ? waitLabel(p.blockedReason || "원인 미확인") : "";
+      const reason=wait ? waitLabel(p.blockedReason || t("ops.cause.unknown")) : "";
       if(wait) blocked.push(id);
       const seconds=wait ? Math.floor(w.timeline.log.current.get(id)?.seconds || 0) : 0;
       btn.classList.toggle("waiting",!!wait);
-      status.textContent=wait ? "교통 대기" : p.manual ? "수동" : phase[p.phase] || (p.active ? "작업 중" : "대기");
-      detail.textContent=reason ? reason+(seconds ? " "+seconds+"초" : "") : target?.loc?.id || "—";
+      status.textContent=wait ? t("state.worker.traffic") : p.manual ? t("state.worker.manual") : phase[p.phase] || (p.active ? t("state.worker.working") : t("state.worker.idle"));
+      detail.textContent=reason ? reason+(seconds ? t("pb.seconds", { seconds }) : "") : target?.loc?.id || "—";
       done.textContent=stops.length ? p.stopCursor+"/"+stops.length : "—";
       bar.max=stops.length || 1;
       bar.value=stops.length ? p.stopCursor : 0;
-      btn.title=[id,status.textContent,reason,target?.loc?.id,target?.orderId!=null ? "주문 "+target.orderId : "",
-        "방문 처리 "+done.textContent,"클릭하여 추적"].filter(Boolean).join(" · ");
+      btn.title=[id,status.textContent,reason,target?.loc?.id,target?.orderId!=null ? t("pb.order", { orderId: target.orderId }) : "",
+        t("pb.stops", { done: done.textContent }),t("pb.click")].filter(Boolean).join(" · ");
       btn.setAttribute("aria-label",btn.title);
     }
-    q("[data-size]").textContent=pickers.length+"명";
-    waiting.textContent="교통 대기 "+blocked.length+"명";
+    q("[data-size]").textContent=t("pb.count", { count: pickers.length });
+    waiting.textContent=t("pb.waiting", { count: blocked.length });
     waiting.disabled=!blocked.length;
     list.style.setProperty("--lanes", Math.max(1,Math.ceil(pickers.length/2)));
   };

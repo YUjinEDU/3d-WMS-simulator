@@ -3,6 +3,7 @@
     from warehouse_lab import Lab
     lab = Lab()
     answer = lab.run(trial={"pickers": 4}, variants=[{"name": "five", "pickers": 5}])
+    print(lab.people("orders.csv", deadline="11:30")["text"])
 
 Every tool in `node lab/cli.js` is a method. `lab.schema("run")` shows what one accepts.
 """
@@ -24,17 +25,23 @@ class Lab:
     def _node(self, *args, text=None):
         done = subprocess.run([self.node, str(CLI), *args], input=text, capture_output=True, encoding="utf-8", cwd=self.folder)
         if done.returncode:
-            lines = [line for line in done.stderr.splitlines() if not line.endswith(" trials")]
+            lines = [line for line in done.stderr.splitlines() if not line.endswith((" trials", " tries done"))]
             raise LabError("\n".join(lines).removeprefix("Error: ") or f"node ended with code {done.returncode}")
         return done.stdout
 
-    def call(self, tool, **given):
+    def call(self, tool, *file, **given):
+        """lab.people("orders.csv", deadline="11:30"): a tool that takes a file takes it first, as on the command line."""
+        if len(file) > 1:
+            raise LabError("one file at most")
+        if file:
+            flags = [x for k, v in given.items() for x in ("--" + k, json.dumps(v))]
+            return json.loads(self._node(tool, str(file[0]), "--json", "--jobs", str(self.jobs), *flags))
         return json.loads(self._node(tool, "-", "--jobs", str(self.jobs), text=json.dumps(given)))
 
     def schema(self, tool):
-        return json.loads(self._node(tool, "--help").split("\n\n", 1)[1])
+        return json.loads(self._node(tool, "--schema"))
 
     def __getattr__(self, tool):
         if tool.startswith("_"):
             raise AttributeError(tool)
-        return lambda **given: self.call(tool, **given)
+        return lambda *file, **given: self.call(tool, *file, **given)

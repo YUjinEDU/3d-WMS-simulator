@@ -1,0 +1,4 @@
+"<img src=x onerror=alert(1)>Zorp",Quux<script>alert(2)</script>,Baz,Zeit
+"<b>B-1</b>",BOOT-41,1,07:40
+B-2,"<svg onload=alert(3)>",2,07:41
+B-3,BOOT-42,1,07:43

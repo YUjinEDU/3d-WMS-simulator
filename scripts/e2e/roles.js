@@ -2,20 +2,19 @@
 // Role workspace: only the projection is on screen, focusable or downloadable, and the run survives the visit.
 const assert = require("node:assert/strict");
 const {launch} = require("./cdp");
+const depotUrl = require("./depotUrl");
 const {roleView} = require("../../src/core/session/roleView");
 const {create} = require("../session");
 const {playTo} = require("../../src/core/session/recording");
 (async()=>{
-  const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
-  url.searchParams.set("debug","1");
+  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
+  url.searchParams.set("debug","1"); url.searchParams.set("lang","ko"); // these checks read Korean text
   const errors = [], b = await launch({bundleOrigin:url.origin, dir:process.env.SHOT_DIR, windowSize:"1366,900",
     onEvent:m=>{ if(m.method==="Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); }});
   const {send,ev,waitFor} = b, size=(width,height)=>send("Emulation.setDeviceMetricsOverride",{width,height,mobile:false,deviceScaleFactor:1});
   try {
     await size(1280,800);
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-RANDOM")});
     await waitFor("!!window.__wms?.timeline");
     const file = await ev(`window.q=s=>document.querySelector(s);window.w=__wms;window.t=w.timeline;t.setPickerCount(6);q('[data-play]').click();t.update(900);t.paused=true;t.display();
       URL.createObjectURL=b=>{window.saved=b;return 'blob:x'};HTMLAnchorElement.prototype.click=()=>{};

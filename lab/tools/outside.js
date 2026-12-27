@@ -9,6 +9,8 @@ const { patch, runArms, finish, oneSeed, SEEDS } = require("../lib/experiment");
 const { mean, quantile, round } = require("../lib/stats");
 const store = require("../lib/store");
 const { readTrial } = require("./run");
+const { STAMPS, checkStamp } = require("../lib/observed");
+const STAMP = { enum: Object.keys(STAMPS), description: "Which moment of a simulated pick to compare: confirm (the WMS confirmation, default; can be held back and sent in bursts) or tote (the box went into the tote). Use tote when your log stamps each pick as it happens (a scan or a start time), confirm when it holds WMS confirmations." };
 
 // ---------------------------------------------------------------- P26
 // A session is its messages. They are saved, and a later call plays them again when the live session is not in memory.
@@ -89,9 +91,9 @@ const observed = {
   name: "observed", description: "Check a log of real pick confirmations, compare its pace with the model, and optionally fit one model parameter on some shifts and test it on the others.",
   schema: { type: "object", additionalProperties: false, required: ["file"], properties: { name: { type: "string" }, file: { type: "string", description: "CSV with time_s (or a clock time), worker, order_id, sku; shift separates days; wave keeps your waves" }, columns: { type: "object" }, trial: TRIAL_SCHEMA, seeds: SEEDS,
     parameter: { enum: FIT, description: "The one parameter to fit; leave out to compare only" }, values: { type: "array", minItems: 3, maxItems: 15, items: { type: "number" }, description: "Values to try (6 over its range, then closer)" },
-    holdout: { type: "array", minItems: 1, items: { type: "string" }, description: "Shifts kept for testing (the last third)" } } },
+    holdout: { type: "array", minItems: 1, items: { type: "string" }, description: "Shifts kept for testing (the last third)" }, stamp: STAMP } },
   async run(input, ctx) {
-    const { parameter, columns } = input, seeds = input.seeds ?? [1, 2, 3], trial = oneSeed(input.trial);
+    const { parameter, columns } = input, seeds = input.seeds ?? [1, 2, 3], trial = oneSeed(input.trial), stamp = checkStamp(input.stamp ?? "confirm"), gapsOf = (r) => (stamp === "tote" ? r.toteIntervals : r.intervals);
     if (trial.orders || trial.release || trial.pickers || trial.hours) throw Error("orders, release, pickers and hours come from the log; leave them out of the trial");
     if (parameter && trial.parameters?.[parameter] !== undefined) throw Error(`${parameter} is being fitted; leave it out of trial.parameters`);
     const start = freeze(trial, ctx.baseDir), log = readLog(readText(input.file, ctx.baseDir), columns, floor(start.job, start.inputs).warehouse), names = [...log.shifts.keys()];
@@ -115,11 +117,11 @@ const observed = {
       records.push(...done.records);
       const bad = done.records.find((r) => r.status === "error");
       if (bad) throw Error(bad.error);
-      return values.map((v, i) => { const arms = done.arms.slice(i * list.length, (i + 1) * list.length); return { value: v, runs: arms.map((a) => a.records), each: arms.flatMap((a, k) => a.records.map((r) => distance(list[k].curve, curve(r.intervals)))) }; });
+      return values.map((v, i) => { const arms = done.arms.slice(i * list.length, (i + 1) * list.length); return { value: v, runs: arms.map((a) => a.records), each: arms.flatMap((a, k) => a.records.map((r) => distance(list[k].curve, curve(gapsOf(r))))) }; });
     };
-    const report = (list, result) => list.map((s, i) => ({ shift: s.name, workers: s.workers, distanceSec: round(mean(result.each.slice(i * seeds.length, (i + 1) * seeds.length))), observed: shape(s.gaps), simulated: shape(result.runs[i].flatMap((r) => r.intervals)) }));
-    const base = { log: { shifts: names.length, picks: [...log.shifts.values()].reduce((n, l) => n + l.length, 0), warnings: log.warnings }, measured: "seconds between one worker's successive pick confirmations (gaps over 10 min left out)" };
-    const LIMITS = ["Orders are rebuilt from confirmed picks, so lines that were short in reality are missing.", "Work is released as fast as pickers take it, whatever the real release times were.", "The simulated crew has its own random pace per person; it is not your people."];
+    const report = (list, result) => list.map((s, i) => ({ shift: s.name, workers: s.workers, distanceSec: round(mean(result.each.slice(i * seeds.length, (i + 1) * seeds.length))), observed: shape(s.gaps), simulated: shape(result.runs[i].flatMap(gapsOf)) }));
+    const base = { log: { shifts: names.length, picks: [...log.shifts.values()].reduce((n, l) => n + l.length, 0), warnings: log.warnings }, stamp, measured: `seconds between one worker's successive picks (gaps over 10 min left out); simulated picks stamped at ${STAMPS[stamp]}` };
+    const LIMITS = [...(stamp === "confirm" ? ["Simulated picks are stamped at the WMS confirmation; about 14% are held back and come in bursts. If your log stamps each pick as it happens, use stamp tote."] : []), "Orders are rebuilt from confirmed picks, so lines that were short in reality are missing.", "Work is released as fast as pickers take it, whatever the real release times were.", "The simulated crew has its own random pace per person; it is not your people."];
     if (!parameter) { const [now] = await losses(shifts, [null]); return finish("observed", input, { ...base, comparison: report(shifts, now), limits: LIMITS }, records, version); }
 
     const { min, max, default: usual } = PARAMETERS[parameter], digits = max - min < 2 ? 4 : 2, grid = (a, b, n) => Array.from({ length: n }, (_, i) => round(a + ((b - a) * i) / (n - 1), digits));
@@ -139,15 +141,16 @@ const observed = {
 
 const exportLog = {
   name: "export_log", description: "Write the pick confirmations of saved trials as a CSV log, one shift per trial, in the form the observed tool reads.",
-  schema: { type: "object", additionalProperties: false, required: ["trials"], properties: { trials: { type: "array", minItems: 1, maxItems: 50, items: { type: "string" } } } },
-  run({ trials }) {
+  schema: { type: "object", additionalProperties: false, required: ["trials"], properties: { trials: { type: "array", minItems: 1, maxItems: 50, items: { type: "string" } }, stamp: STAMP } },
+  run({ trials, stamp: asked }) {
+    const stamp = checkStamp(asked ?? "confirm");
     const rows = [], now = JSON.stringify(versions());
     trials.forEach((id, i) => {
       const r = readTrial(id);
       if (JSON.stringify(r.versions) !== now) throw Error(`trial ${id} was made by another version of the engine or lab`);
-      runJob(r.job, store.readInputs(r.job), (world) => { for (const p of world.picks()) rows.push([`S${i + 1}`, round(p.time), p.worker, p.wave, p.order, p.sku, p.location]); });
+      runJob(r.job, store.readInputs(r.job), (world) => { for (const p of world.picks(stamp)) rows.push([`S${i + 1}`, round(p.time), p.worker, p.wave, p.order, p.sku, p.location]); });
     });
-    return { file: store.save(store.at("logs", `log-${sha(trials.join()).slice(0, 10)}.csv`), write(["shift", "time_s", "worker", "wave", "order_id", "sku", "location"], rows)), picks: rows.length, note: "Simulated, not observed. Use it to practise or to test whether a known value can be found again." };
+    return { file: store.save(store.at("logs", `log-${sha(trials.join()).slice(0, 10)}${stamp === "tote" ? "-tote" : ""}.csv`), write(["shift", "time_s", "worker", "wave", "order_id", "sku", "location"], rows)), picks: rows.length, stamp, stamped: STAMPS[stamp], note: "Simulated, not observed. Use it to practise or to test whether a known value can be found again." };
   },
 };
 module.exports = [wms, observed, exportLog];

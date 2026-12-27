@@ -1,0 +1,49 @@
+name: Publish the page
+# Started by hand only: Actions tab -> "Publish the page" -> Run workflow. Nothing starts it by itself, and
+# scripts/test_static_site.js fails if another trigger is added. It builds dist/ and publishes it as it is: the
+# page needs no server (docs/design/static-site.md).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # where the site will be served from (https://<owner>.github.io/<repository>), for the addresses a link preview needs in full (scripts/lib/pagesMeta.js)
+      - id: pages
+        uses: actions/configure-pages@v6
+      - run: npm ci
+      - run: npm run build
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+      # the build was made for the address above: its pages must name that address, and every file they ask for must be there under its sub-path
+      - name: Every file the page asks for is in dist/, and every absolute address is the site's
+        run: node scripts/test_static_site.js
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

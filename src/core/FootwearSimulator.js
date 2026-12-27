@@ -4,12 +4,12 @@ import {
   Vector3, WebGLRenderer,
 } from "three";
 import { setupWorkspace } from "./footwear/Workspace";
-import Simulator from "./Simulator";
 import {
   PICK_CAPACITY, CASE_CAPACITY, SMALL_PER_LARGE, createTransform, enrichLocations, computeBays, computeRows, sceneBounds,
 } from "./footwear/layout";
 import { buildRacks } from "./footwear/racks";
 import { buildBuilding, WALL_H } from "./footwear/building";
+import { buildFloor, floorGeometry } from "./sim/floorPlan";
 import { buildExterior } from "./footwear/exterior";
 import NavigationControls from "./footwear/NavigationControls";
 import StockRacks from "./footwear/StockRacks";
@@ -17,6 +17,11 @@ import AgentMarkers from "./footwear/AgentMarkers";
 import CongestionOverlay from "./footwear/CongestionOverlay";
 import { createInventory, totals } from "./footwear/inventory";
 import { hashString, disposeObject } from "./footwear/util3d";
+import { t } from "./words";
+
+// A phone has no keyboard: on a narrow screen the buttons of the camera row say "Plan", not "Plan T" (the letter is the shortcut at the end of the words).
+const narrowScreen = () => typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches;
+const hudText = (key, values) => (narrowScreen() ? t(key, values).replace(/ [A-Z]$/, "") : t(key, values));
 
 export const CLASS_COLORS = {
   A: "#d64545", B: "#e8a33d", C: "#5aa469",
@@ -30,13 +35,13 @@ const KRAFT = "#b88b58";
 
 // The footwear dataset in a full warehouse: real-proportion racks (paper sec. 3.1), one shoe box per
 // "Reference;Size" cell, building interior after the paper's Fig. 3, and free keyboard/mouse navigation.
-// Reuses Simulator only for the DOM container; render loop, controls, tooltip and boxes are its own.
-class FootwearSimulator extends Simulator {
-  constructor({ containerId, data, meta }) {
-    super({ containerId, data, size: null });
-    this.renderer.forceContextLoss();
-    this.renderer.dispose();
+class FootwearSimulator {
+  constructor({ container, data, meta }) {
+    this.container = container;
     this.renderer = new WebGLRenderer({ antialias: true });
+    this.scene = new Scene();
+    this.camera = null; // init()
+    this.controls = null; // init(): the orbit part of NavigationControls
     this.meta = meta;
     this.colorMode = "real";
     this.viewMode = "boxes";
@@ -47,8 +52,7 @@ class FootwearSimulator extends Simulator {
   }
 
   init() {
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
+    const { clientWidth: width, clientHeight: height } = this.container;
     const r = this.renderer;
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     r.setSize(width, height);
@@ -84,11 +88,12 @@ class FootwearSimulator extends Simulator {
     this.bays = computeBays(this.locs);
     this.rows = computeRows(this.bays);
     this.bounds = sceneBounds(this.bays);
-    const cc8 = this.meta.supportPoints.find((p) => p.label === "CC-08");
-    this.io = cc8 ? { x: this.T.x(cc8.x), z: this.T.z(cc8.y) } : { x: 0, z: 0 };
+    const plan = { locs: this.locs, supportPoints: this.meta.supportPoints, T: this.T, cad: this.meta.cad };
+    this.floor = buildFloor({ ...plan, ...floorGeometry(plan), profile: (this.meta.cad && this.meta.cad.floorProfile) || "cad" });
+    this.io = this.floor.io;
 
     this.racks = buildRacks(this.bays, this.rows, this.locs);
-    this.building = buildBuilding({ bounds: this.bounds, bays: this.bays, io: this.io, aisleSigns: this.aisleSigns(), cad: this.meta.cad });
+    this.building = buildBuilding({ bounds: this.bounds, bays: this.bays, io: this.io, aisleSigns: this.aisleSigns(), cad: this.meta.cad, floor: this.floor });
     this.scene.add(this.racks.group, this.building.group);
     this.exterior = buildExterior({ bounds: this.building.bounds, doorZs: this.building.doorZs });
     this.scene.add(this.exterior.group);
@@ -112,7 +117,7 @@ class FootwearSimulator extends Simulator {
 
     this.agentMarkers = new AgentMarkers(this.scene);
     this.congestionOverlay = new CongestionOverlay(this.scene);
-    this.createTooltip();
+    this.buildTooltip();
     this.createHud();
     this.drawMap = setupWorkspace(this);
     this.controls.addEventListener("start", () => { this.flight = null; });
@@ -133,7 +138,7 @@ class FootwearSimulator extends Simulator {
     if (new URLSearchParams(location.search).has("debug")) window.__wms = this; // inspection handle (used by the automated UI checks)
     if (/[?&]debug/.test(location.search) && /[?&]assets/.test(location.search)) import("./footwear/assets/gallery").then((m) => m.default(this)); // ?debug&assets asset gallery
     this.clock = new Clock();
-    this.animate();
+    this.frame();
   }
 
   addLights() {
@@ -189,12 +194,12 @@ class FootwearSimulator extends Simulator {
     const hz = this.T.z(hotY);
     const off = this.building.office, deskX = (off.x0+off.x1)/2;
     return {
-      1: { label: "전체", pos: new Vector3(cx + 14, 57, B.south + 29), target: new Vector3(cx + 4, 0, cz + 6) },
-      2: { label: "인계장", pos: new Vector3(zx - 7, 4.5, zz + 10), target: new Vector3(zx, 1, zz - 1) },
-      3: { label: "출고장", pos: new Vector3(B.east - 17, 6, dz + 12), target: new Vector3(B.east - 4, 1.5, dz) },
-      4: { label: "다빈도 통로", pos: new Vector3(this.bounds.minX - 3.5, 1.7, hz), target: new Vector3(this.bounds.minX + 8, 1.4, hz) },
-      5: { label: "관리자 사무실", pos: new Vector3(deskX,1.95,off.z0+.7), target: new Vector3(deskX,1.49,off.z1-.2) },
-      6: { label: "야드", pos: new Vector3(B.east + 36, 8.6, this.building.doorZs[2] + 36), target: new Vector3(B.east + 2, 0.4, this.building.doorZs[1] + 6) },
+      1: { label: t("cam.all"), pos: new Vector3(cx + 14, 57, B.south + 29), target: new Vector3(cx + 4, 0, cz + 6) },
+      2: { label: t("cam.handoff"), pos: new Vector3(zx - 7, 4.5, zz + 10), target: new Vector3(zx, 1, zz - 1) },
+      3: { label: t("cam.ship"), pos: new Vector3(B.east - 17, 6, dz + 12), target: new Vector3(B.east - 4, 1.5, dz) },
+      4: { label: t("cam.busy"), pos: new Vector3(this.bounds.minX - 3.5, 1.7, hz), target: new Vector3(this.bounds.minX + 8, 1.4, hz) },
+      5: { label: t("mon.office"), pos: new Vector3(deskX,1.95,off.z0+.7), target: new Vector3(deskX,1.49,off.z1-.2) },
+      6: { label: t("cam.yard"), pos: new Vector3(B.east + 36, 8.6, this.building.doorZs[2] + 36), target: new Vector3(B.east + 2, 0.4, this.building.doorZs[1] + 6) },
     };
   }
 
@@ -204,6 +209,48 @@ class FootwearSimulator extends Simulator {
     this.focus = null;
     if (!this.hud) this.nav.goTo(p.pos, p.target);
     else this.flyTo(p.pos, p.target);
+  }
+
+  // The first view a visitor gets (Page.welcome): low in the packing area, the benches and the take-away line in front of the lens, the racks behind (where the film of the arrival ends)
+  goWelcome() {
+    this.focus = null;
+    this.nav.goTo(new Vector3(22.8, 2.7, 10.6), new Vector3(17, 1.05, 5.0));
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
+  }
+
+  // The day opens behind the first picker out (Page.ownDay): somebody pushing a trolley is always in the picture, where the overview is mostly bare floor.
+  followFirstPicker() {
+    const agents = this.timeline.getAgents();
+    const out = agents.find((a) => /^P\d+$/.test(a.id) && a.active);
+    this.followAgent(out ? out.id : "P1", "behind");
+  }
+
+  // The packing benches the day has (their number changes where they stand), from the side the welcome looks from.
+  goBenches() {
+    const sim = this.timeline.sim, tables = (sim.anchors?.packTables || []).slice(0, sim.packStationCount);
+    if (!tables.length) return this.goWelcome();
+    const x0 = Math.min(...tables.map((p) => p.x)), x1 = Math.max(...tables.map((p) => p.x)), z = tables.reduce((s, p) => s + p.z, 0) / tables.length, span = x1 - x0;
+    const cx = (x0 + x1) / 2;
+    this.nav.goTo(new Vector3(cx + 5.8 + span * 0.4, 2.7 + span * 0.1, z + 5.6 + span * 0.4), new Vector3(cx, 1.05, z));
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
+  }
+
+  // The camera for a day shown from a moment (Page.ownDay; payload moment { kind, place }): where it happens, set at once. The start, where pickers are waited for: the whole floor,
+  // to see how many are out; the packing benches (the welcome's view); an aisle: from its end, looking along it as the busiest-aisle preset does.
+  goMoment(moment) {
+    this.focus = null;
+    if (moment.kind === "start") return this.followFirstPicker();
+    if (moment.kind === "packing") return this.goBenches();
+    let view = this.presets[1];
+    if (moment.kind === "aisle") {
+      const traffic = this.timeline.sim.traffic, mine = this.locs.filter((l) => traffic.aisleIdAt(l.sx, this.T.z(l.aisleY)) === moment.place);
+      if (mine.length) { const x0 = Math.min(...mine.map((l) => l.sx)), z = this.T.z(mine[0].aisleY); view = { pos: new Vector3(x0 - 3.5, 1.7, z), target: new Vector3(x0 + 8, 1.4, z) }; }
+    }
+    this.nav.goTo(view.pos, view.target);
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
   }
 
   flyTo(pos, target) {
@@ -324,7 +371,7 @@ class FootwearSimulator extends Simulator {
     this.scene.add(this.hlLoc, this.hlBox);
   }
 
-  createTooltip() {
+  buildTooltip() {
     this.tooltip = document.createElement("div");
     this.tooltip.id = "Tooltip";
     this.tooltip.className = "fw_tooltip";
@@ -407,24 +454,24 @@ class FootwearSimulator extends Simulator {
     this.hlBox.scale.set(slot.size.w + 0.01, slot.size.h + 0.01, slot.size.d + 0.01);
 
     const refs = this.meta.refs;
-    const cell = (i) => `${refs[loc.cells[i][0]]} · size ${loc.cells[i][1]}`;
+    const cell = (i) => t("tip.cellSize", { ref: refs[loc.cells[i][0]], size: loc.cells[i][1] });
     const row = (a, b) => `<p><b>${a}</b> ${b}</p>`;
     const sku = this.inventory.locations.get(loc.id)[slot.cells[0]];
     const group = this.inventory.sku.get(sku.key);
     const face = totals(group.face), reserve = totals(group.reserve);
-    const info = loc.level <= 2 ? "1 pair per shoe box (assumed)" :
-      Math.min(6, sku.qty - slot.ordinal * 6) + " of 6 pairs in case";
-    const boxInfo = row("SYNTHETIC", loc.pairs + (loc.level <= 2 ? ` / ${PICK_CAPACITY} pairs` : ` / ${CASE_CAPACITY * SMALL_PER_LARGE} pairs, ` + loc.cartons.length + ` / ${CASE_CAPACITY} cases`)) +
-      (this.viewMode === "blocks" ? "" : row("Cell " + (sku.index + 1), cell(sku.index)) +
-        row("Cell stock", sku.qty + " / " + sku.max + " pairs") + row("Box", info) +
-        row("SKU pick / reserve", face.qty + "/" + face.max + " and " + reserve.qty + "/" + reserve.max));
+    const pairsOf = (qty, max) => qty + " / " + t("pk.pairs", { count: max });
+    const info = loc.level <= 2 ? t("tip.perBox") : t("tip.perCase", { n: Math.min(6, sku.qty - slot.ordinal * 6) });
+    const boxInfo = this.stock.isScenery(sku) ? row(t("tip.synthetic"), t("tip.notOrdered")) : row(t("tip.synthetic"), loc.level <= 2 ? pairsOf(loc.pairs, PICK_CAPACITY) : pairsOf(loc.pairs, CASE_CAPACITY * SMALL_PER_LARGE) + ", " + t("tip.cartons", { cartons: loc.cartons.length, cases: CASE_CAPACITY })) +
+      (this.viewMode === "blocks" ? "" : row(t("tip.cell", { n: sku.index + 1 }), cell(sku.index)) +
+        row(t("tip.cellStock"), pairsOf(sku.qty, sku.max)) + row(t("tip.box"), info) +
+        row(t("tip.skuStock"), t("tip.skuStockValue", { face: face.qty + "/" + face.max, reserve: reserve.qty + "/" + reserve.max })));
     this.tooltip.innerHTML =
-      row("Loc Id:", loc.id) +
-      row("Aisle code / Column:", `${loc.zone} / ${loc.bay}`) +
-      row("Level / Slot:", `${loc.level} / ${loc.slot === 0 ? "full width" : loc.slot}${loc.level >= 3 ? " (replenishment)" : " (picking)"}`) +
-      (loc.id === "K-23-40" ? row("Inferred level:", "Source Z3 overlaps K-23-30") : "") +
-      row("Class:", loc.code) +
-      row("Picks (history):", loc.picks) +
+      row(t("tip.loc"), loc.id) +
+      row(t("tip.aisleBay"), `${loc.zone} / ${loc.bay}`) +
+      row(t("tip.levelSlot"), `${loc.level} / ${loc.slot === 0 ? t("tip.fullWidth") : loc.slot} ${loc.level >= 3 ? t("tip.forReplenishment") : t("tip.forPicking")}`) +
+      (loc.id === "K-23-40" ? row(t("tip.inferred"), t("tip.inferredWhy")) : "") +
+      row(t("tip.class"), loc.code) +
+      row(t("tip.history"), loc.picks) +
       boxInfo;
     if (walking) {
       this.tooltip.style.left = `${this.container.clientWidth / 2 + 24}px`;
@@ -509,19 +556,19 @@ class FootwearSimulator extends Simulator {
     hud.className = "fw_hud";
     hud.innerHTML =
       `<div class="fw_buttons">` +
-      `<button data-act="walk">보행 F</button>` +
-      `<button data-act="top">평면 T</button>` +
-      `<button data-act="follow">추적 V</button>` +
+      `<button data-act="walk">${hudText("hud.walk")}</button>` +
+      `<button data-act="top">${hudText("hud.top")}</button>` +
+      `<button data-act="follow">${hudText("hud.follow")}</button>` +
       `<button data-act="follow-style" style="display:none">Cam: Shoulder (C)</button>` +
-      `<button data-act="heatmap">혼잡 M</button>` +
-      Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}">${n} ${p.label}</button>`).join("") +
-      `<button data-act="help">도움말 H</button></div>` +
+      `<button data-act="heatmap">${hudText("hud.heat")}</button>` +
+      Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}" title="${p.label}">${n}<span class="fw_pl"> ${p.label}</span></button>`).join("") +
+      `<button data-act="help">${hudText("hud.help")}</button></div>` +
       `<div class="fw_help">` +
-      `<p><b>회전</b> 왼쪽 드래그로 회전, 오른쪽 드래그로 이동, 휠로 확대합니다. WASD 또는 방향키로 이동하고 Q와 E로 높이를 조절합니다.</p>` +
-      `<p><b>평면 T</b> 위에서 작업자와 방문 순서를 확인합니다. 드래그로 이동하고 휠로 확대합니다.</p>` +
-      `<p><b>추적 V</b> 작업자나 장비를 클릭해 따라갑니다. C로 시점을 바꾸고 Esc로 종료합니다.</p>` +
-      `<p><b>혼잡 M</b> 통행 대기가 잦은 구역을 바닥에 표시합니다.</p>` +
-      `<p><b>보행 F</b> 1인칭으로 이동합니다. 숫자 1~4로 시점을 옮기고 위치를 더블클릭해 재고를 확인합니다.</p></div>`;
+      `<p><b>${t("hud.orbit")}</b> ${t("hud.orbit.text")}</p>` +
+      `<p><b>${t("hud.top")}</b> ${t("hud.top.text")}</p>` +
+      `<p><b>${t("hud.follow")}</b> ${t("hud.follow.text")}</p>` +
+      `<p><b>${t("hud.heat")}</b> ${t("hud.heat.text")}</p>` +
+      `<p><b>${t("hud.walk")}</b> ${t("hud.walk.text")}</p></div>`;
     this.container.appendChild(hud);
     this.hud = hud;
     this.crosshair = document.createElement("div");
@@ -585,18 +632,18 @@ class FootwearSimulator extends Simulator {
     this.camera = this.nav.activeCamera;
     const walk = mode === "walk";
     const top = mode === "top";
-    this.hud.querySelector('[data-act="walk"]').textContent = walk ? "회전 F" : "보행 F";
+    this.hud.querySelector('[data-act="walk"]').textContent = walk ? hudText("hud.orbit.btn") : hudText("hud.walk");
     const topBtn = this.hud.querySelector('[data-act="top"]');
     if (topBtn) {
-      topBtn.textContent = top ? "입체 T" : "평면 T";
+      topBtn.textContent = top ? hudText("hud.3d") : hudText("hud.top");
       topBtn.style.background = top ? "#42433f" : "";
       topBtn.style.color = top ? "#ffffff" : "";
     }
     this.crosshair.style.display = walk ? "block" : "none";
     this.walkHint.style.display = walk ? "block" : "none";
     this.walkHint.textContent = locked
-      ? "보행 · 마우스로 둘러보기 · Esc 마우스 해제 · F 종료"
-      : "보행 · 클릭 또는 끌어 둘러보기 · WASD 이동 · F 종료";
+      ? t("hud.walk.lock")
+      : t("hud.walk.free");
     if (this.stock) this.applyStyle();
     this.hoverDirty = true;
   }
@@ -606,17 +653,17 @@ class FootwearSimulator extends Simulator {
     if (!this.hud) return;
     const fBtn = this.hud.querySelector('[data-act="follow"]');
     const sBtn = this.hud.querySelector('[data-act="follow-style"]');
-    const labelMap = { shoulder: "어깨 시점", behind: "뒤에서", top: "위에서" };
+    const labelMap = { shoulder: t("ins.shoulder"), behind: t("hud.behind"), top: t("hud.above") };
     if (agent) {
-      fBtn.textContent = `추적 ${agent.id} V`;
+      fBtn.textContent = hudText("hud.follow.id", { id: agent.id });
       fBtn.style.background = "#42433f";
       fBtn.style.color = "#ffffff";
       sBtn.style.display = "";
-      sBtn.textContent = `${labelMap[style] || style} C`;
+      sBtn.textContent = narrowScreen() ? (labelMap[style] || style) : `${labelMap[style] || style} C`;
       this.followHint.style.display = "block";
-      this.followHint.textContent = `${agent.label} · ${agent.statusText} 　V 다음 · C 시점 · Esc 종료`;
+      this.followHint.textContent = t("hud.follow.hint", { label: agent.label, statusText: agent.statusText });
     } else {
-      fBtn.textContent = "추적 V";
+      fBtn.textContent = hudText("hud.follow");
       fBtn.style.background = "";
       fBtn.style.color = "";
       sBtn.style.display = "none";
@@ -626,8 +673,8 @@ class FootwearSimulator extends Simulator {
   }
 
   // ---------- loop ----------
-  animate() {
-    requestAnimationFrame(() => this.animate());
+  frame() {
+    requestAnimationFrame(() => this.frame());
     const dt = Math.min(0.5, this.clock.getDelta());
     if (this.flight && this.nav.mode === "orbit") {
       const f = this.flight;
@@ -657,7 +704,7 @@ class FootwearSimulator extends Simulator {
       const fresh = agents.find((a) => a.id === this.nav.followAgent.id);
       if (fresh) {
         this.nav.updateFollow(dt, fresh);
-        this.followHint.textContent = `${fresh.label} · ${fresh.statusText} 　V 다음 · C 시점 · Esc 종료`;
+        this.followHint.textContent = t("hud.follow.hint", { label: fresh.label, statusText: fresh.statusText });
       }
     }
 

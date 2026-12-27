@@ -38,7 +38,7 @@ Invariants asserted by `validate_dataset.js`:
 - 215,192 lines, equal to `pickLines`, `footwear.report.pickLines` and Σ`demand`;
 - every line has a location and an operator;
 - per-location line counts equal `footwear.locations[].picks`;
-- unmapped lines equal `pickLines − Σpicks`, the same formula `Manager.js` and `mock-server.js` use;
+- unmapped lines equal `pickLines − Σpicks`, the same formula `footwearLayout.js` uses;
 - the unmapped id set equals `footwear.report.pickLocationsWithoutCoordinates`.
 
 ## 2. (a) Do real locations match the storage-strategy files?

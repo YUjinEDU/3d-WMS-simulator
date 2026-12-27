@@ -38,6 +38,9 @@
 //   D    to and fro: within DITHER.sec no trolley changes direction, rolling or turning, DITHER.times times or more.
 //   S    nobody starts to pick or to unload further than REACH from the point of its route for it.
 //
+// off: checks switched off by name (only "C" may be: tote pickers (toteGrid.js) pass each other and their bodies may overlap by design;
+// w.off lists them so that a runner prints what it did not check).
+//
 // Pickers watched: the first pickerCount, plus any picker beyond it that is still active (taken off shift
 // while out on a trip: it must finish or hand back its trip, see WarehouseSim.setPickerCount).
 const { solidsForGrid, bodyRackOverlap, trolleyRackOverlap } = require("../../src/core/sim/movement/rackClearance");
@@ -87,7 +90,8 @@ const TRANSFER_SLACK = 2;
 // Is agent a, now, in a long-occupancy wait? Its recorded blocker (waitState.blockedBy) must be a picker
 // working in the aisle a is queued for, or (pickers) a member of that aisle's queue ahead of a, or the
 // aisle's waiting forklift, while some occupant is working; or, for a picker inside an aisle, a working
-// occupant of that aisle ahead of it. Returns { aisle, occupant } or null.
+// occupant of that aisle ahead of it, directly or behind others who wait for it there (nobody passes in an aisle).
+// Returns { aisle, occupant } or null.
 function occupancyWait(sim, a, t, lastPickAt) {
   const T = sim.traffic;
   const ws = T.waitState.get(a.id);
@@ -101,7 +105,13 @@ function occupancyWait(sim, a, t, lastPickAt) {
   if ("stopCursor" in a) {
     // Inside an aisle, held behind a working occupant of it (a traverse platoon in arrival order).
     for (const [id, ai] of T.aisles) {
-      if (ai.pickers.has(a.id)) return ai.pickers.has(blocker) && working(blocker) ? { aisle: id, occupant: blocker } : null;
+      if (!ai.pickers.has(a.id)) continue;
+      // Down the line of those who stand in it, each held by the next, to somebody at work; nobody twice (a ring is a stall).
+      for (let by = blocker, seen = new Set([a.id]); ai.pickers.has(by) && !seen.has(by); by = (T.waitState.get(by) || {}).blockedBy) {
+        if (working(by)) return { aisle: id, occupant: by };
+        seen.add(by);
+      }
+      return null;
     }
     aid = T.agentQueuedAisle.get(a.id) || null;
     const q = aid ? T.aisles.get(aid).pickerQueue : [];
@@ -144,8 +154,11 @@ const DITHER = { times: 12, sec: 20, roll: 0.05, turn: 0.15 }; // s, m, rad: les
 const samePose = (u, v) => u === v || (u !== u && v !== v);
 const watchedPickers = (sim) => sim.pickers.filter((p, i) => i < sim.pickerCount || p.active);
 
-function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false, checkPlaces = false } = {}) {
+function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLocks = false, checkForkliftGap = false, checkPlaces = false, off = [] } = {}) {
+  for (const c of off) if (c !== "C") throw new Error(`movementWatch: check ${c} cannot be switched off`);
+  const offC = off.includes("C");
   const w = {
+    off: [...off],
     pos: new Map(), lastMoveAt: 0, g1: null, stalls: new Map(), episodes: [],
     flStalls: new Map(), forkliftEpisodes: [],
     occupancyEpisodes: [], lastPickAt: new Map(), lastStop: new Map(), keyAt: new Map(), prevT: null,
@@ -295,10 +308,11 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   // C, D, K, J, X from positions alone; S from the route as well.
   function trackPlaces(sim, pickers, t) {
     const T = sim.traffic, b = T.bounds, solids = solidsForGrid(T), men = pickers.filter((p) => p.phase !== "off_shift");
+    const tote = T.carrier === "tote"; // carrier "tote" (movement/toteGrid.js): a body and its tote, no trolley to check
     const cartOf = (p) => T.motion.states.get(p.id)?.trolley || null, carts = men.map(cartOf);
     men.forEach((p, i) => {
       const C = carts[i], was = w.places.get(p.id), at = { t, id: p.id, phase: p.phase, x: +p.x.toFixed(2), z: +p.z.toFixed(2) };
-      if (p.active && !C) note("J", { ...at, trolley: "none" }); // it would come out of nothing at the first step
+      if (p.active && !C && !tote) note("J", { ...at, trolley: "none" }); // it would come out of nothing at the first step
       const turns = was && t - was.t < 0.3 && C && was.C ? dithers(was, C, t) : null;
       if (was && t - was.t < 0.3) {
         const walk = Math.hypot(p.x - was.x, p.z - was.z), roll = C && was.C ? Math.hypot(C.x - was.C.x, C.z - was.C.z) : 0, turn = C && was.C ? Math.abs(Math.atan2(Math.sin(C.heading - was.C.heading), Math.cos(C.heading - was.C.heading))) : 0;
@@ -309,8 +323,8 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
       w.places.set(p.id, { t, phase: p.phase, x: p.x, z: p.z, C: C && { x: C.x, z: C.z, heading: C.heading }, dir: turns ? turns.dir : null, at: turns ? turns.at : [] });
       if (turns && turns.at.length >= DITHER.times) note("D", { ...at, times: turns.at.length });
       if (b && (p.x < b.west || p.x > b.east || p.z < b.north || p.z > b.south)) note("X", at);
-      if (C && Math.max(bodyRackOverlap(p.x, p.z, solids, BODY_R).pen, trolleyRackOverlap(C.x, C.z, C.heading, solids).pen) > SHALLOW) note("K", at);
-      for (let j = 0; j < i; j++) {
+      if ((C || tote) && Math.max(bodyRackOverlap(p.x, p.z, solids, BODY_R).pen, C ? trolleyRackOverlap(C.x, C.z, C.heading, solids).pen : 0) > SHALLOW) note("K", at);
+      if (!offC) for (let j = 0; j < i; j++) {
         if (Math.abs(men[j].x - p.x) > 3.5 || Math.abs(men[j].z - p.z) > 3.5) continue;
         const d = pairDepth(p, C, men[j], carts[j]);
         if (d > SHALLOW) note("C", { ...at, other: men[j].id, theirs: men[j].phase, depth: +d.toFixed(3) });
@@ -407,4 +421,4 @@ function createMovementWatch({ gridlockSec = 600, silentSec = Infinity, checkLoc
   return w;
 }
 
-module.exports = { createMovementWatch, OCCUPANCY_PICK_SEC, TRANSFER_SLACK, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };
+module.exports = { createMovementWatch, occupancyWait, OCCUPANCY_PICK_SEC, TRANSFER_SLACK, MOTION_PHASES, progressKey, forkliftBox, overlapDepth, forkliftAisles };

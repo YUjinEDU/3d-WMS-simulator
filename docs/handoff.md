@@ -6,7 +6,7 @@
 
 - 신발 물류센터의 피킹 작업을 3D로 보여 주는 시뮬레이터입니다(three.js). 공개 데이터셋의 CAD 도면, 랙 배치, 실제 피킹 웨이브를 씁니다. 재고 수량은 데이터에 없어서 합성했습니다.
 - 시뮬레이션 핵심(`src/core/sim/`)과 세션 계층(`src/core/session/`)은 브라우저와 Node에서 똑같이 돕니다. 같은 시드를 넣으면 결과가 항상 같습니다. 연구 실험은 Node에서 화면 없이 돌립니다.
-- 연구 주제(study 1): 피커에게 작업을 내줄 때 **한 번만** 경로를 정하면서, 다른 피커들이 이미 받은 경로를 보고 혼잡을 피할 수 있는지 봅니다. 비교 대상은 F0(최단 경로), M1(규칙 기반 예측), M2(투영 예측)이고, 학습 기반 M3는 아직 만들지 않았습니다.
+- 연구 주제(study 1): 피커에게 작업을 내줄 때 **한 번만** 경로를 정하면서, 다른 피커들이 이미 받은 경로를 보고 혼잡을 피할 수 있는지 봅니다. 비교 대상은 F0(최단 경로), M1(규칙 기반 예측), M2(투영 예측), M3(학습 기반 예측, [`study1/m3.md`](study1/m3.md))입니다.
 - 현장 관찰·실험 도구: 운영 화면(평면도, 역할별 보기, 장애 실험, 업무 규칙 교체, 이상 탐색, 비교표), 선택형 현장 동작(자율 이동, 실물 PDA 판독, 상단 랙 보충, 관리자 사무실, 피킹~출고 개별 켤레 추적), 그리고 로컬 연구 랩(`lab/`: CLI·Python·MCP)이 함께 들어 있습니다.
 
 ## 2. 지금 상태
@@ -17,8 +17,8 @@
 | 피커 움직임 | 사람과 카트를 따로 계산하고 통로 대기열, 지게차에게 비켜서기, 교착 풀기 지원. 선택형 자율 이동(`moveRule: autonomous`) 1차 완료(다중 시드 안정화 진행 중) |
 | 운영 화면 & 재현 (Phase 5~9) | 평면도, 대기·주문 이력, 역할별 화면, 8종 장애 실험, 업무 규칙 교체, 이상 탐색, 실행 저장·재현·비교표 완료 (`docs/monitor-ko.md`) |
 | 현장 동작 & 3D (Phase 29~32) | 실물 PDA 판독(`scanRule: physical`)과 PDA 창, 양팔 IK 피킹·하역·포장, 상단 랙 두 번 승강(`liftRule: two-stop`), 관리자 사무실(`5`), 피킹~출고 개별 켤레 추적 1차 완료 (`docs/field-ko.md`) |
-| 로컬 연구 랩 (Phase 17~28) | `lab/`에서 주문 CSV 실행·비교·분기·최적화·외부 WMS 등 17개 도구와 Python API, MCP 서버 제공 (`lab/README.md`) |
-| Study 1 실험 준비 | 실험 장치(경로 후보, 관측, 예측기, 분석 계획)는 완료. **단, 이후 `src/core` 변경으로 기존 기록(fit, tune, 환경 점검)을 새 엔진으로 다시 돌려야 함** |
+| 로컬 연구 랩 (Phase 17~28) | `lab/`에서 주문 CSV 실행·비교·분기·최적화·외부 WMS·인원 답·지연 원인 등 20개 도구와 Python API, MCP 서버 제공 (`lab/README.md`) |
+| Study 1 실험 | 2026-12-19에 확인 실험을 한 번 실행하고 분석함([`study1/results-2026-12-19.md`](study1/results-2026-12-19.md)). 2026-12-27 독립 검토에서 수치가 그대로 재현됐고 지적받은 표현은 고침. **2026-12-26에 이동 모델을 바꾸기 전 엔진의 결과임** |
 | 다음 할 일 | 아래 7절 |
 
 전체 상태표: [`roadmap.md`](roadmap.md)의 "Where things stand", 한국어 계획: [`development-ko.md`](development-ko.md), [`plan-ko.md`](plan-ko.md).
@@ -26,7 +26,7 @@
 ## 3. 첫날: 설치, 실행, 테스트
 
 필요한 것:
-- Node 17 이상(지금까지 Node 26으로 확인함)
+- Node 20, 22, 24 (CI가 세 가지로 확인함, 개발 PC는 Node 26)
 - bash: 전체 테스트 스크립트 `scripts/verify.sh`가 bash로 돕니다. Windows에서 빠른 검사는 `npm run check`, `npm run test:session`, `npm run test:lab`으로 bash 없이 실행할 수 있습니다.
 - Chrome: 브라우저 테스트(e2e)에만 필요합니다. 기본 경로에 없으면 `CHROME_PATH`로 위치를 알려 주세요.
 
@@ -36,8 +36,8 @@ npm ci
 # 환경 진단 (Node, 패키지, 데이터, Chrome, 포트 확인)
 npm run doctor
 
-# 브라우저 화면 보기 (`build` 스크립트가 --openssl-legacy-provider를 자동 적용함)
-npm run dev              # npm run build && npm start → http://localhost:3001
+# 브라우저 화면 보기
+npm run dev              # npm run build && npm start → http://localhost:3001 (3D 화면은 /3d/)
 
 # 테스트
 npm run check            # 빠른 Windows 호환 검사 (타입, 문서 링크, 시야, 대표 golden 2건, 빌드)
@@ -93,9 +93,8 @@ node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173
 
 ## 7. 다음 할 일 (순서대로)
 
-1. **실험 환경 기록 다시 만들기.** 코드 정리 뒤라 환경 점검, fit(`scripts/research/fit_controls.js`), tune(`scripts/research/tune.js`)을 새 코드로 다시 돌리고, 그 커밋에 태그를 답니다. 정리 전 기준은 태그 `study-env-2026-12-15`입니다.
-2. **study 1 실험.** 학습 기반 M3 만들기(GPU) → M1, M2 다시 튜닝 → 개발 시드로 파일럿 → 외부 검토 → 테스트 구간으로 최종 확인 실험. 설계와 미리 정해 둔 분석 계획: [`study1/experiment-design.md`](study1/experiment-design.md) 10a절.
-3. **실험 뒤 기반 작업.** 통로 밖 자세 튐, 복도 카트 겹침(2.5b-2~2.5d), 실제 웨이브 시각 반영(3단계), 포장·출고 작업자를 사람으로 모델링(4단계), 실제 슬로팅 데이터(6단계). 자세한 내용: [`roadmap.md`](roadmap.md) "Steps".
+1. **새 엔진에서 study 1을 다시 할지 정하기.** 결과와 한계: [`study1/results-2026-12-19.md`](study1/results-2026-12-19.md). 2026-12-26에 이동 모델이 바뀌어 기존 기록(fit, tune, M3 모델)은 새 엔진에 맞지 않습니다. 시험 구간(시드 15001 이상)은 이미 한 번 썼으므로, 새로 확인 실험을 하려면 새 시험 구간이 필요합니다. 그때는 지게차 정지까지 세는 실패 기준과, 동점 경로를 무작위로 고르는 비교 방식을 미리 정해 둡니다.
+2. **실험 뒤 기반 작업.** 입고 시각·택배 시간표·근무조(3단계의 남은 부분. 웨이브 시각은 2026-12-27에 연구 랩의 `orders.day`로 반영했고, 나머지는 데이터셋에 값이 없어 정해야 함), 하역 작업자를 사람으로, 버퍼 용량과 휴식(4단계의 남은 부분), 실제 슬로팅 데이터(6단계). 자세한 내용: [`roadmap.md`](roadmap.md) "Steps".
 
 아직 정하지 않은 것(분석 세부 선택, 논문 방법을 비교 대상으로 추가할지 등)은 `roadmap.md`의 "Open decisions"와 `study1/experiment-design.md`의 변경 기록 끝부분에 있습니다.
 
@@ -110,7 +109,7 @@ node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173
 
 ## 9. 자주 막히는 곳
 
-- **빌드가 OpenSSL 오류로 실패**: `npm run build`와 `npm test`는 `--openssl-legacy-provider`를 자동으로 붙입니다. webpack을 직접 실행할 때만 `NODE_OPTIONS=--openssl-legacy-provider`가 필요합니다.
+- **빌드가 `ERR_OSSL_EVP_UNSUPPORTED`로 실패**: 오래된 webpack이 남아 있는 것입니다. `npm ci`로 다시 설치하세요. 지금의 webpack은 `--openssl-legacy-provider`가 필요 없고 Node는 20, 22, 24를 지원합니다.
 - **코드를 고쳤는데 화면이 그대로**: `npm start`는 빌드를 다시 하지 않습니다. `npm run build`를 먼저 하세요.
 - **golden이 다르다고 나옴**: 동작이 바뀐 것입니다. 의도한 변경이 아니라면 실행 순서, 난수를 뽑는 순서, 소수 계산 순서가 바뀌지 않았는지 보세요.
 - **e2e가 Chrome을 못 찾음**: `CHROME_PATH`에 Chrome 실행 파일 경로를 넣으세요.

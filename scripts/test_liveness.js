@@ -26,11 +26,12 @@
 //            RANDOM 8P for 8 h over seeds 1-10, 2, 5, 6 and 8 packing stations (4 is usual) in both packing flows
 //            over seeds 1-4, and the study block: the 39 development units of
 //            scripts/research/study1_registry.js (13 train tape blocks x 3 seeds, 11001-11039) for the arms F0,
-//            M1-L1 and M2-L1, built as scripts/research/pilot.js runs them (RANDOM 6P, 4 h, normal mode)
+//            M1-L1, M2-L1 and M3-L1, built as scripts/research/pilot.js runs them (RANDOM 6P, 4 h, normal mode)
 //   --rule moveRule=autonomous,packFlow=handled,...: the same runs under these settings (session/scenario.js names and
 //            checks them); without it the engine's defaults, which are neither the browser's (packFlow line) nor any
 //            opt-in setting. Not with --full, whose study block fixes its own settings.
 //   --strategies=A,B: instead of RANDOM,CLASS-BASED
+//   --arms=F0,M3-L1: only the study block, for these arms (with --seeds=a-b: only those development seeds)
 // Realism on, 4 pack stations, 2 forklifts throughout.
 const { fork } = require("node:child_process");
 const os = require("node:os");
@@ -123,6 +124,21 @@ function plan() {
   for (let s = range[0]; s <= (range[1] || range[0]); s++) seeds.push(s);
   const hours = Number(arg("hours", "4"));
   const cfgs = [];
+  // Study block: the runs the study's development panel makes (scripts/research/pilot.js): the 39 registered dev units
+  // (each seed carries its own train tape block), normal mode. Seed 11035 under F0 is the permanent forklift-forklift
+  // gridlock found by the environment check.
+  const study = (arms) => {
+    const { ROLES } = require("./research/study1_registry");
+    const only = arg("arms") && arg("seeds") ? new Set(seeds) : null;
+    for (const arm of arms) for (const s of ROLES.dev.seeds) {
+      if (!only || only.has(s)) cfgs.push({ strategy: `study:${arm}`, arm, tape: ROLES.dev.tape, pickers: 6, seed: s, hours: 4 });
+    }
+  };
+  if (arg("arms")) {
+    study(arg("arms").split(","));
+    if (!cfgs.length) throw Error("--arms: no development seed in --seeds");
+    return cfgs;
+  }
   const rule = arg("rule", ""), rules = rule ? settings(Object.fromEntries(rule.split(",").map((r) => r.split("=")))) : undefined;
   if (rules && full) throw Error("--rule does not go with --full: the study block fixes its own settings");
   for (const strategy of arg("strategies", "RANDOM,CLASS-BASED").split(",")) for (const pickers of [6, 8]) for (const seed of seeds) {
@@ -146,15 +162,7 @@ function plan() {
     if (full) for (const packers of [2, 5, 6, 8]) for (const packFlow of ["direct", "handled"]) for (let s = 1; s <= 4; s++) {
       cfgs.push({ strategy: "RANDOM", pickers: 8, seed: s, hours, packers, rules: settings({ packFlow }) });
     }
-    // Study block (--full): the runs the study's development panel makes (scripts/research/pilot.js): the 39
-    // registered dev units (each seed carries its own train tape block) for F0, M1-L1 and M2-L1, normal mode.
-    // Seed 11035 under F0 is the permanent forklift-forklift gridlock found by the environment check.
-    if (full) {
-      const { ROLES } = require("./research/study1_registry");
-      for (const arm of ["F0", "M1-L1", "M2-L1"]) for (const s of ROLES.dev.seeds) {
-        cfgs.push({ strategy: `study:${arm}`, arm, tape: ROLES.dev.tape, pickers: 6, seed: s, hours: 4 });
-      }
-    }
+    if (full) study(["F0", "M1-L1", "M2-L1", "M3-L1"]);
   }
   return cfgs;
 }

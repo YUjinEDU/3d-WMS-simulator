@@ -2,17 +2,20 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+**Goal (owner, 2026-12-27): `docs/product.md`.** Drop in an order file and see what happens before hiring people or moving
+shelves. Work that does not serve it waits; study 1 is finished.
+
 A 3D (three.js) simulator of a footwear order-picking warehouse, driven by a public dataset (pick lines, waves, CAD rack
 layout; stock is synthetic), plus a deterministic headless core used for research on congestion-aware routing at
 dispatch. Where the project stands and what comes next: `docs/roadmap.md`. Docs index: `docs/README.md`.
 
 ## Commands
 
-Webpack 5 on Node ≥ 17 needs `NODE_OPTIONS=--openssl-legacy-provider` (verify.sh sets it).
+Node 20, 22 or 24 (`engines`); webpack needs no OpenSSL flag.
 
 ```bash
-npm run build                 # webpack -> dist/ (scopes --openssl-legacy-provider)
-npm start                     # mock-server.js: /api + dist/ on http://localhost:3001
+npm run build                 # webpack -> dist/
+npm start                     # serve.js: dist/ on http://localhost:3001 (the answer page; the 3D page is /3d/; no server needed, see docs/design/static-site.md)
 npm run check                 # fast Windows-safe check: check:types, doc links, clearance, 2 goldens, build
 npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~3 min)
 npm run test:session          # session, recording, roleView, disruptions, workRules, findings, packing, shipment, autonomous, pda
@@ -22,9 +25,14 @@ npm run test:lab              # local warehouse research lab CLI/Python/MCP suit
 npm run test:full             # slow pre-merge gate: golden, verify --full --e2e (full forms, mutation runner; ~20 min)
 npm run test:golden           # KPI JSON + canonical state digest byte-identical to scripts/golden/ (11 runs, ~12 s wall)
 npm run test:e2e              # fast gate + browser checks (Chrome via CHROME_PATH), server on port 3041
-npm run test:liveness         # full movement liveness sweep, 560 runs, 10 jobs (~6 min)
+npm run test:liveness         # full movement liveness sweep, 599 runs, 10 jobs (~9 min)
 npm run test:mutation         # mutation runner, every mutant must be killed (~5 min)
 npm run test:docs             # every relative link / docs/ path in the docs resolves
+npm run test:words            # page words: en.js and ko.js same keys and placeholders, no Korean text under src/ outside ko.js (docs/design/languages.md)
+npm run build:package          # dist-package/: the web part of the npm package (prepack runs it); docs/design/package.md
+npm run test:package           # npm pack, install the tarball in a new folder outside the repo, run people and the server (~40 s)
+npm run test:appearance        # CI only (Chrome + npm start): screenshots and computed style; scripts/e2e/appearance_diff.js compares two runs
+npm run test:visit             # CI only (Chrome): bytes, requests and time of the first visit to the answer page and to the 3D page (until the first moving picture), as Pages would serve it; docs/design/static-site.md
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
 ```
 
@@ -50,6 +58,10 @@ deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` (13 modu
 methods `attachMethods` copies onto `WarehouseSim.prototype`; they are never instantiated and `this` is the sim.
 All state lives on the sim.
 
+**3D page addresses.** `/3d/` is the welcome (class-based warehouse, the day already running, one card); `/3d/?depot=RANDOM` is a named warehouse standing still at the start, no card, which is how every browser check opens one (`scripts/e2e/depotUrl.js`; a check that needs the list of warehouses adds `list=1`); `?list` is the list. `docs/design/static-site.md`, first sight of the 3D page.
+
+**Words.** The page is English first, Korean second: all text is in `src/core/words/` (`en.js`, `ko.js`, `t(key, values)`); never a Korean string in code. The engine's own Korean sentences stay as they are (the model hash covers them) and are translated at the screen with `shown()`. `docs/design/languages.md`, glossary `docs/glossary.md`. Node defaults to Korean (`WMS_LANG=en`), the browser to English.
+
 **Session & research lab.** `src/core/session/` holds the shared scenario contract (`scenario.js`), reproducible
 recordings (`recording.js`), role-scoped views (`roleView.js`), pick-to-ship pair tracing (`shipment.js`),
 order timelines (`orderTimeline.js`) and anomaly detection (`findings.js`). `lab/` provides a standalone local
@@ -73,7 +85,10 @@ enters the tote, `subsystems/scanning.js`; `docs/sim/pda-scan-ko.md`. Both setti
 **Planning seam (study 1).** At dispatch a picker gets a pick list + route chosen once and never changed.
 `planning/propagate.js` enumerates route candidates, `observe.js` builds the observation (L1 = issued plans only),
 `predictors.js` estimates aisle-entry waits (M1 rule, M2 projection), `dispatchPolicies.js`/`studyArms.js` define
-the arms (F0 shortest, M1, M2; learned M3 not built). Design: `docs/study1/experiment-design.md`.
+the arms (F0 shortest, M1, M2, and the learned M3 in `planning/m3.js`, trained by `research/m3/train_m3.py`).
+Design: `docs/study1/experiment-design.md`; M3: `docs/study1/m3.md`; decisions before the test:
+`docs/study1/decisions-2026-12-19.md`; confirmatory result (reviewed 2026-12-27, sound with corrections): `docs/study1/results-2026-12-19.md`, run by
+`scripts/research/confirm.js` (the only door to the test role; the test partition is now spent).
 
 **Packing flow.** `packFlow` is fixed at `reset()`: `direct` (default; study, headless, goldens), `line` (browser
 default: packers stay at the bench, take-away line, build area, dock workers, trucks over the yard; `subsystems/line.js`,
@@ -96,9 +111,9 @@ keys sorted, an undefined property counts as absent; memo fields must be listed 
   re-record goldens to make a change pass; re-record only for an intended behaviour change, and say so.
 - **Per-tick objects keep one hidden class**: agents, motion states, peers and records declare every field in their
   literal or factory (`undefined` until set); no fields added later, no `delete` (`docs/architecture.md` Performance).
-- **Study records are tied to code.** Run manifests hash `src/core` and `scripts/research`; any change there
+- **Study records are tied to code.** Run manifests hash `src/core`, `scripts/research`, `scripts/lib/movementWatch.js` and `research/m3/train_m3.py`; any change there
   invalidates recorded fit/tune/env-check runs. The study environment as checked is tagged `study-env-2026-12-15`.
-- **Never run or read the test partition** (study seeds 15001 and up, test tapes) before the confirmatory run.
+- **The test partition is spent** (study seeds 15001 and up, test tapes): the confirmatory run was done on 2026-12-19. Do not rerun it to tune anything; any later use of it is exploratory and must say so.
   Development seeds 11001–11039, fit 13001–13024, tune 14001–14010.
 - **A run that deadlocks is a failed run and stays in the analysis** (movementWatch decides).
 - **CPU is shared** (10 cores, 20 threads): at most 10 parallel sim processes in total, all agents together; measure speed in CPU time, not wall clock.

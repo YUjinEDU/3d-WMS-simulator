@@ -1,0 +1,48 @@
+{
+ "refused": "this order file cannot be used yet:\n- Is the order number in \"transaction\" (90775, 90776) or \"basket\" (B-7001, B-7002)? Add --column \"order=transaction\" to say so.",
+ "header": [
+  "transaction",
+  "basket",
+  "sku",
+  "size",
+  "qty",
+  "time"
+ ],
+ "ask": [
+  {
+   "field": "order",
+   "label": "order number",
+   "candidates": [
+    {
+     "column": "transaction",
+     "why": "its name and its cells fit",
+     "samples": [
+      "90775",
+      "90776"
+     ]
+    },
+    {
+     "column": "basket",
+     "why": "its name and its cells fit",
+     "samples": [
+      "B-7001",
+      "B-7002"
+     ]
+    }
+   ],
+   "best": "transaction",
+   "option": {
+    "order": "transaction"
+   }
+  }
+ ],
+ "words": {
+  "en": {
+   "refused": "- Is the order number in \"transaction\" (90775, 90776) or \"basket\" (B-7001, B-7002)?"
+  },
+  "ko": {
+   "refused": "- \"transaction\" (90775, 90776), \"basket\" (B-7001, B-7002) 중 어느 열이 주문 번호인가요?"
+  }
+ },
+ "synthetic": "a file whose transaction and basket columns could both be the order number"
+}

@@ -4,9 +4,17 @@ dist
 
 # External datasets (THOR CC BY 4.0, Task Interleaving MIT, SmartWMS no licence): local only, never commit
 external-data/
-research/__pycache__/
+__pycache__/
 research/study1/out/
 
 # Internal working notes (agent orchestration, review transcripts): local only
 docs/orchestration-notes.md
 docs/reviews/
+scripts/e2e/out/
+dist-package/
+lab-results/
+scripts/film/out/
+# npm run film:race also writes GIFs and stills; the READMEs need the WebP films and two stills only
+docs/img/film/*.gif
+docs/img/film/race-light-*.png
+docs/img/film/race-phone-*.png

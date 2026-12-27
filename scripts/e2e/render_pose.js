@@ -17,8 +17,8 @@ const RC = require("../../src/core/sim/movement/rackClearance");
 
 const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
 fs.mkdirSync(dir, { recursive: true });
-const url = new URL(process.env.BASE_URL || "http://localhost:3041/");
-url.searchParams.set("debug", "1");
+const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3041/");
+url.searchParams.set("debug", "1"); url.searchParams.set("list", "1");
 const depot = process.argv[3] || "FOOTWEAR-RANDOM";
 const TICKS = Number(process.argv[4] || 3600);
 const CHUNK = 300;

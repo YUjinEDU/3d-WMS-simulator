@@ -3,10 +3,11 @@
 const assert = require("node:assert/strict");
 const {reproduce} = require("../session");
 const {launch} = require("./cdp");
+const depotUrl = require("./depotUrl");
 
 async function run() {
-  const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
-  url.searchParams.set("debug","1");
+  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
+  url.searchParams.set("debug","1"); url.searchParams.set("lang","ko"); // these checks read Korean text
   const errors = [];
   const b = await launch({bundleOrigin:url.origin, dir:process.env.SHOT_DIR, windowSize:"1366,900",
     onEvent:m=>{ if(m.method==="Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); }});
@@ -27,9 +28,7 @@ async function run() {
     JSON.stringify([...t.log.current.keys()].sort()) && t.log.tick===w.sim.tickCount && q('.wm_head [data-count]').textContent.startsWith('+'+Math.floor(w.sim.simTime)+'초')`);
   try {
     await size(1280,800);
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-RANDOM")});
     await waitFor("!!window.__wms?.timeline");
     await ev(`window.q=s=>document.querySelector(s);window.w=__wms;window.t=w.timeline;window.rect=s=>q(s).getBoundingClientRect();
       // A truck and a picker K in each other's way (K stepping aside), a picker W with an order held up in an aisle by B,

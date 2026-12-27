@@ -11,8 +11,11 @@ const { Recording, checkpoint } = require("../../src/core/session/recording");
 const { RunLog } = require("../../src/core/session/runLog");
 const { createMovementWatch } = require("../../scripts/lib/movementWatch");
 const { stateDigest } = require("../../scripts/research/sim_clone");
-const { readOrders, engineWaves } = require("./orders");
-const { compileLayout, geometryProblems } = require("./layout");
+const { recordPlacements } = require("./observed");
+const { OrderClock } = require("./orderClock");
+const { orderOutcomes } = require("../../src/core/session/orderOutcome");
+const { ownOrders } = require("./orders");
+const { compileLayout, compileBlock, isBlock, geometryProblems } = require("./layout");
 const { loadUserPolicy, builtIn } = require("./policy");
 const { quantile, round } = require("./stats");
 
@@ -26,8 +29,8 @@ const dataset = () => (files ??= { footwear: raw("footwear.json"), cad: raw("cad
 
 // Which code made a run: the engine and its data as scripts/model_version.js sees them, plus the lab files and
 // observers that shape a record.
-const SHAPING = ["lab/lib/engine.js", "lab/lib/orders.js", "lab/lib/csv.js", "lab/lib/layout.js", "lab/lib/policy.js", "lab/lib/stats.js", "src/core/session/runLog.js",
-  "src/core/session/findings.js", "scripts/lib/movementWatch.js", "scripts/research/sim_clone.js",
+const SHAPING = ["lab/lib/engine.js", "lab/lib/orders.js", "lab/lib/csv.js", "lab/lib/layout.js", "lab/lib/policy.js", "lab/lib/observed.js", "lab/lib/orderClock.js", "lab/lib/stats.js", "src/core/session/runLog.js",
+  "src/core/session/findings.js", "src/core/session/orderOutcome.js", "scripts/lib/movementWatch.js", "scripts/research/sim_clone.js",
   "src/core/sim/planning/studyArms.js", "src/core/sim/planning/predictors.js", "research/study1/tuned_matched.json"];
 function versions() {
   const key = require.resolve("../../scripts/model_version");
@@ -37,41 +40,63 @@ function versions() {
   return { model, data, lab: h.digest("hex") };
 }
 
+// A block may hold the file's own products (layout.placement, lab/lib/roomFill.js): product p is the engine's ref p with no
+// size, its stock key "p|" (orders.js ownKey). The orders are then read against those products and nothing is mapped (ordersFor).
 function floor(job, inputs) {
   const d = dataset();
-  let data = d.footwear, cad = d.cad, report = null;
-  if (job.layout) ({ data, cad, report } = compileLayout(data, cad, job.strategy, d.waves.demand, { ...job.layout, ...(job.layout.slotting && { slotting: inputs[job.layout.slotting] }) }));
+  let data = d.footwear, cad = d.cad, report = null, layout = null;
+  const placement = isBlock(job.layout) && typeof job.layout.placement === "string" ? JSON.parse(inputs[job.layout.placement] ?? "null") : null;
+  if (isBlock(job.layout) && job.layout.placement !== undefined && !placement) throw Error("layout: placement names an input that is not there");
+  if (placement) {
+    ({ data, layout, report } = compileBlock([], {}, job.strategy, job.layout, job.packers, placement));
+    const all = new Set(data.refs);
+    return { data, cad, report, layout, warehouse: { all, face: all, demand: {}, own: true } };
+  }
+  if (isBlock(job.layout)) ({ data, layout, report } = compileBlock(data.refs, d.waves.demand, job.strategy, job.layout, job.packers));
+  else if (job.layout) ({ data, cad, report } = compileLayout(data, cad, job.strategy, d.waves.demand, { ...job.layout, ...(job.layout.slotting && { slotting: inputs[job.layout.slotting] }) }));
   const all = new Set(), face = new Set();
   for (const l of data.locations) for (const [r, size] of data.strategies[job.strategy][l.id].cells) {
     all.add(`${data.refs[r]}|${size}`);
     if (l.level <= 2) face.add(`${data.refs[r]}|${size}`);
   }
-  return { data, cad, report, warehouse: { all, face, demand: d.waves.demand } };
+  return { data, cad, report, layout, warehouse: { all, face, demand: d.waves.demand } };
+}
+
+const minuteOf = (stamp) => Number(stamp.slice(11, 13)) * 60 + Number(stamp.slice(14, 16));
+// One day of the dataset with its own times, counted from its first wave.
+function datasetDay(day) {
+  const { skus, waves: all } = dataset().waves, isDay = (w) => w[1].slice(0, 10) === day, waves = all.slice(0, DATASET_WAVES).filter(isDay);
+  if (!waves.length || all.slice(DATASET_WAVES).some(isDay)) {
+    const last = all[DATASET_WAVES][1].slice(0, 10);
+    throw Error(`orders: no waves on ${day} that the lab may use; it has the working days from ${all[0][1].slice(0, 10)} up to, not including, ${last}`);
+  }
+  const start = minuteOf(waves[0][1]);
+  return { skus, waves, times: waves.map((w) => minuteOf(w[1]) - start), report: { columns: { time: "wave timestamp" },
+    summary: { source: "public dataset", day, waves: waves.length, lines: waves.reduce((n, w) => n + w[2].length, 0), firstWave: waves[0][1].slice(11), lastWave: waves.at(-1)[1].slice(11) },
+    assumptions: ["Minute 0 is the first wave of the day. The timestamp is when a wave was created, in whole minutes; the dataset does not say when it was picked.",
+      "The dataset has no shift hours: the same people are there from the first wave to the end of the run."] } };
 }
 
 function ordersFor(job, inputs, warehouse) {
   const d = dataset();
   if (job.orders.source === "external") return { skus: [], waves: [], times: [], report: null };
+  if (job.orders.day !== undefined) return datasetDay(job.orders.day);
   if (job.orders.source === "dataset") {
     // Unlimited keeps the full list, as the browser does (an order's line count spans all waves); releases stop at DATASET_WAVES.
     const { from = 0, count } = job.orders, waves = from || count ? d.waves.waves.slice(Math.min(from, DATASET_WAVES), Math.min(from + (count ?? Infinity), DATASET_WAVES)) : d.waves.waves.slice();
     if (!waves.length) throw Error(`orders: the lab uses dataset waves 0 to ${DATASET_WAVES - 1}`);
     return { skus: d.waves.skus, waves, times: null, report: { summary: { source: "public dataset", waves: waves.length }, assumptions: ["Waves keep the dataset's order; its dates are not used."] } };
   }
-  const { source, file, from = 0, count = Infinity, ...options } = job.orders;
-  const read = readOrders(inputs[file], warehouse, options);
-  if (!read.ok) throw Error("orders: " + read.errors.join("; "));
-  const { waves: all, ...report } = read, used = all.slice(from, from + count), t0 = used[0]?.atMin ?? 0;
-  if (!used.length) throw Error(`orders: no waves from ${from}; the file has ${all.length}`);
-  return { ...engineWaves(used), times: used.map((w) => w.atMin - t0), report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
+  return ownOrders(job, inputs, warehouse);
 }
 
-// When waves are released by the clock instead of by free pickers: one engine "release" command per wave.
+// The clock's part in the release of waves: one command per wave, "release", or "arrive" when it then waits for a free picker.
+const HOLDS = ["recorded", "arrivals"]; // the modes in which a wave is unknown to the engine before its time
 function releases(job, orders) {
   if (job.release.mode === "asap" || job.release.mode === "manual") return [];
-  if (job.release.mode === "recorded") {
-    if (!orders.report.columns.time) throw Error('release "recorded" needs a time column in the orders');
-    return orders.times.map((min) => ({ tick: Math.round(min * PER_MIN), type: "release" })).filter((c) => c.tick < job.endTick);
+  if (HOLDS.includes(job.release.mode)) {
+    if (!orders.report.columns.time) throw Error(`release "${job.release.mode}" needs a time column in the orders`);
+    return orders.times.map((min) => ({ tick: Math.round(min * PER_MIN), type: job.release.mode === "recorded" ? "release" : "arrive" })).filter((c) => c.tick < job.endTick);
   }
   const out = [];
   let lines = 0;
@@ -88,21 +113,28 @@ function releases(job, orders) {
 class World {
   constructor(job, inputs = {}) {
     this.job = job;
-    const { data, cad, report, warehouse } = floor(job, inputs);
+    const { data, cad, report, layout, warehouse } = floor(job, inputs);
     const orders = ordersFor(job, inputs, warehouse);
     Object.assign(this, { orders, warehouse, layoutReport: report, refs: data.refs });
     const options = engineOptions({ strategy: job.strategy, pickers: job.pickers, packers: job.packers, forklifts: job.forklifts, seed: job.seed, stockSeed: job.stockSeed,
-      rngMode: "isolated", dispatchPolicy: "shipped", freezePlan: false, fifoBatch: false, settings: { ...job.rules, autoRelease: job.release.mode === "asap" } });
+      rngMode: "isolated", dispatchPolicy: "shipped", freezePlan: false, fifoBatch: false, settings: { ...job.rules, autoRelease: ["asap", "arrivals"].includes(job.release.mode) } });
     Object.assign(options.realism, job.parameters);
     const made = typeof job.policy === "string" ? builtIn(job.policy, buildDefaultParams(options.realism)) : loadUserPolicy(inputs[job.policy.source], job.policy.file);
     this.policyStats = made.stats || null;
-    this.sim = new WarehouseSim({ ...buildHeadlessLayout(data, job.strategy, cad), refs: data.refs, demand: warehouse.demand, waves: orders.waves, skus: orders.skus, ...options, dispatchPolicy: made.policy });
+    this.sim = new WarehouseSim({ ...(layout || buildHeadlessLayout(data, job.strategy, cad)), refs: data.refs, demand: warehouse.demand, waves: orders.waves, skus: orders.skus, ...options, dispatchPolicy: made.policy });
     if (job.layout) {
       const problems = geometryProblems(this.sim);
       if (problems.length) throw Error("layout not supported by the engine: " + problems.join("; "));
     }
+    // Held back, or replenishment, which looks one or two waves ahead, would know orders nobody has placed yet.
+    this.toCome = [];
+    if (HOLDS.includes(job.release.mode)) [this.toCome, this.sim.waves] = [this.sim.waves.slice(), []];
+    this.placed = recordPlacements(this.sim); // tote stamp of each pick, for observed and export_log
     this.recording = new Recording(this.sim, job.strategy);
     this.log = new RunLog(this.sim, { maxWaits: 1 });
+    // Where each order's time went (orderClock.js). Only for own orders released as they arrive or at once: its rule
+    // "not released yet = waiting for a free picker" does not hold when a clock or a person releases the waves.
+    this.clock = job.orders.source === "csv" && ["arrivals", "asap"].includes(job.release.mode) ? new OrderClock(this.sim, orders.orderMin ?? null) : null;
     this.watch = createMovementWatch({ gridlockSec: 600 });
     this.background = false;
     this.edges = new Map(); // waiter, blocker, cause -> seconds
@@ -116,6 +148,10 @@ class World {
   issue({ type, value }) {
     if (type === "externalWave") return this.externalWave(value);
     if (type === "background" || type === "foreground") this.background = type === "background";
+    const come = type === "release" || type === "arrive" ? this.toCome.splice(0, 1) : type === "disrupt" && value.kind === "burst" ? this.toCome.splice(0, value.amount) : []; // a burst: they come early
+    this.sim.waves.push(...come);
+    this.clock?.arrive(come, this.sim.tickCount);
+    if (type === "arrive") return undefined;
     return this.recording.issue(this.sim, type, value);
   }
 
@@ -145,6 +181,7 @@ class World {
     s.step(DT);
     if (this.background) s.config.autoRelease = auto;
     this.log.observe(s);
+    this.clock?.observe(s, this.log);
     this.watch.tick(s, DT);
     this.staff.pickers += s.pickerCount * DT;
     this.staff.packers += s.packStationCount * DT;
@@ -160,10 +197,11 @@ class World {
     }
   }
 
-  // Every released order packed (or found short in full), and nothing left to release.
+  // Nothing more can happen: every released order packed, or found short in full, or held at packing (nothing
+  // releases such a hold), and nothing left to release. Which orders were never packed: orderOutcome in the record.
   finished() {
     const s = this.sim;
-    if (s.waveCursor < s.waves.length || s.pendingBatches.length || s.activeWaves.size) return false;
+    if (this.toCome.length || s.waveCursor < s.waves.length || s.pendingBatches.length || s.activeWaves.size) return false;
     for (const so of s.wms.salesOrders.values()) if (so.status === "OPEN" ? !s.wms.isOrderResolved(so) || so.pickedQty > 0 : so.status === "PICKED") return false;
     return true;
   }
@@ -185,7 +223,7 @@ class World {
       ordersReleased: d.released, ordersPacked: d.packed, ordersShipped: d.shipped, orderLeadP50Min: leads.length ? round(quantile(leads, 0.5)) : null,
       orderLeadP90Min: leads.length ? round(quantile(leads, 0.9)) : null, waitPct: per(100 * d.wait, d.active), waitHours: round(d.wait / 3600, 3),
       plannedMetresPerLine: per(plans.reduce((n, p) => n + p.totalDistance, 0), stops), backlogLines: Math.max(0, this.releasedLines - now.picked - now.short),
-      finishedAtMin: this.doneAt ?? null,
+      finishedAtMin: this.doneAt ?? null, lastPickAtMin: lastPick(s),
     };
   }
 
@@ -209,10 +247,12 @@ class World {
     };
   }
 
-  // What a WMS would hold about finished picks: confirmation time, worker, order, SKU, location.
-  picks() {
+  // What a WMS would hold about finished picks: time, worker, order, SKU, location. stamp: "confirm" (the WMS
+  // confirmation) or "tote" (the box went into the tote); lab/lib/observed.js.
+  picks(stamp = "confirm") {
     const { confirmTimes, pickTasks, pickBatches } = this.sim.wms;
-    return [...confirmTimes].map(([id, time]) => { const t = pickTasks.get(id), b = pickBatches.get(t.batchId); return { time, worker: b.actorId, wave: b.waveId, order: t.soId, sku: t.skuKey, location: t.locId }; })
+    const own = this.warehouse.own; // the file's own products: "p|" is shown as p
+    return [...confirmTimes].map(([id, time]) => { const t = pickTasks.get(id), b = pickBatches.get(t.batchId); return { time: stamp === "tote" ? this.placed.get(id) ?? time : time, worker: b.actorId, wave: b.waveId, order: t.soId, sku: own ? t.skuKey.slice(0, -1) : t.skuKey, location: t.locId }; })
       .sort((a, b) => a.time - b.time || (a.worker < b.worker ? -1 : a.worker > b.worker ? 1 : 0));
   }
 
@@ -223,12 +263,22 @@ class World {
     return {
       // Same reading as study 1: gridlock not recovered, or a picker still stuck at the end. Such a run stays in the results.
       status: gridlock || stalled.length ? "stuck" : "ok", stuck: { gridlock, pickers: stalled }, ledgerClosure: closure, finished: this.finished(),
-      metrics: this.metrics(from), evidence: this.evidence(), backlog: this.backlog, intervals: intervals(this.picks()),
+      metrics: this.metrics(from), evidence: this.evidence(), backlog: this.backlog, intervals: intervals(this.picks()), toteIntervals: intervals(this.picks("tote")),
+      orderClock: this.clock ? this.clock.result(sim.tickCount, DT) : null,
+      // Every order the run was given: packed, or named with why not (src/core/session/orderOutcome.js); 50 listed.
+      orderOutcome: orderOutcomes(sim, undefined, 50),
       policy: this.policyStats, endTick: sim.tickCount, checkpoint: result, state,
       disruptions: (sim.disruptions?.list || []).map((e) => ({ kind: e.kind, target: e.target ?? null, state: e.state, affected: e.affected })),
       commands: this.recording.commands.slice(),
     };
   }
+}
+
+// When the last pick confirmation of the run was applied, in minutes; null without one.
+function lastPick(sim) {
+  let last = -Infinity;
+  for (const t of sim.wms.confirmTimes.values()) if (t > last) last = t;
+  return Number.isFinite(last) ? round(last / 60) : null;
 }
 
 // Seconds between one worker's successive pick confirmations. Longer than gapSec is a break or a new trip.
@@ -243,7 +293,8 @@ function intervals(picks, gapSec = 600) {
 }
 
 /** Runs one job. onEnd(world) sees the finished simulator, for callers that need more than the record. */
-function runJob(job, inputs = {}, onEnd) {
+// onStep(world): called after every step, to read the run as it happens (trace.js); it must change nothing.
+function runJob(job, inputs = {}, onEnd, onStep) {
   const world = new World(job, inputs), { sim } = world, fork = job.fork;
   const commands = [...job.commands, ...releases(job, world.orders)].sort((a, b) => a.tick - b.tick), later = fork ? fork.commands : [];
   let next = 0, nextLater = 0, from = world.totals(), forkState = null;
@@ -263,6 +314,7 @@ function runJob(job, inputs = {}, onEnd) {
       break;
     }
     world.step();
+    if (onStep) onStep(world);
   }
   const record = { ...world.outcome(from), fork: forkState, orders: world.orders.report, layout: world.layoutReport };
   // A run the browser can open: same meaning as its own files only without the lab's extras.

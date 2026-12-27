@@ -107,12 +107,19 @@ const rejects = async (fn, re, label) => {
   //    is refused.
   const copy = path.join(tmp, "tree");
   for (const d of prov.SOURCE_DIRS) fs.cpSync(path.join(REPO, d), path.join(copy, d), { recursive: true });
+  for (const f of prov.SOURCE_FILES) { fs.mkdirSync(path.dirname(path.join(copy, f)), { recursive: true }); fs.cpSync(path.join(REPO, f), path.join(copy, f)); }
   const h0 = prov.sourceHash({ root: copy }).hash;
   assert.equal(h0, prov.sourceHash({ fresh: true }).hash, "copied tree should hash like the repository");
   const victim = path.join(copy, "src/core/sim/planning/predictors.js");
   fs.appendFileSync(victim, "\n// changed\n");
   const h1 = prov.sourceHash({ root: copy }).hash;
   assert.notEqual(h1, h0, "source hash did not change with a source file");
+  // The detector that classifies failed runs and the trainer are part of the tree too.
+  for (const f of prov.SOURCE_FILES) {
+    const before = prov.sourceHash({ root: copy }).hash;
+    fs.appendFileSync(path.join(copy, f), "\n");
+    assert.notEqual(prov.sourceHash({ root: copy }).hash, before, `source hash did not change with ${f}`);
+  }
   const c2 = prov.check(file, { ...prov.expected(job), source: h1 });
   assert(!c2.ok && c2.fields.includes("source"), JSON.stringify(c2));
   console.log(`changed source file: tree hash ${h0} -> ${h1}; cached record refused (fields: ${c2.fields.join(", ")})  ok`);
@@ -124,6 +131,19 @@ const rejects = async (fn, re, label) => {
   await rejects(() => runMatrix([{ ...base, role: undefined, arm: "F0", seed: tuneSeed, tape: "train" }], tmp, { jobs: 1, quiet: true }), /val unit|not train/, "tune seed on the train partition");
   await rejects(() => runMatrix([{ ...base, role: undefined, tape: "test", arm: "F0", seed: reg.ROLES.test.seeds[0] }], tmp, { jobs: 1, quiet: true }), /test/, "test unit seed");
   await rejects(() => runMatrix([{ ...base, role: undefined, tape: "train", arm: "F0", seed: 5001 }], tmp, { jobs: 1, quiet: true }), /reserved/, "legacy test seed");
+  // The test role opens only through confirm.js's token (study1_registry.assertConfirmatory), and then only for
+  // registered test units on the test partition; development roles still refuse the test partition.
+  assert.throws(() => reg.assertRole("test", reg.ROLES.test.seeds[0], "test"), /not runnable from development scripts/, "test role without the token");
+  process.env.STUDY1_CONFIRMATORY = reg.CONFIRM_TOKEN;
+  try {
+    assert.equal(reg.assertRole("test", reg.ROLES.test.seeds[0], "test").role, "test");
+    assert.throws(() => reg.assertRole("test", reg.ROLES.dev.seeds[0], "test"), /not a registered test unit/, "dev seed as a test unit");
+    assert.throws(() => reg.assertRole("test", reg.ROLES.test.seeds[0], "train"), /test partition/, "test unit on the train partition");
+    assert.throws(() => reg.assertRole("dev", reg.ROLES.test.seeds[0], "test"), /never use the test partition/, "dev role on the test partition");
+    assert.throws(() => reg.assertRole("legacy-test", 5001, "test"), /never use the test partition|reserved/, "legacy test seed with the token");
+  } finally { delete process.env.STUDY1_CONFIRMATORY; }
+  assert.throws(() => reg.assertRole("test", reg.ROLES.test.seeds[0], "test"), /not runnable/, "token removed");
+  console.log("test role: refused without the confirm.js token; with it only registered test units on the test partition  ok");
   await rejects(async () => tapes.pick("val", devSeed, 12), /registered to a train block/, "dev seed asked for a validation tape");
   await rejects(() => runMatrix([f0, { ...base, role: undefined, tape: "val", arm: "F0", seed: tuneSeed }], tmp, { jobs: 1, quiet: true }), /one role per matrix/, "mixed roles in one matrix");
   // A sealed record checked under another role is refused (the role is in the manifest).
@@ -140,6 +160,18 @@ const rejects = async (fn, re, label) => {
   const rec = JSON.parse(fs.readFileSync(f0file, "utf8")); rec.primary.linesPerPickerShiftHour += 1; fs.writeFileSync(f0file, JSON.stringify(rec));
   await rejects(() => runMatrix([f0], tmp, { jobs: 1, quiet: true, role: "dev" }), /output bytes changed/, "edited record");
   await rejects(async () => prov.loadVerified(f0file, prov.expected(f0)), /refusing/, "loadVerified on an edited record");
+
+  // 4b. A run whose seal fails (the sidecar path is a directory here) is set aside and runs on the second call, which is
+  //     what confirm.js relies on for its one rerun.
+  const again2 = path.join(tmp, "rerun"), rf = path.join(again2, outName(f0));
+  fs.mkdirSync(prov.sidecarOf(rf), { recursive: true });
+  const r1 = await runMatrix([f0], again2, { jobs: 1, quiet: true, role: "dev" });
+  assert.deepEqual([r1.done, r1.failed], [0, 1], "a run that cannot be sealed must fail");
+  assert(fs.existsSync(rf + ".failed") && !fs.existsSync(rf), "the unsealed record was not set aside");
+  const r2 = await runMatrix([f0], again2, { jobs: 1, quiet: true, role: "dev" });
+  assert.deepEqual([r2.done, r2.failed], [1, 0], "the second call must run the failed job again");
+  assert(prov.check(rf, prov.expected(f0)).ok);
+  console.log("failed seal: record set aside, the second call runs the job again and seals it  ok");
 
   // 5. pilot --analyse-only without its raw records refuses and writes nothing.
   const sum = path.join(tmp, "pilot_summary.json");

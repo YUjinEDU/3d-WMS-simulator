@@ -1,28 +1,23 @@
-import Manager from "./core/Manager";
+import Page from "./core/Page";
+import { t } from "./core/words";
+import { applyDocument, switchButton } from "./core/words/dom";
 
-// Which build is this? (stamped by webpack.config.js; a stale dist/ then shows an old commit or time)
-function showBuildInfo() {
-  const b = typeof __BUILD_INFO__ !== "undefined" ? __BUILD_INFO__ : null;
-  const el = document.createElement("div");
-  el.id = "BuildInfo";
-  el.textContent = b ? `빌드 ${b.commit}${b.dirty ? "+" : ""}` : "빌드 정보 없음";
-  if (b) el.title = `${b.branch || ""} ${b.dirty ? "커밋하지 않은 변경 포함" : ""} · ${b.builtAt.slice(0, 16).replace("T", " ")} UTC`;
-  document.body.appendChild(el);
-  window.__BUILD__ = b;
+// The build this page came from (stamped by webpack.config.js), shown in a corner so a screenshot names its bundle.
+function stampBuild() {
+  const build = typeof __BUILD_INFO__ !== "undefined" ? __BUILD_INFO__ : null;
+  const stamp = document.createElement("div");
+  stamp.id = "BuildInfo";
+  stamp.textContent = build ? t("app.build", { commit: build.commit, dirty: build.dirty ? "+" : "" }) : t("app.build.unknown");
+  if (build) stamp.title = `${build.branch || ""} ${build.dirty ? t("app.build.dirty") : ""} · ${build.builtAt.slice(0, 16).replace("T", " ")} UTC`;
+  document.body.append(stamp);
+  window.__BUILD__ = build;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  showBuildInfo();
-  const app = new Manager({
-    depotSelectionId: 'SceneDepotSelection',
-    simulationSceneId: 'SceneSimulation',
-    panelId: 'Panel',
-    simulatorId: 'SimulationContainer',
-    depotInfoId: 'DepotInfo',
-    // Same-origin API served by mock-server.js, on any host (LAN IP, machine name, ::1).
-    // The original Azure backend is offline; ?api=<url> points the app at another backend.
-    remoteUrl: new URLSearchParams(location.search).get('api') || 'api'
-  })
-
-  app.init();
-});
+function boot() {
+  applyDocument();
+  document.querySelector(".studio_home .wm_header").append(switchButton());
+  stampBuild();
+  new Page({ listScene: "SceneDepotSelection", simScene: "SceneSimulation", container: "SimulationContainer", depotInfo: "DepotInfo" }).start();
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+else boot();

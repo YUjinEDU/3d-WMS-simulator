@@ -1,4 +1,7 @@
-# Roadmap
+# Roadmap (research era)
+
+> This is the roadmap of the research simulator, last brought up to date on 2026-12-15 (later lines in the table say their
+> date). Since 2026-12-27 the project is a product: its goal, plan and state are in [`product.md`](product.md).
 
 The [local research tools](../lab/README.md) implement the first usable scope of phases 17–28. Start with [Korean examples](../lab/recipes/ko.md) or the [four-condition picking example](../lab/samples/picking.json). See the lab guide for limits on layouts, calibration and external WMS integration.
 
@@ -18,13 +21,13 @@ Steps are written as invariants, not features: a step is done when its exit test
 | Unit conservation, dock to dock | done | `unitLedger`, closure 0 on every tick of 32 runs + stress group |
 | Pack / ship lifecycle | done (step 2) | every picked pair is packed and shipped or sits in a named buffer; no stranded pairs |
 | Picking times | medium | calibrated to literature and public data, not to this site |
-| Movement and congestion | medium to high | full liveness sweep (560 runs, 117 of them the development units of the study): 559 of 560 without any fault, one with waits of up to 18 s that end by themselves, on 2026-12-26, with people, trolleys, trucks, racks, jumps and steps to and fro all checked in every tick (`sim/movement-behaviour.md`, first section). Picker and trolley move as one rig; the pick list is fixed, the way is not. Open: passing inside an aisle only with the opt-in move rule (2.5c), 8-picker throughput calibration |
+| Movement and congestion | medium to high | full liveness sweep (599 runs, 156 of them the development units of the study under its four arms): 598 of 599 without any fault, one with waits of up to 18 s that end by themselves, on 2026-12-27, with people, trolleys, trucks, racks, jumps and steps to and fro all checked in every tick (`sim/movement-behaviour.md`, first section). Picker and trolley move as one rig; the pick list is fixed, the way is not. Open: passing inside an aisle only with the opt-in move rule (2.5c), 8-picker throughput calibration |
 | Stock and replenishment | medium | quantities are synthetic; about 15% of lines short because the slotting table does not match demand |
 | Inbound | low to medium | runs concurrently with picking (no dispatch pause); the truck appears with zero lead time in `direct` and `handled`; with `packFlow: line` it drives in over the yard, 3-5 min from the order to the first pallet (`sim/yard-and-dock.md`). Manifest derived from empty cell space |
 | Time and demand | low | real wave timestamps ignored; no shifts; carrier timetable is an internal fixed interval |
 | Physical hand-offs by people and equipment | medium with `packFlow: line`, low with `direct` | `line` (browser default): packers, take-away line, dock workers, cages, jack, lanes and trucks are bodies with places and capacities (`sim/packing-line.md`), in a layout of our own, not a measured site. `direct` (study, headless): packers and shipper are timers. In both the receiver is a timer; forklifts fixed at 2 |
 | Experiment hygiene | medium to high | named rng streams per subsystem and entity, event-keyed draws, stock seed separate from run seed; constants not yet moved to `parameters.js` |
-| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); environment check of 2026-12-15: 234 verified records, no failed run (`research/study1/env_check_summary.json`); the movement changes of 2026-12-26 make it stale, so it has to be run again before the experiment. Not built: learned arm M3. The answers to the Codex pilot review have not been re-reviewed |
+| Decision points and study harness | medium to high | dispatch seam, shared cost engine, rule and projection predictors, validated fork oracle, balanced tape blocks, provenance manifests, frozen analysis plan (`docs/study1/experiment-design.md` 10a); learned arm M3 built and tuned under the equal budget (`docs/study1/m3.md`); development pilot on the final code with M3, 780 verified records, no failed run (`docs/study1/review-2026-12-18.md`). Confirmatory run done 2026-12-19 on the engine of that date (`docs/study1/results-2026-12-19.md`): M2 and M3 each +3% over F0, M3 vs M2 not distinguishable; gates 1 and 2 not met as written (declared before the test). Open: independent review; the movement fixes behind the two gate deviations; a forklift-forklift route-reservation deadlock seen in 2 M3 test runs (not counted by the frozen rule). The movement changes of 2026-12-26 make every record, the tuned coefficients and the M3 model stale for the current engine |
 
 ## Steps
 
@@ -33,11 +36,11 @@ Steps are written as invariants, not features: a step is done when its exit test
 | 1 | Unit conservation ledger | `initial + received == stages` every tick | done, on main |
 | 2 | Handling units with identity; order lifecycle follows the units | no pair waits for a PACKED or SHIPPED order; an order ships only when its last carton has left | done, on main |
 | 2.5 | Movement liveness and physical integrity | see below | 2.5a, 2.5b and 2.5d (assertions) done 2026-12-26; 2.5c only as the opt-in rule |
-| 3 | Exogenous clocks: wave release at dataset timestamps, inbound schedule with lead time, carrier timetable, shifts | one dataset day replays at its real times; inbound and picking run concurrently by a stated policy | |
+| 3 | Exogenous clocks: wave release at dataset timestamps, inbound schedule with lead time, carrier timetable, shifts | one dataset day replays at its real times; inbound and picking run concurrently by a stated policy | wave times done 2026-12-27 in the lab (`orders.day`, `lab/README.md`): a wave is unknown before its time and then waits for a free picker. The dataset has no inbound times, carrier times or shift hours; those three need values from a real site or a decision. The browser and `sim_headless.js` have no timed release. Open: without automatic release nobody calls a truck for a single urgent item (`stepDispatch` leaves before its receipt check) |
 | 4 | Physical hand-offs: packers, receiver and loader as agents; forklifts unload and load; buffers have capacity and can block | every hand-off has a resource and a capacity | outbound side done 2026-12-26 as the setting `packFlow: line`; receiver, consolidation and breaks open |
 | 5 | Experiment hygiene: one rng stream per subsystem, initial stock seed separate from run seed, constants moved to `parameters.js`, one implementation of WMS rules | changing one factor leaves every unrelated draw identical | rng stages 1 and 2 done; constants and single WMS rule implementation open |
 | 5.5 | Split `WarehouseSim.js` (about 2,700 lines) by subsystem: inbound, dispatch, picking, forklifts, packing, outbound, KPIs. Pure moves, no behaviour change | KPI JSON byte-identical before and after for a seed set; full mutation run still fully killed | done 2026-12-15 (branch `YUjinEDU/split-sim`): `WarehouseSim.js` 3,323 -> 762 lines plus seven subsystem files and `shared.js` in `src/core/sim/subsystems/` (layout in `docs/architecture.md`); `scripts/test_golden.js` byte-identical (KPIs and strict state digest, 11 runs) |
-| 6 | Real slotting and pick locations from the dataset (`skuLocs`, `locOrd`) | structural shorts explained or removed | can run in parallel |
+| 6 | Real slotting and pick locations from the dataset (`skuLocs`, `locOrd`) | structural shorts explained or removed | can run in parallel. First measurement, 2026-12-27, on the 54 working days up to 2023-03-28 (62,710 lines, CLASS-BASED): 7.6 % of lines ask for an item without a rack place, and 11.1 % are demand of a day beyond all the rack space of the item (median day 2.3 %, worst 67 %). Such bulk probably never went through the shelves; the dataset does not say |
 | 7 | Decision points as swappable policies: wave release, batching, routing, exception response, replenishment, dock assignment | a policy can be replaced without editing the sim core; observation models (true position, last-scan position, delay, noise) are explicit | dispatch (routing) seam done with observation levels L1 and L2; other decision points inventoried in `docs/sim/decision-points.md` |
 | 8 | Pick-time shorts: a picker can find the bin empty at the shelf | short discovered in the aisle, with a response policy from step 7 | the mechanism exists with the opt-in setting `scanRule: physical` (`docs/sim/pda-scan-ko.md`); shelves are never found empty in ordinary runs, because dispatch reserves physical stock. A response policy is open |
 
@@ -90,10 +93,10 @@ Engineering cleanup came first on 2026-12-15 (owner decision): docs reorganised 
 3,323 → 762 lines); a golden regression check (`npm run test:golden`, KPIs and strict state digest byte-identical);
 result-preserving speed work (golden 80.4 → 62.1 s CPU, verify about 4.3 → 2.7 min wall); a root `CLAUDE.md`.
 
-Next is the experiment: learned arm M3, retune on the final simulator, independent review, confirmatory run.
-The split and the speed work changed `src/core` and `scripts/research`, so the recorded fit, tune and
-environment-check runs (recorded on tag `study-env-2026-12-15`) must be rerun first; behaviour is unchanged
-(golden), only the code hashes moved. Foundation work (2.5b-2 to 2.5d, steps 3, 4, 6, the remaining decision
+Study 1 was run on 2026-12-19 (`docs/study1/results-2026-12-19.md`; independent review of 2026-12-27: sound with
+corrections) on the engine before the movement model of 2026-12-26. The forklift reservation deadlock of two M3 runs did
+not occur in the 599 runs of the sweep on the current engine; the old engine did not show it on those seeds either.
+A repeat on the current engine needs new fit, tune and M3 runs and a new test partition: the present one is spent. Foundation work (2.5b-2 to 2.5d, steps 3, 4, 6, the remaining decision
 points of step 7) follows the experiment. Literature basis: `docs/literature/`.
 
 ## Open decisions

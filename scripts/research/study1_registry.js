@@ -7,11 +7,13 @@
 // independent streams on the same demand). The tape is the block the registry assigns to the seed; the seed
 // no longer chooses days (wave_tapes.pick looks the seed up here).
 //
-//   fit     F0 runs that fit the `static` table and fill the `shuffled` donor bank       train blocks, odd index
+//   fit     F0 runs that fit the `static` table and fill the `shuffled` donor bank, and the  train blocks, odd index
+//           M3 label store (scripts/research/m3_data.js: F0, random-cand, random-tie runs)
 //   dev     development pilot and fork oracle                                             train blocks, even index
 //   tune    M1 / M2 tuning (selection on paired throughput against F0)                    all validation blocks
 //   diag    tuning-optimism diagnostic: fresh seeds on DEV and TUNE blocks, balanced       5 dev + 5 val blocks
 //   test    RESERVED for the confirmatory run; refused by every development script        all test blocks
+//           (opened only by scripts/research/confirm.js, see assertConfirmatory)
 //
 // No block is shared between fit, dev, tune and test. `diag` deliberately reuses dev and tune blocks with
 // fresh seeds (it asks whether the validation tapes or the tuning seeds explain the tuning optimism).
@@ -104,9 +106,22 @@ function assertDevelopment(seed, tape) {
 
 // A script started for `role` refuses any seed or tape outside it. `role` may be a legacy role ("legacy-dev")
 // for reproduction diagnostics. Returns the unit (or a legacy pseudo-unit).
+// The one door to the test role (docs/study1/decisions-2026-12-19.md item 5): scripts/research/confirm.js sets
+// STUDY1_CONFIRMATORY to CONFIRM_TOKEN for itself and the run processes it starts. Without it the test role is
+// refused everywhere; with it only registered test units on the test partition pass.
+const CONFIRM_TOKEN = "open-test-partition";
+function confirmatoryOpen() { return process.env.STUDY1_CONFIRMATORY === CONFIRM_TOKEN; }
+function assertConfirmatory(seed, tape) {
+  assert(confirmatoryOpen(), "assertRole: the test role is not runnable from development scripts (only scripts/research/confirm.js opens it)");
+  assert.equal(tape, "test", `the confirmatory run uses the test partition, not ${tape}`);
+  const u = unitOf(seed);
+  assert(u && u.role === "test", `seed ${seed} is not a registered test unit`);
+  return u;
+}
+
 function assertRole(role, seed, tape) {
   assert(role, "assertRole: a role is required");
-  assert.notEqual(role, "test", "assertRole: the test role is not runnable from development scripts");
+  if (role === "test") return assertConfirmatory(seed, tape);
   assertDevelopment(seed, tape);
   const r = roleOf(seed);
   assert.equal(r, role, `seed ${seed} belongs to role ${r}, not ${role}`);
@@ -122,4 +137,4 @@ function checkAgainstTapes(tapes) {
   for (const [p, n] of Object.entries(BLOCK_COUNTS)) assert.equal(tapes.blocks[p].length, n, `${p}: ${tapes.blocks[p].length} blocks, registry expects ${n}`);
 }
 
-module.exports = { ROLES, ROLE_DEF, UNITS, LEGACY, TAPE_DAYS, BLOCK_COUNTS, roleOf, unitOf, assertDevelopment, assertRole, checkAgainstTapes, range };
+module.exports = { ROLES, ROLE_DEF, UNITS, LEGACY, TAPE_DAYS, BLOCK_COUNTS, CONFIRM_TOKEN, roleOf, unitOf, assertDevelopment, assertRole, assertConfirmatory, confirmatoryOpen, checkAgainstTapes, range };

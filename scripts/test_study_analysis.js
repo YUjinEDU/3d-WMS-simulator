@@ -46,6 +46,7 @@ A.selftest();
   assert.equal(runFailure(R([ep("P3", null)], [], null)).failed, true, "open watch picker stall fails the run");
   assert.equal(runFailure(R([ep("P3", 400)], [], null)).failed, false, "recovered picker stall does not");
   assert.equal(runFailure(R([ep("FL1", null)], [], null)).failed, false, "open forklift episode is not a picker stall");
+  assert.deepEqual([[ep("FL1", null), ep("FL2", null)], [ep("FL1", 400)], [ep("P3", null)]].map((w) => runFailure(R(w, [], null)).watchForkliftCensored), [2, 0, 0], "open forklift stalls are counted beside the rule");
   const xyOnly = runFailure(R([], [ep("P2", null)], null));
   assert(!xyOnly.failed && xyOnly.failedEither && xyOnly.xyPickerCensored === 1, "open xy episode: not failed under the watch reading, failed under either-detector");
   assert.equal(forcedBackoffsOf({}), null); assert.equal(forcedBackoffsOf({ traffic: { forcedBackoffs: 7 } }), 7);

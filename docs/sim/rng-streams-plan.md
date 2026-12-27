@@ -4,7 +4,7 @@
 
 Stage 1 (this document, `src/core/sim/rngStreams.js`, `scripts/test_rng_streams.js`, `scripts/test_rng_isolation.js`) is groundwork only: the simulator still draws from one stream. Stage 2 rewires the call sites listed here.
 
-**Line numbers are pinned to commit `5f8e82d`.** `WarehouseSim.js`, `InformationLayer.js`, `movement/` and `TrafficGrid.js` were being changed by another worker at the time, so match rows by function and snippet, not by line.
+**Line numbers are pinned to commit `5f8e82d`.** `WarehouseSim.js`, `InformationLayer.js`, `movement/` and `TrafficGrid.js` were being changed by another change in progress at the time, so match rows by function and snippet, not by line.
 
 ## Today
 
@@ -84,7 +84,6 @@ No random draws, no `Math.random`, no clock. Checked by grep, not a line-by-line
 | `wms/SentryWms.js:30` | `Date.now()` default clock | live Sentry adapter only (deferred), never on the headless path |
 | `wms/mapping.js:117` | `buildSeed` stock seed defaults to 9173 regardless of the run seed | WMS seeding can disagree with the sim's stock when the run seed differs; see the README note there |
 | `src/core/FootwearSimulator.js:256` | browser replay `createInventory(..., 9173)` | fixed seed, outside the sim core |
-| `src/core/Simulator.js` | `Math.random` | legacy browser simulator, not part of `src/core/sim` |
 | `scripts/sim_headless.js` | `Date.now()` | wall time printout only, not in `--json` KPIs |
 
 **Counts:** `WarehouseSim.js` has 20 consuming sites plus 2 indirect (via `sampleWrapTime`) and 3 plumbing rows. `InformationLayer.js` has 1. `inventory.js` has 1. `parameters.js` has 5 helpers. `routing.js` and `layout.js` have 0. Draws per consumer in a 4 h base run (seed 9173, 6P/4PK/2FL, realism on, from the isolation test): wms.phantomInitial 22841, pick.time 3573, pick.interruption 1393, pick.unrecordedMove/damage/misPick 1190 each, pick.wrongScan 1158, pick.batchConfirm 1150, pack.time 296, dispatch.* ~70 each, pick.batchCancel 66, outbound.truckLate 26, outbound.wrap 23, picker.speed 12, wave.verbalShort 10, inbound.truckLate/asnMismatch 3 each, inbound.qc 1.
@@ -224,7 +223,7 @@ RESULT: FAIL, 108 consumer sequences moved
 
 The 10 "same" consumers are `wms.phantomInitial` and `picker.speed` (drawn in `reset()` before anything diverges) and the 8 `fp:picker.speed#Pn` fingerprints. With 90 minutes instead of 4 h the forklift factor moves nothing, because replenishment has barely started by then. Keep the full horizon. Coverage is thin for some consumers even at 4 h: `inbound.qc` gets 1 draw, `inbound.truckLate` and `inbound.asnMismatch` get 3 each, and `wave.verbalShort` gets 10. The test lists consumers that stay "same" on fewer than 5 common draws, so a pass there is visibly weak. Two more rules close loopholes for stage 2. A consumer the classifier cannot name (`?file:function:text`) counts as a failure. The picker-count `n/a` exemption applies only to the legacy source, so with the draw tap a per-picker consumer left on a pooled stream is compared, and fails.
 
-## Decisions taken (coordinator, 2026-12-15)
+## Decisions taken (maintainer, 2026-12-15)
 
 - **D1** Interruptions get their own per-picker stream and the uniform is always drawn, in isolated mode
   only. Legacy mode keeps today's draw pattern so the byte-identity check during conversion stays valid.

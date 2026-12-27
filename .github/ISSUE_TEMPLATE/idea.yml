@@ -1,0 +1,16 @@
+name: An idea or a question
+description: Something you would like to ask of the simulator, or do not understand
+labels: [enhancement]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to know or do?
+      description: In your own words, as a warehouse question ("what if I add a second packing bench?"). What you do with the answer helps more than how it should be built.
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: What you have
+      description: Which files or numbers you could give it (an order list, a layout, shift times). No private data here.

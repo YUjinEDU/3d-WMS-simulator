@@ -1,5 +1,5 @@
 "use strict";
-// Dispatch policies for the route decision at dispatch (docs/experiment-design.md sec. 3 and 5).
+// Dispatch policies for the route decision at dispatch (docs/study1/experiment-design.md sec. 3 and 5).
 // A policy is a stateless object:
 //   { name, level, fifoBatch, freezePlan, choose({ candidates, observation, picker, batch, now, planning }) -> index }
 // - candidates: allow-listed copies (planning/observe.js candidateViews), candidate 0 is the shortest

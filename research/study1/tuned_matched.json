@@ -1,24 +1,20 @@
 {
  "kind": "study1.tunedMatched",
- "from": "research/study1/tuned.json (derived, no new runs)",
+ "from": "research\\study1\\tuning_log.json",
  "tunedAt": "L1",
  "rule": "M1f = selected M1-L1; M2f = selected M2-L1 with floorAtNow pinned to its default (true); frozen for L1, L1E, L1S, L2",
- "tuningCode": "9ccb0a56f26c676f",
- "selectedIndex": {
-  "M1f": 14,
-  "M2f": 20
- },
+ "code": "79e4520eb5e4669d",
  "selected": {
   "M1f": {
-   "kernelSec": 30.91,
-   "sameDirWeight": 0.1223,
-   "secPerUnit": 21.45,
-   "capSec": 236.1
+   "kernelSec": 72.72,
+   "sameDirWeight": 0.5139,
+   "secPerUnit": 5.396,
+   "capSec": 166.3
   },
   "M2f": {
-   "waitScale": 1.521,
-   "setupSd": 57.05,
-   "speedSd": 0.156,
+   "waitScale": 2.097,
+   "setupSd": 46.42,
+   "speedSd": 0.04744,
    "floorAtNow": true
   }
  }

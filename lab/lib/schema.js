@@ -6,7 +6,7 @@ function check(schema, value, at = "input") {
   if (types && !types.some((x) => x === t || (x === "integer" && Number.isInteger(value)))) throw Error(`${at} must be ${types.join(" or ")}, got ${t}`);
   if (t === "number" && !Number.isFinite(value)) throw Error(`${at} must be a finite number`);
   if (schema.enum && !schema.enum.includes(value)) throw Error(`${at} must be one of ${schema.enum.join(", ")}`);
-  if (value < schema.minimum || value > schema.maximum) throw Error(`${at} must be from ${schema.minimum ?? "-∞"} to ${schema.maximum ?? "∞"}`);
+  if (value < schema.minimum || value > schema.maximum) throw Error(`${at} must be ${schema.minimum === undefined ? `at most ${schema.maximum}` : schema.maximum === undefined ? `at least ${schema.minimum}` : `from ${schema.minimum} to ${schema.maximum}`}`);
   if (t === "string" && value.length > (schema.maxLength ?? Infinity)) throw Error(`${at} is longer than ${schema.maxLength} characters`);
   if (t === "string" && schema.pattern && !new RegExp(schema.pattern).test(value)) throw Error(`${at} must match ${schema.pattern}`);
   if (t === "array") {

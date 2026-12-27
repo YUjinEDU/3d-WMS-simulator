@@ -668,15 +668,27 @@ function computePutawayCycleRef(params = {}, roundTripMeters = 120) {
 // drawn from it and its uniform is drawn on every stop, so interruption parameters and realism on/off never
 // change how many draws a stop takes. When omitted (legacy single stream), the original pattern is kept:
 // the uniform is skipped when interruptions are off, and everything comes from rng.
+// The rule pickSec (session/scenario.js): the mean seconds of one pick at waist height, search + touch + scan. The draws
+// keep their shape and their uniforms and are multiplied by pickSec over their own mean (low and high shelves in
+// proportion); absent: 1, today's draws. Not scaled: interruptions (an event, not the picker's pace) and the further
+// units of a visit (unitSec, measured on a real log). docs/design/pace.md.
+function pickMeanSec(params) {
+  return (3.0 + params.searchTime + 15.0) / 3 + (params.touchTimeMid * (0.82 + 1 + 1.22)) / 3 + (2.0 + params.scanConfirmTime + 4.0) / 3;
+}
+function pickScale(params) {
+  return params.pickSec === undefined || params.pickSec === null ? 1 : params.pickSec / pickMeanSec(params);
+}
+
 function samplePickComponents(rng, slotY, params, speedFactor = 1.0, interruptionRng = null) {
   const touchBase = slotY < 0.85
     ? params.touchTimeLow
     : slotY > 1.55
       ? params.touchTimeHigh
       : params.touchTimeMid;
-  const search = sampleTriangular(rng, 3.0, params.searchTime, 15.0) / speedFactor;
-  const touch = sampleTriangular(rng, touchBase * 0.82, touchBase, touchBase * 1.22) / speedFactor;
-  const scan = sampleTriangular(rng, 2.0, params.scanConfirmTime, 4.0) / speedFactor;
+  const k = pickScale(params); // 1 without the rule: x * 1 is x, so today's numbers are untouched
+  const search = sampleTriangular(rng, 3.0, params.searchTime, 15.0) * k / speedFactor;
+  const touch = sampleTriangular(rng, touchBase * 0.82, touchBase, touchBase * 1.22) * k / speedFactor;
+  const scan = sampleTriangular(rng, 2.0, params.scanConfirmTime, 4.0) * k / speedFactor;
   const irng = interruptionRng || rng;
   const drawn = interruptionRng ? true : params.enabled !== false && (params.interruptionProb || 0) > 0;
   const interrupted = drawn && irng() < params.interruptionProb && params.enabled !== false;
@@ -770,6 +782,8 @@ module.exports = {
   sampleLognormalClipped,
   computePutawayCycleRef,
   samplePickComponents,
+  pickMeanSec,
+  pickScale,
   summarizeDistribution,
   attachPickTimeCollector,
 };

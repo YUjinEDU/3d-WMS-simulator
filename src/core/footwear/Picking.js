@@ -19,6 +19,7 @@ import { cardboardTexture } from "./textures";
 import { FIXED_DT, buildDefaultParams } from "../sim";
 import { racksForGrid } from "../sim/movement/rackClearance";
 import { renderedPose } from "./renderPose";
+import { t } from "../words";
 
 export const MAX_PICKERS = 8;
 export const WALK_SPEED = buildDefaultParams().walkSpeedTrolley;
@@ -607,7 +608,7 @@ export default class Picking {
     if (this.active) return;
     const w = this.sim;
     if (!hit || hit.loc.level > 2 || (manual && w.viewMode !== "boxes")) {
-      this.status.textContent = "Choose a shoe box on level 1 or 2 in Boxes view";
+      this.status.textContent = t("pick.choose.box");
       return;
     }
     const { loc, slot } = hit;
@@ -647,7 +648,7 @@ export default class Picking {
     p.job = null;
     p.currentStop = null;
     p.routeVisual.setRoute(p.waypoints, 0);
-    this.status.textContent = "Picking " + loc.id + " · simulated";
+    this.status.textContent = t("pick.sim.picking", { loc: loc.id });
     if (manual) w.inspectLocation(loc, true);
     w.hoverDirty = true;
   }
@@ -660,8 +661,8 @@ export default class Picking {
     if (p.phase === "transfer") {
       const stop = p.currentStop;
       p.elapsed += dt;
-      const t = Math.min(1, p.elapsed / 2.0);
-      if (!p.pickedCurrent && t >= 0.28) {
+      const f = Math.min(1, p.elapsed / 2.0);
+      if (!p.pickedCurrent && f >= 0.28) {
         p.pickedCurrent = true;
         const job = pick(w.inventory, stop.cell, {});
         p.job = job;
@@ -671,9 +672,9 @@ export default class Picking {
         p.parcel.position.set(stop.slot.x, stop.slot.y, stop.slot.z);
         w.hoverDirty = true;
       }
-      renderHandling(p,stop.slot,"MANUAL",stop.cell.key,Math.min(1,t/.28),Math.max(0,(t-.28)/.25),
-        Math.max(0,(t-.7)/.3),t>=.53 && t<.7,false);
-      if (t >= 1) {
+      renderHandling(p,stop.slot,"MANUAL",stop.cell.key,Math.min(1,f/.28),Math.max(0,(f-.28)/.25),
+        Math.max(0,(f-.7)/.3),f>=.53 && f<.7,false);
+      if (f >= 1) {
         clearHandling(p);
         p.human.group.position.set(0, 0, 0);
         p.trolley.group.position.set(1.02, 0, 0);
@@ -682,7 +683,7 @@ export default class Picking {
         p.stopCursor++;
         p.step++;
         p.phase = "return";
-        this.status.textContent = "Returning to CC-08 · simulated";
+        this.status.textContent = t("pick.sim.return");
       }
       return;
     }
@@ -695,7 +696,7 @@ export default class Picking {
       p.manual = false;
       p.phase = "idle";
       p.human.updatePose({ mode: "idle" });
-      this.status.textContent = "CC-08 · " + w.inventory.kpi.picked + " simulated picks";
+      this.status.textContent = t("pick.sim.count", { count: w.inventory.kpi.picked });
       w.hoverDirty = true;
       return;
     }
@@ -729,25 +730,25 @@ export default class Picking {
 
   getAgentList() {
     return this.pickers.map((p) => {
-      let statusText = p.phase === "off_shift" ? "근무 종료" : p.phase === "break" ? "휴식" : "대기";
+      let statusText = p.phase === "off_shift" ? t("state.worker.offshift") : p.phase === "break" ? t("state.worker.break") : t("state.worker.idle");
       if (p.active) {
         if (p.manual) {
-          statusText = `수동 피킹 ${p.last?.loc?.id || ""} · ${phase[p.phase] || p.phase}`;
+          statusText = t("pick.manual", { loc: p.last?.loc?.id || "", phase: phase[p.phase] || p.phase });
         } else if (p.phase === "setup") {
-          statusText = `웨이브 #${p.waveId} · 작업 준비`;
+          statusText = t("pick.wave.prepare", { waveId: p.waveId });
         } else if (p.phase === "to_staging") {
-          statusText = "대기 장소로 복귀";
+          statusText = t("pick.return");
         } else if (p.phase === "unload") {
-          statusText = `웨이브 #${p.waveId} · 포장대에 내리는 중 · ${p.trolley.count}켤레 남음`;
+          statusText = t("pick.unload", { waveId: p.waveId, count: p.trolley.count });
         } else if (p.phase === "queue_unload") {
-          statusText = `웨이브 #${p.waveId} · 포장대 자리 대기 · ${p.trolley.count}켤레`;
+          statusText = t("pick.unload.wait", { waveId: p.waveId, count: p.trolley.count });
         } else if (p.phase === "break") {
-          statusText = "휴식";
+          statusText = t("state.worker.break");
         } else {
           const curStop = p.orderedStops[p.stopCursor];
           const meta = curStop ? p.trolley.getOrderMeta(curStop.orderId) : null;
-          const orderTag = meta ? ` · 주문 ${meta.orderOrdinal}/${meta.orderTotal} · 토트 ${meta.toteLabel}` : "";
-          statusText = `웨이브 #${p.waveId} · 피킹 ${p.stopCursor}/${p.orderedStops.length}곳${orderTag} · ${p.trolley.count}켤레`;
+          const orderTag = meta ? t("pick.order", { orderOrdinal: meta.orderOrdinal, orderTotal: meta.orderTotal, toteLabel: meta.toteLabel }) : "";
+          statusText = t("pick.wave.stops", { waveId: p.waveId, stopCursor: p.stopCursor, total: p.orderedStops.length, orderTag, count: p.trolley.count });
         }
         if (p.isBlocked && p.blockedReason) {
           statusText += ` · ${waitLabel(p.blockedReason)}`;
@@ -756,7 +757,7 @@ export default class Picking {
       const st = this.traffic.agentStats.get(p.agentId);
       return {
         id: p.agentId,
-        label: "피커 " + p.agentId,
+        label: t("pick.label", { agentId: p.agentId }),
         kind: "picker",
         color: PICKER_CSS[p.index % PICKER_CSS.length],
         pos: p.rig.position,

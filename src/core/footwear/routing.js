@@ -29,7 +29,10 @@ function pickDurationForY(y) {
   return 1.6;
 }
 
-function corridorCoords(supportPoints, T) {
+// `plan`: the floor model (sim/floorPlan.js), or the support points of the plan (older callers and tests).
+function corridorCoords(plan, T) {
+  if (plan && plan.corridors) return { lcX: plan.corridors[0].x, ccX: plan.corridors[1].x, rcX: plan.corridors[2] ? plan.corridors[2].x : Infinity };
+  const supportPoints = plan;
   const lc = supportPoints.find((p) => p.label.startsWith("LC-"));
   const cc = supportPoints.find((p) => p.label.startsWith("CC-"));
   const rc = supportPoints.find((p) => p.label.startsWith("RC-"));
@@ -312,7 +315,7 @@ function planWaveRoute(stops, supportPoints, T, io, unloadPoint = null) {
   };
 }
 
-// Explicit candidate list for the dispatch-planning study (docs/experiment-design.md sec. 3).
+// Explicit candidate list for the dispatch-planning study (docs/study1/experiment-design.md sec. 3).
 // Same groups, same side and sweep configurations and same per-side DP as planWaveRoute, but every
 // configuration is kept. planWaveRoute is deliberately left untouched so it stays an independent oracle:
 // the test asserts candidate 0 deep-equals it.
@@ -471,7 +474,8 @@ function validateCandidate(candidate, stops, opts = {}) {
 // - trolley item capacity (<= 27 items, paper sec. 3.2)
 // - order segregation (<= TROLLEY_TOTES distinct orders per trip and <= TOTAL_COMPARTMENTS 4-box tote slots).
 // Keeps stops of the same customer order together in the same trip whenever possible.
-function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTES) {
+// toteCapacity: pieces one compartment holds (4 shoe boxes; more when pieces are small, setting unitsPerBox).
+function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTES, toteCapacity = TOTE_CAPACITY) {
   if (!stops.length) return [];
   const hasOrders = stops.some((s) => s.orderId !== undefined && s.orderId !== null);
   if (!hasOrders) {
@@ -508,7 +512,7 @@ function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTE
   let curOrders = new Map(); // orderId -> item count in current batch
   const usedSlots = (map) => {
     let sum = 0;
-    for (const n of map.values()) sum += Math.ceil(n / TOTE_CAPACITY);
+    for (const n of map.values()) sum += Math.ceil(n / toteCapacity);
     return sum;
   };
 
@@ -517,8 +521,8 @@ function batchStops(stops, capacity = TROLLEY_CAPACITY, maxOrders = TROLLEY_TOTE
     const prevOrderCount = curOrders.get(ch.orderId) || 0;
     const nextDistinct = prevOrderCount > 0 ? curOrders.size : curOrders.size + 1;
     const nextSlots = usedSlots(curOrders)
-      - (prevOrderCount > 0 ? Math.ceil(prevOrderCount / TOTE_CAPACITY) : 0)
-      + Math.ceil((prevOrderCount + addCount) / TOTE_CAPACITY);
+      - (prevOrderCount > 0 ? Math.ceil(prevOrderCount / toteCapacity) : 0)
+      + Math.ceil((prevOrderCount + addCount) / toteCapacity);
 
     if (
       curStops.length > 0 &&

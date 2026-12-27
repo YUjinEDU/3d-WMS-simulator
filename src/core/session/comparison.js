@@ -1,5 +1,6 @@
 // @ts-check
 "use strict";
+const {t} = require("../words");
 const {Recording, playTo, validate} = require("./recording");
 const {FIXED_DT} = require("../sim/WarehouseSim");
 const {range} = require("./scenario");
@@ -22,15 +23,15 @@ function orderDifferences(a, b, limit = 50) {
 // Reconstruct both arms independently. No scene references or renderer callbacks.
 function compareFrom(input, version, change, minutes, create, progress=(/** @type {number} */ _p)=>{}) {
   const source=validate(input,version);
-  if (![5,15,30,60].includes(minutes)) throw Error("지원하지 않는 비교 시간");
+  if (![5,15,30,60].includes(minutes)) throw Error(t("cmp.err.minutes"));
   const rule=change?.key==="facePolicy" || Object.hasOwn(RULES,change?.key);
-  if (!rule && !["pickers","packers","disrupt"].includes(change?.key)) throw Error("변경할 조건을 선택하세요.");
+  if (!rule && !["pickers","packers","disrupt"].includes(change?.key)) throw Error(t("cmp.err.nochange"));
   const duration=minutes*60/FIXED_DT;
-  range("종료 tick",source.endTick+duration,0,7*86400/FIXED_DT);
+  range(t("cmp.range.end"),source.endTick+duration,0,7*86400/FIXED_DT);
   function arm(alternative) {
     const sim=create(source.initial);
     const replay=playTo(sim,source);
-    if (!replay.matched) throw Error("현재 시점의 재현 결과가 달라 비교를 중단했습니다.");
+    if (!replay.matched) throw Error(t("cmp.err.mismatch"));
     const recording=new Recording(sim,source.initial.strategy);
     recording.initial=source.initial;
     recording.commands=replay.commands;
@@ -39,7 +40,7 @@ function compareFrom(input, version, change, minutes, create, progress=(/** @typ
     if (recording.background) recording.issue(sim,"foreground");
     const before=change.key==="pickers" ? sim.pickerCount : change.key==="packers" ?
       sim.packStationCount : change.key==="disrupt" ? null : sim.config[change.key] ?? "original";
-    if (before===change.value) throw Error("현재와 다른 조건을 선택하세요.");
+    if (before===change.value) throw Error(t("cmp.err.same"));
     if (alternative) {
       if (rule) recording.issue(sim,"settings",{[change.key]:change.value});
       else recording.issue(sim,change.key,change.value);

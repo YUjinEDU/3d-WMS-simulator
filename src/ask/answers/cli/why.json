@@ -1,0 +1,391 @@
+{
+  "id": "why-20261227080504-a75da",
+  "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".",
+  "answer": "Waiting for a free picker. With one more picker (3), 181 of 181 late orders are on time (on the same 3 tries). 181 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.",
+  "causes": "The change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 85 orders waiting, on try 2.",
+  "table": {
+    "columns": [
+      "Where the late orders' time went",
+      "Per late order",
+      "Share"
+    ],
+    "note": "Mean over the late orders of all 3 tries, from the order's own time in the file to packed. The stages add up to that time exactly.",
+    "rows": [
+      [
+        "waiting for a free picker",
+        "2 h 23 min",
+        "93 %"
+      ],
+      [
+        "walking, and other orders' stops on the same trip",
+        "6 min",
+        "4 %"
+      ],
+      [
+        "picking its own lines, trip start and unloading",
+        "3 min",
+        "2 %"
+      ],
+      [
+        "waiting at the packing bench and being packed",
+        "2 min",
+        "1 %"
+      ]
+    ]
+  },
+  "moment": {
+    "seed": 2,
+    "tick": 240,
+    "fromSec": 60,
+    "toSec": 26225.25,
+    "place": "start",
+    "orders": 85,
+    "peak": {
+      "sec": 15195.63,
+      "tick": 60783,
+      "count": 85
+    }
+  },
+  "problems": [],
+  "assumptions": [
+    "Crew: 2 pickers and 4 packers (assumed, as none was given; the people tool finds the fewest packers that keep up), there from start to end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one; packers work without breaks.",
+    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
+    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).",
+    "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
+    "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
+    "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
+    "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Read the differences between crew sizes, not the exact times. Give your own room with --room (aisles, length, shelves; docs/your-warehouse.md).",
+    "Each setting is tried 3 times with different luck (walking pace, interruptions); a change is run on the same tries.",
+    "A change \"puts orders on time\" when, over the same tries, at least 25 % of the late orders are packed in time, after subtracting orders that become late instead."
+  ],
+  "also": [
+    {
+      "option": "start",
+      "example": "08:00"
+    },
+    {
+      "option": "unitSec",
+      "example": "4.3"
+    },
+    {
+      "option": "perShoeBox",
+      "example": "2"
+    }
+  ],
+  "decision": {
+    "problems": [],
+    "tries": [
+      {
+        "seed": 1,
+        "orders": 208,
+        "held": 0,
+        "late": 43,
+        "lost": 0,
+        "lastPackedSec": 20935.5,
+        "unpacked": 0,
+        "rule": {
+          "kind": "deadline",
+          "atSec": 17580
+        }
+      },
+      {
+        "seed": 2,
+        "orders": 208,
+        "held": 0,
+        "late": 85,
+        "lost": 0,
+        "lastPackedSec": 26445.75,
+        "unpacked": 0,
+        "rule": {
+          "kind": "deadline",
+          "atSec": 17580
+        }
+      },
+      {
+        "seed": 3,
+        "orders": 208,
+        "held": 0,
+        "late": 53,
+        "lost": 0,
+        "lastPackedSec": 21404,
+        "unpacked": 0,
+        "rule": {
+          "kind": "deadline",
+          "atSec": 17580
+        }
+      }
+    ],
+    "rule": {
+      "tenth": 0.1,
+      "helps": 0.25,
+      "gapSec": 60,
+      "placeShare": 0.1,
+      "minSeeds": 3,
+      "maxPickers": 8,
+      "maxPackers": 8
+    },
+    "late": 181,
+    "lost": 0,
+    "fixable": 181,
+    "held": 0,
+    "heldWhy": [],
+    "neverPacked": {
+      "orders": [
+        208,
+        208,
+        208
+      ],
+      "held": [
+        0,
+        0,
+        0
+      ],
+      "short": [
+        0,
+        0,
+        0
+      ],
+      "open": [
+        0,
+        0,
+        0
+      ]
+    },
+    "perTry": {
+      "late": [
+        43,
+        85,
+        53
+      ],
+      "lost": [
+        0,
+        0,
+        0
+      ],
+      "held": [
+        0,
+        0,
+        0
+      ]
+    },
+    "kind": "deadline",
+    "next": null,
+    "mode": "found",
+    "single": true,
+    "agree": 3,
+    "of": 3,
+    "tops": [
+      "pickers",
+      "pickers",
+      "pickers"
+    ],
+    "lateTries": 3,
+    "suspects": [
+      {
+        "cause": "pickers",
+        "secPerLate": 8585.868784530387
+      },
+      {
+        "cause": "trips",
+        "secPerLate": 339.128453038674
+      },
+      {
+        "cause": "work",
+        "secPerLate": 179.65745856353593
+      },
+      {
+        "cause": "packing",
+        "secPerLate": 109.36740331491713
+      },
+      {
+        "cause": "aisles",
+        "secPerLate": 11.58011049723757
+      },
+      {
+        "cause": "gather",
+        "secPerLate": 5.6353591160221
+      }
+    ],
+    "causes": [
+      {
+        "cause": "pickers",
+        "change": "pickers+1",
+        "untestable": null,
+        "effect": {
+          "arm": "pickers+1",
+          "ref": "base",
+          "seeds": 3,
+          "late": 181,
+          "rescued": 181,
+          "newly": 0,
+          "helps": true,
+          "lateSeeds": 3,
+          "helpedSeeds": 3,
+          "failed": 0
+        }
+      }
+    ],
+    "main": "pickers",
+    "stretch": {
+      "fromSec": 60,
+      "toSec": 26225.25,
+      "coveredSec": 26165.25,
+      "orderSec": 1099778.5,
+      "orders": 85,
+      "place": {
+        "key": "start",
+        "kind": "start",
+        "id": null
+      },
+      "tick": 240,
+      "peak": {
+        "sec": 15195.63,
+        "tick": 60783,
+        "count": 85
+      },
+      "seed": 2,
+      "cause": "pickers"
+    },
+    "table": {
+      "gather": 5.6353591160221,
+      "picker": 8585.868784530387,
+      "walk": 187.6878453038674,
+      "handle": 179.65745856353593,
+      "others": 151.44060773480663,
+      "blocked": 11.58011049723757,
+      "bench": 41.27624309392265,
+      "packing": 68.09116022099448,
+      "records": 0,
+      "held": 0,
+      "rest": 0
+    },
+    "deadlineMin": 293,
+    "originClock": "07:37"
+  },
+  "orders": {
+    "rows": 1574,
+    "orders": 208,
+    "pairs": 1574,
+    "skus": 260,
+    "waves": 54,
+    "spanMin": 234,
+    "wavesUsed": 54,
+    "columns": {
+      "order": "order_id",
+      "sku": "sku",
+      "size": "size",
+      "qty": "qty",
+      "time": "order_time"
+    },
+    "day": null
+  },
+  "trials": [
+    {
+      "arm": "base",
+      "seed": 1,
+      "id": "8165dd07d475a364d1d0",
+      "status": "ok"
+    },
+    {
+      "arm": "base",
+      "seed": 2,
+      "id": "6d0bec9ebe36a4323aa0",
+      "status": "ok"
+    },
+    {
+      "arm": "base",
+      "seed": 3,
+      "id": "f78235a0d71a5dc31b75",
+      "status": "ok"
+    },
+    {
+      "arm": "pickers+1",
+      "seed": 1,
+      "id": "6022c2f2840640279ade",
+      "status": "ok"
+    },
+    {
+      "arm": "pickers+1",
+      "seed": 2,
+      "id": "db663ca010631094f239",
+      "status": "ok"
+    },
+    {
+      "arm": "pickers+1",
+      "seed": 3,
+      "id": "4fd5cc1ab671c32a6c63",
+      "status": "ok"
+    }
+  ],
+  "ctx": {
+    "origin": 457,
+    "question": {
+      "seeds": [
+        1,
+        2,
+        3
+      ],
+      "pickers": 2,
+      "packers": 4,
+      "assumed": {
+        "pickers": false,
+        "packers": true
+      },
+      "deadlineMin": 293,
+      "linesPerWave": 24,
+      "waveWindowMin": 30,
+      "namedWaves": false
+    },
+    "said": [
+      {
+        "$w": "space",
+        "args": [
+          null,
+          1
+        ]
+      },
+      {
+        "$w": "units",
+        "args": [
+          0.9,
+          false
+        ]
+      },
+      {
+        "$w": "waves",
+        "args": [
+          24,
+          30,
+          1
+        ]
+      },
+      {
+        "$w": "timesFrom",
+        "args": [
+          "order_time",
+          {
+            "$w": "clock",
+            "args": [
+              457
+            ]
+          }
+        ]
+      },
+      {
+        "$w": "stock"
+      },
+      {
+        "$w": "layout"
+      }
+    ]
+  },
+  "reused": 0,
+  "ran": 6,
+  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\nWaiting for a free picker. With one more picker (3), 181 of 181 late orders are on time (on the same 3 tries). 181 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.\n\nThe change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 85 orders waiting, on try 2.\n\nWhere the late orders' time went                   Per late order  Share\nwaiting for a free picker                          2 h 23 min      93 %\nwalking, and other orders' stops on the same trip  6 min           4 %\npicking its own lines, trip start and unloading    3 min           2 %\nwaiting at the packing bench and being packed      2 min           1 %\nMean over the late orders of all 3 tries, from the order's own time in the file to packed. The stages add up to that time exactly.\n\nAssumed:\n- Crew: 2 pickers and 4 packers (assumed, as none was given; the people tool finds the fewest packers that keep up), there from start to end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one; packers work without breaks.\n- Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Read the differences between crew sizes, not the exact times. Give your own room with --room (aisles, length, shelves; docs/your-warehouse.md).\n- Each setting is tried 3 times with different luck (walking pace, interruptions); a change is run on the same tries.\n- A change \"puts orders on time\" when, over the same tries, at least 25 % of the late orders are packed in time, after subtracting orders that become late instead.\n\nYou can also say: --start 08:00 (when work starts), --unitSec 4.3 (seconds each further unit of a row adds), --perShoeBox 2 (how many items fit in a shoe box).\n",
+  "versions": {
+    "package": "0.0.1",
+    "model": "1d81649a1971948e5e97b4991d923c771c6a5ac6def77f925988f7f71c382229",
+    "data": "a777dc44514669d46b0eea88394d315d6242aae88a2b181e38b4fcf6728bf730",
+    "lab": "be74979583cc703b7b20c786084f912707d3e6deb6d72b2941a340fd3eee16df"
+  }
+}

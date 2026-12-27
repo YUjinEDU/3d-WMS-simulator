@@ -5,7 +5,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { sha } = require("./spec");
 
-const home = () => path.resolve(process.env.WAREHOUSE_LAB_OUT || path.join(__dirname, "../out"));
+// Where the results are kept: WAREHOUSE_LAB_OUT if set; in a checkout of the repository lab/out; in an installed package (the folder is
+// under node_modules, or cannot be written) ./lab-results of the folder the command is run in, never a place inside the package.
+const writable = (dir) => { try { fs.accessSync(dir, fs.constants.W_OK); return true; } catch { return false; } };
+const installed = () => /[\\/]node_modules[\\/]/.test(__dirname) || !writable(path.join(__dirname, ".."));
+const home = () => path.resolve(process.env.WAREHOUSE_LAB_OUT || (installed() ? path.join(process.cwd(), "lab-results") : path.join(__dirname, "../out")));
 const at = (...parts) => path.join(home(), ...parts);
 const ID = /^[\w-]{1,80}$/;
 const safe = (id) => { if (typeof id !== "string" || !ID.test(id)) throw Error(`"${id}" is not a result id`); return id; };
@@ -23,7 +27,8 @@ const trialKey = (job, versions) => sha(JSON.stringify([versions, job])).slice(0
 const trialFile = (key) => at("trials", safe(key) + ".json");
 const saveInputs = (inputs) => { for (const [h, text] of Object.entries(inputs)) if (!fs.existsSync(at("inputs", h))) save(at("inputs", h), text); };
 function readInputs(job) {
-  const names = [job.orders.file, typeof job.policy === "object" ? job.policy.source : null, job.layout?.slotting].filter(Boolean);
+  // layout.placement: a block room filled with the file's own products (roomFill.js), kept as an input like the orders
+  const names = [job.orders.file, typeof job.policy === "object" ? job.policy.source : null, job.layout?.slotting, typeof job.layout?.placement === "string" ? job.layout.placement : null].filter(Boolean);
   return Object.fromEntries(names.map((h) => {
     if (!/^[0-9a-f]{64}$/.test(h)) throw Error("damaged job: bad input name");
     const file = at("inputs", h);
@@ -47,4 +52,4 @@ function listResults() {
     return { id, tool, createdAt, name: input.name ?? null, trials: trials.length, model: versions.model.slice(0, 12) };
   }).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
-module.exports = { home, at, save, load, safe, trialKey, trialFile, saveInputs, readInputs, saveResult, readResult, listResults };
+module.exports = { home, installed, at, save, load, safe, trialKey, trialFile, saveInputs, readInputs, saveResult, readResult, listResults };

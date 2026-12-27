@@ -1,0 +1,466 @@
+{
+ "answer": "No crew can have every order packed by 09:00: the last orders only arrive at 09:10. The best plan is 8 pickers, who finish at 11:29 (11:26 to 11:32 over 3 tries); more people save little after that.",
+ "limit": "More pickers would still help: 8 pickers is the most this model can simulate. Pickers wait 12 % of their time in the aisles here, which is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.",
+ "table": {
+  "columns": [
+   "Pickers",
+   "Packers",
+   "Last pick",
+   "Last order packed",
+   "Hours paid",
+   "Range over tries",
+   "Saved by the last picker",
+   "Waiting in aisles",
+   "Tries"
+  ],
+  "note": "Times are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer. Hours paid: pickers and packers together, times the time from the start to the last order packed.",
+  "rows": [
+   [
+    "7",
+    "4",
+    "11:41",
+    "11:45",
+    "46.7 h",
+    "11:42 to 11:48",
+    "–",
+    "12 %",
+    "3 ok"
+   ],
+   [
+    "8",
+    "4",
+    "11:25",
+    "11:29",
+    "47.7 h",
+    "11:26 to 11:32",
+    "16 min",
+    "12 %",
+    "3 ok"
+   ]
+  ]
+ },
+ "problems": [],
+ "assumptions": [
+  "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
+  "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
+  "Pickers start with the first pick trip, at 07:30, as no other start was said.",
+  "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).",
+  "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
+  "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
+  "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
+  "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
+  "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Read the differences between crew sizes, not the exact times. Give your own room with --room (aisles, length, shelves; docs/your-warehouse.md).",
+  "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
+  "\"Saves little\" means one more picker or packer brings the finish less than 15 min earlier.",
+  "Crew sizes that clearly could not be the answer were not simulated."
+ ],
+ "decision": {
+  "unpacked": null,
+  "mode": "none",
+  "recommended": null,
+  "shown": 8,
+  "packers": 4,
+  "packersFound": false,
+  "chartPackers": 4,
+  "crew": {
+   "pickers": 8,
+   "packers": 4,
+   "picked": {
+    "mean": 234.5,
+    "min": 231.5,
+    "max": 237.5
+   },
+   "packed": {
+    "mean": 238.5,
+    "min": 235.5,
+    "max": 241.5
+   },
+   "complete": true
+  },
+  "addsUp": null,
+  "earliest": null,
+  "fewerPeople": null,
+  "shortDay": null,
+  "nextAtOwn": null,
+  "fewerAtOwn": null,
+  "closeCall": null,
+  "fewerPackers": null,
+  "nearBelow": null,
+  "limit": {
+   "kind": "most-pickers",
+   "hi": 8
+  },
+  "rows": [
+   {
+    "pickers": 7,
+    "packers": 4,
+    "tried": 3,
+    "complete": true,
+    "ok": true,
+    "stuck": 0,
+    "failed": 0,
+    "unfinished": 0,
+    "packed": {
+     "mean": 254.6,
+     "min": 251.6,
+     "max": 257.6
+    },
+    "picked": {
+     "mean": 250.6,
+     "min": 247.6,
+     "max": 253.6
+    },
+    "waitPct": {
+     "mean": 12,
+     "min": 12,
+     "max": 12
+    },
+    "shortPct": {
+     "mean": 0,
+     "min": 0,
+     "max": 0
+    },
+    "little": 15,
+    "leastWorkShare": {
+     "mean": 0.8,
+     "min": 0.8,
+     "max": 0.8
+    },
+    "hoursPaid": 46.7,
+    "savedByLast": null,
+    "savedOnAllTries": false,
+    "meets": false,
+    "late": 3
+   },
+   {
+    "pickers": 8,
+    "packers": 4,
+    "tried": 3,
+    "complete": true,
+    "ok": true,
+    "stuck": 0,
+    "failed": 0,
+    "unfinished": 0,
+    "packed": {
+     "mean": 238.5,
+     "min": 235.5,
+     "max": 241.5
+    },
+    "picked": {
+     "mean": 234.5,
+     "min": 231.5,
+     "max": 237.5
+    },
+    "waitPct": {
+     "mean": 12,
+     "min": 12,
+     "max": 12
+    },
+    "shortPct": {
+     "mean": 0,
+     "min": 0,
+     "max": 0
+    },
+    "little": 15,
+    "leastWorkShare": {
+     "mean": 0.8,
+     "min": 0.8,
+     "max": 0.8
+    },
+    "hoursPaid": 47.7,
+    "savedByLast": {
+     "mean": 16.1,
+     "min": 16.1,
+     "max": 16.1,
+     "seeds": 3,
+     "notLittle": [
+      1,
+      2,
+      3
+     ]
+    },
+    "savedOnAllTries": true,
+    "meets": false,
+    "late": 3
+   }
+  ],
+  "others": [],
+  "problems": [],
+  "top": {
+   "pickers": 8,
+   "packers": null,
+   "packed": {
+    "mean": 238.5,
+    "min": 235.5,
+    "max": 241.5
+   }
+  },
+  "rule": {
+   "little": 15,
+   "packTailMin": 10,
+   "shortDayMin": 120,
+   "fewerPeople": 3,
+   "fewerWithinMin": 30,
+   "shortMaxPct": 2,
+   "workdayMin": 480,
+   "closeMin": 1,
+   "given": null
+  },
+  "deadlineMin": 90,
+  "originClock": "07:30"
+ },
+ "ctx": {
+  "origin": 450,
+  "lastArrival": 100,
+  "seeds": 3,
+  "hi": 8,
+  "hours": 10,
+  "packers": 4,
+  "deadline": 90,
+  "deadlineImpossible": true,
+  "said": [
+   {
+    "$w": "timesFrom",
+    "args": [
+     "order_time",
+     {
+      "$w": "clock",
+      "args": [
+       450
+      ]
+     }
+    ]
+   },
+   {
+    "$w": "noStart",
+    "args": [
+     {
+      "$w": "clock",
+      "args": [
+       450
+      ]
+     }
+    ]
+   },
+   {
+    "$w": "units",
+    "args": [
+     0.9,
+     false
+    ]
+   },
+   {
+    "$w": "space",
+    "args": [
+     null,
+     1
+    ]
+   },
+   {
+    "$w": "waves",
+    "args": [
+     24,
+     30,
+     1
+    ]
+   }
+  ],
+  "lead": null
+ },
+ "orders": null,
+ "trials": [
+  {
+   "pickers": 8,
+   "packers": 4,
+   "seed": 1,
+   "id": null,
+   "status": "ok",
+   "packedAt": 235.5
+  },
+  {
+   "pickers": 7,
+   "packers": 4,
+   "seed": 1,
+   "id": null,
+   "status": "ok",
+   "packedAt": 251.57142857142858
+  },
+  {
+   "pickers": 7,
+   "packers": 4,
+   "seed": 2,
+   "id": null,
+   "status": "ok",
+   "packedAt": 254.57142857142858
+  },
+  {
+   "pickers": 7,
+   "packers": 4,
+   "seed": 3,
+   "id": null,
+   "status": "ok",
+   "packedAt": 257.57142857142856
+  },
+  {
+   "pickers": 8,
+   "packers": 4,
+   "seed": 2,
+   "id": null,
+   "status": "ok",
+   "packedAt": 238.5
+  },
+  {
+   "pickers": 8,
+   "packers": 4,
+   "seed": 3,
+   "id": null,
+   "status": "ok",
+   "packedAt": 241.5
+  }
+ ],
+ "words": {
+  "en": {
+   "answer": "No crew can have every order packed by 09:00: the last orders only arrive at 09:10. The best plan is 8 pickers, who finish at 11:29 (11:26 to 11:32 over 3 tries); more people save little after that.",
+   "limit": "More pickers would still help: 8 pickers is the most this model can simulate. Pickers wait 12 % of their time in the aisles here, which is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.",
+   "table": {
+    "columns": [
+     "Pickers",
+     "Packers",
+     "Last pick",
+     "Last order packed",
+     "Hours paid",
+     "Range over tries",
+     "Saved by the last picker",
+     "Waiting in aisles",
+     "Tries"
+    ],
+    "note": "Times are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer. Hours paid: pickers and packers together, times the time from the start to the last order packed.",
+    "rows": [
+     [
+      "7",
+      "4",
+      "11:41",
+      "11:45",
+      "46.7 h",
+      "11:42 to 11:48",
+      "–",
+      "12 %",
+      "3 ok"
+     ],
+     [
+      "8",
+      "4",
+      "11:25",
+      "11:29",
+      "47.7 h",
+      "11:26 to 11:32",
+      "16 min",
+      "12 %",
+      "3 ok"
+     ]
+    ]
+   },
+   "assumptions": [
+    "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
+    "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
+    "Pickers start with the first pick trip, at 07:30, as no other start was said.",
+    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).",
+    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
+    "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
+    "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
+    "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
+    "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Read the differences between crew sizes, not the exact times. Draw your own under \"Your warehouse\".",
+    "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
+    "\"Saves little\" means one more picker or packer brings the finish less than 15 min earlier.",
+    "Crew sizes that clearly could not be the answer were not simulated."
+   ],
+   "problems": [],
+   "open": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false
+   ]
+  },
+  "ko": {
+   "answer": "어떤 인원으로도 모든 주문을 09:00까지 포장할 수 없습니다: 마지막 주문이 09:10에야 들어옵니다. 가장 좋은 계획은 피커 8명이고, 11:29에 끝납니다 (3번 시도에서 11:26~11:32). 그보다 사람을 늘려도 줄어드는 시간이 작습니다.",
+   "limit": "피커가 더 있으면 여전히 빨라집니다: 피커 8명이 이 모델로 시뮬레이션할 수 있는 최대입니다. 여기서 피커는 일하는 시간의 12%를 통로에서 기다리는데, 이것은 아무도 지나칠 수 없는 좁은 통로의 가장 나쁜 경우입니다: 지나칠 수 있을 만큼 넓은 통로에서는 서로 덜 막으므로, 피커를 늘리는 가치가 보이는 것보다 큽니다.",
+   "table": {
+    "columns": [
+     "피커",
+     "포장 인원",
+     "마지막 피킹",
+     "마지막 주문 포장",
+     "지급 근무시간",
+     "시도별 범위",
+     "마지막 한 명이 줄인 시간",
+     "통로 대기",
+     "시도"
+    ],
+    "note": "시간은 시각이고, 시도의 평균입니다. 시도가 1번인 인원은 길을 찾는 데만 썼고, 줄인 시간은 모든 시도를 마친 인원끼리만 보여 줍니다. \"완료\"는 마지막 주문이 포장되어 출고 준비가 된 때입니다: 피킹했지만 포장을 기다리는 주문은 고객에게는 아직 끝나지 않은 것입니다. 지급 근무시간: 피커와 포장 인원을 합한 수에 시작부터 마지막 주문 포장까지의 시간을 곱한 것입니다.",
+    "rows": [
+     [
+      "7",
+      "4",
+      "11:41",
+      "11:45",
+      "46.7시간",
+      "11:42~11:48",
+      "–",
+      "12%",
+      "3번 정상"
+     ],
+     [
+      "8",
+      "4",
+      "11:25",
+      "11:29",
+      "47.7시간",
+      "11:26~11:32",
+      "16분",
+      "12%",
+      "3번 정상"
+     ]
+    ]
+   },
+   "assumptions": [
+    "포장 인원 4명, 처음부터 끝까지 있습니다. 피커는 약 2시간마다 15분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.",
+    "주문은 \"order_time\" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 07:30에 나갑니다.",
+    "다른 시작 시각을 말하지 않아서, 피커는 첫 피킹 이동과 함께 07:30에 시작합니다.",
+    "행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 0.9초가 더해집니다(실제 피킹 기록에서 낱개로 잰 값. 박스째나 큰 상품은 더 걸려 약 4.3초입니다).",
+    "다른 말이 없어서 상품 하나가 카트에서 신발 상자 하나만큼의 자리를 차지한다고 봅니다(33 x 20 x 12 cm). 상품이 더 작아 신발 상자 하나에 여러 개 들어가면, 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다.",
+    "피킹 이동 한 번은 주문이 24개 또는 30분 동안 들어오거나, 카트가 차면(신발 상자 자리 27개에 27개, 주문 8건) 그중 먼저 오는 때에 끝납니다: 피커는 카트가 다 찰 때까지 기다리지 않고, 더 큰 주문은 여러 번에 나눠 나갑니다.",
+    "포장 인원이 2명 이상이면 절반은 웹 주문(3줄까지, 택배 상자)을, 절반은 매장 주문(카톤)을 포장합니다. 할 일이 없는 사람은 반대편에 주문 4건이 기다리면 그쪽을 돕습니다. 1명이면 둘 다 포장합니다.",
+    "재고: 주문한 상품은 모두 처음부터 주문 수량만큼 피킹 선반에 있습니다. 떨어지지도, 다시 채우지도, 입고하지도 않고, 리치 트럭도 다니지 않습니다.",
+    "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 정확한 시각보다 인원끼리의 차이를 보세요. 자기 창고는 \"우리 창고\"에서 그릴 수 있습니다.",
+    "인원마다 운을 바꿔(걷는 속도, 끼어드는 일) 3번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.",
+    "\"효과가 작다\"는 피커나 포장 인원 한 명을 더 두어도 완료가 15분보다 덜 앞당겨진다는 뜻입니다.",
+    "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
+   ],
+   "problems": [],
+   "open": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false
+   ]
+  }
+ },
+ "synthetic": "a deadline before the last orders arrive"
+}

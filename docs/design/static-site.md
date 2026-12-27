@@ -1,0 +1,162 @@
+# The page without a server
+
+Version 1 of the product ([`../product.md`](../product.md)) needs a public page with no server behind it. The footwear
+warehouses open from the files in `dist/` alone, at the root of a host or under a sub-path such as `/some-repo/`.
+Measured 2026-12-27 on the build of this branch.
+
+## How it works
+
+| Piece | What it does |
+|---|---|
+| `src/core/footwearLayout.js` | The one reshaping of `footwear.json` + `cad_layout.json` into the layout object (once the body of `/api/GetLayout`). Used by the browser and the tests. |
+| `webpack.config.js` | Writes `footwear-base.json` (what the four depots share, 216 KB) and one `footwear-<STRATEGY>.json` per strategy (about 420 KB each) next to the whole `footwear.json`, which the comparison worker still reads. |
+| `src/core/Page.js` | Lists the four depots itself. Loads one with relative addresses (`fetch("footwear-HYBRID.json")`), and asks for `waves.json` at the same time. |
+| Addresses | `/` is the answer page (`src/ask/index.html`, written to `dist/index.html` with its relative addresses re-based onto `ask/`; its scripts, data and engine stay in `dist/ask/`). `/3d/` is the 3D page (`src/static/index.html` carries `<base href="../">`, so its scripts, styles and data stay at the root of `dist/`). `/ask/` is a forwarder that keeps the query string and the hash. Every address is relative: the same files work at the root of a host, under a sub-path and in the npm package. The two pages link to each other (the 3D page's `./`, the answer page's link to `3d/` made from its own script address). |
+| `serve.js` (`npm start`) | Serves `dist/` and nothing else, with the stale-bundle guard; a folder asked for without its closing slash (`/3d`) is sent on to `/3d/` with the query kept, as every static host does. There is no `/api`: the A-J demo depots of the upstream project were removed on 2026-12-27 (`upstream-inventory.md`). |
+| `.github/workflows/pages.yml` | Builds, uploads `dist/` and deploys it. Started by hand only; the static-site test fails if another trigger is added. |
+
+The e2e scripts, the stale-bundle guard and `scripts/verify.sh` work as before through `serve.js`.
+
+## Tests (no browser)
+
+- `scripts/test_footwear_layout.js`: the object the engine receives is the same as before. `scripts/golden/footwear_layout_api.json`
+  holds the SHA-256 and length of the `/api/GetLayout` body of the **unchanged** server for the four strategies. The test
+  rebuilds it from `data/` and through the split files and the loader (the browser path).
+  It also checks that nothing JSON would drop (`undefined`, `-0`) reaches the engine, and that a load shares no object with the next.
+  (The server that produced the recorded answers was removed; the fixture is its record.)
+  Do not re-record that fixture to make a change pass; a changed hash means the engine input changed.
+- `scripts/test_static_site.js` (after `npm run build`; part of `npm run check`): serves `dist/` at `/`, `/some-repo/` and
+  `/a-user/Some_Repo.v2/` with a plain file server (case-sensitive, 404 outside the sub-path, no fallback page) and asks
+  for every file found from the references: tags in `index.html`, every `url()` of the stylesheets (92 font files), the
+  worker and chunk names in the bundles, the data files named in `footwearLayout.js`. Then it opens the four depots with the loader of
+  the browser against that server and compares with the recorded hash, and checks that `serve.js` serves `dist/` and nothing else.
+  `--sizes` prints the table below.
+  It also fails if `pages.yml` starts from anything but `workflow_dispatch`.
+
+## Titles, previews and 404 (2026-12-27)
+
+The owner's decision: main is merged once the answer page, the people answer and the README are in, and the page goes on GitHub Pages right after, by hand (`pages.yml`).
+
+- **Every page has a title, a description and a picture for link previews** (Open Graph and `twitter:card summary_large_image`): `scripts/lib/pagesMeta.js` adds them to `/` and `/3d/` when `webpack.config.js` writes `dist/`.
+  The title is the page's own; the description is English (a static tag cannot follow the visitor's language) and says what the project promises: "Drop in your order file and see what happens before you hire people or move shelves". The picture is `src/static/og.jpg`, 1200 x 630, 126 KB, a crop of a picture the CI appearance job took of the opened warehouse
+  (`en-1440-scene.png`, an earlier run of this branch); it must stay under 300 KB.
+- **Addresses.** A program that reads a preview does not run the page and wants the picture's address in full, which a folder that works under any sub-path cannot know. So the build has two forms:
+  with no `PAGES_BASE_URL` everything is relative (`og.jpg`, and one folder up from the `3d/` page) and works from any folder; with `PAGES_BASE_URL` (`pages.yml` sets it from `actions/configure-pages`,
+  `https://<owner>.github.io/<repository>`) the picture, `og:url`, the canonical link and the links of `404.html` are absolute under it. The build refuses a value that is not an http(s) address.
+- **`404.html`** is served by Pages for any address that is not a file, at that address, so it is self-contained (one inline style, no script) and its two links (the answer page and the 3D page) are the site's address, or `/` when unknown.
+  It is English only: nothing under `src/` outside `ko.js` may hold Korean text. `serve.js` (`npm start`, `npx`) answers a missing address with this same page and the status 404, as Pages does.
+- **The sign** (favicon): `src/static/favicon.svg`, a pallet rack with two cartons in the page's orange, drawn by us, thick enough to read at 16 px, and `src/static/apple-touch-icon.png`, 180 x 180, for the home screen of a phone
+  (`scripts/make_favicon.py` draws it from the same shapes without a browser; the PNG is committed). Both pages, the forwarding `ask/` page and `404.html` name them (`404.html` by the site's address).
+- **Tested** by `scripts/test_static_site.js`, at `/`, `/some-repo/` and `/a-user/Some_Repo.v2/`: title; description of 60 to 200 characters; `og:title` and `og:description` equal to them; the picture is there, under 300 KB, 1200 x 630, its type as it says, with alt text;
+  `404.html` has a title, loads nothing, has no relative link and names the sign by the site's address; both icons are files of the build, the PNG 180 x 180.
+- **The dry run of `pages.yml`** is part of the same test: it builds `dist/` as the workflow does (`PAGES_BASE_URL=https://owner.github.io/some-repo`, without the closing slash, into a folder of its own, `WMS_OUT_DIR`), serves it under `/some-repo/` only and asks for
+  every file again, and then every address in the head of a page (picture, `og:url`, canonical) and in `404.html` must be under the site's address. It was done by hand before (the build, then the test with the variable set). It found a real fault of `pages.yml`:
+  its test step ran without `PAGES_BASE_URL`, so on Pages the absolute picture would have failed it; the step has the variable now. `node scripts/test_static_site.js --no-public` leaves the second build out (about 20 seconds less).
+  What it cannot show is the host: GitHub's headers and compression, the redirect of `/3d` to `/3d/`, and what `configure-pages` answers (its `base_url` is taken to be the site's address, with or without the closing slash).
+- **Actions in `pages.yml`**, checked 2026-12-27 against the latest releases: `checkout` v7, `setup-node` v7, `configure-pages` v6, `upload-pages-artifact` v5, `deploy-pages` v5 (v3 of the upload action used the retired `upload-artifact` v3 and would fail; v4 and later leave dotfiles out of the artifact, and `dist/` has none).
+  The build job has `pages: write` (configure-pages reads the Pages settings); the other workflow file, `warehouse.yml`, still uses v4 of `checkout`, `setup-node` and `upload-artifact`, which work.
+- **Not done:** `/favicon.ico` (browsers that find the `<link>` do not ask for it); a Korean description (a static tag); `robots.txt` and a sitemap.
+
+## The first visit to the answer page (measured 2026-12-27)
+
+`scripts/e2e/first_visit.js` (`npm run test:visit`; CI only, in the appearance job, the tables and the raw list of requests in the artifact of that job) serves `dist/` as Pages does, from the root, text gzipped (level 6), nothing cached, and counts every request, the workers' too,
+with the bytes sent (the body; headers add about 300 bytes a request). The network is the script's: *4G* is 9 Mbit/s and 170 ms before each answer, *slow* 1.6 Mbit/s and 300 ms, the bandwidth shared by all requests. Chrome says when the page shows its example answer
+and when a dropped file (`footwear-2023-01-12.csv`) has its first trial computed. The times are what a CI machine did with that network: the bytes and the requests are exact, the seconds of the last column are mostly computing, not downloading.
+Run 52047099700, commit f6afe1b, page at `/`. The bytes and the requests were the same in the next run (52048873358, commit b7c8e91, one request fewer in two cells when a font came a moment later); the seconds moved by up to a quarter (first trial 3.9 to 5.2 s and 9.7 to 10.0 s, example 0.4 to 5.8 s):
+
+| Visit | Network | Until the example shows: requests, kB | seconds | Dropped file, added: requests, kB | page reacts | first trial |
+|---|---|---:|---:|---:|---:|---:|
+| English | none | 17, 407 | 0.4 | 4, 1,087 | 0.2 s | 5.8 s |
+| English | 4G | 17, 407 | 2.0 | 4, 1,087 | 0.01 s | 6.8 s |
+| English | slow | 16, 407 | 4.4 | 4, 1,087 | 0.01 s | 11.8 s |
+| Korean | none | 29, 727 | 0.4 | 4, 1,087 | 0.05 s | 5.5 s |
+| Korean | 4G | 29, 727 | 2.4 | 4, 1,087 | 0.01 s | 6.6 s |
+| Korean | slow | 28, 727 | 5.8 | 4, 1,087 | 0.01 s | 11.7 s |
+
+What is in the 407 kB of the English visit: `ask/engine.js` 242 kB (59 %), five Pretendard subsets 128 kB (31 %), eleven small files 37 kB (the page, `pretendard.css` 13 kB, the example's answer 6 kB, the page's scripts and words). The Korean visit asks for 17 font subsets (446 kB) instead of 5.
+A dropped file adds `waves.json` 545 kB, `footwear.json` 318 kB, `cad_layout.json` 17 kB and the worker `ask/trial.js` 207 kB.
+
+**The largest thing a visitor waits for, and whether he needs it.**
+- *Before the example:* the engine, 242 kB, a script that is read before `page.js` runs. The example answer is a file of 6 kB made beforehand: the engine is needed only when a file is dropped. On a slow phone it is 1.2 of the 4.4 seconds.
+  Loading it after the example is drawn (or on the first touch of the file chooser) needs `page.js` to look the engine up when a file arrives, not when it starts (it takes `window.AskEngine || window.AskStandIn` once, at the start): the answer page's change. Made on 2026-12-27 (YUjinEDU/product-screen): `index.html` no longer loads `engine.js`; `page.js` loads it once the example is drawn, a file chosen earlier waits for it, and touching the file chooser or dragging a file over the page has the engine fetch the warehouse data (`AskEngine.prepare`). The table above is from before; the next run of `first_visit.js` measures it again.
+- *For Korean:* the Hangul font subsets (446 kB, a visit with no Korean text asks for none of them). They are needed for the text to show in Pretendard; until they arrive the browser shows its own font.
+- *For a dropped file:* 1.09 MB, of which the worker (207 kB) and the data (880 kB). The engine reads all three data files (`lab/lib/engine.js`); whether an answer needs all of `waves.json` (545 kB) was not checked. These could be fetched while the visitor chooses a file.
+- *Not counted:* parsing and running, which is the 5.5 to 11.8 seconds of the last column.
+
+## First sight of the 3D page (measured 2026-12-27, twice)
+
+What a visitor meets at `3d/`: the class-based warehouse opens by itself, ten minutes into the first day of the data (5 January 2023, 07:42 + 10 min, when the first packers are at the benches), the camera on the packing benches, five times faster than life, one card ("One day of a shoe warehouse (5 January 2023): 3 pickers, 4 packers, 254 orders.": the orders the sim plays that day, the data names 269 order numbers and 254 have a line to pick) with *Follow a picker* and *How many people do your orders need?* (the answer page). With `prefers-reduced-motion` the same minute stands still under a large *Play*. With a day of the visitor's own left by the answer page it is that day instead (`docs/design/see-your-day.md`).
+Addresses: `3d/` is this; `3d/?depot=RANDOM` (or `FOOTWEAR-RANDOM`, or `?storage=`) is that warehouse standing still at the start, no card, and the whole dataset (what the browser checks use: `scripts/e2e/depotUrl.js`); `3d/?list` is the list of warehouses, as is a name that does not exist. The four storage ways are one choice in the run settings (Tools on a phone), in words ("Best sellers near packing" is `CLASS-BASED`), and the header says it in words too; a change opens that address (asking first when more than ten minutes of the day have run). Everything else stays where it was.
+The page marks `wms:open`, `layout`, `waves`, `built` (the scene is there), `warm` (ten minutes played: 0.3 to 0.7 s of computing, so not a reason to start earlier) and `moving` (the first tick that advanced after a frame); `first_visit.js` reads them. Same method, same caveats as the table above (a CI machine, the server's 4G).
+
+**The welcome plays one day, from a file of one day.** `waves.json` is 545 kB sent of 2.36 MB, 39 % of the bytes of the first visit, and the first picture needs 94 waves of it (21 kB). The welcome now fetches `waves-first.json` (`firstDay()` of `src/core/footwearLayout.js`, written by webpack: `waves.json` with its first day only, 57 kB sent) and plays that day; where the day ends the sim stands idle ("all done"), as a day does. Everything that reads many days still has them: a warehouse opened by name (`?depot=`), the comparison, repeat and disruption windows (their workers read `waves.json`). The sim builds its per-order tables from the waves it is given, so adding the rest of the waves later is not safe without a change in `src/core/sim`, which would change the model version; a day that ends is the honest form.
+
+| Visit | Network | Requests | kB (gzip) | Until the first moving picture | scene built at | before (the whole `waves.json`: kB, s) |
+|---|---|---:|---:|---:|---:|---|
+| English | none | 21 | 905 | 4.2 s | 3.6 s | 1,389, 6.5 s |
+| English | 4G | 21 | 905 | 4.3 s | 3.3 s | 1,389, 5.9 s |
+| English | slow | 21 | 905 | 7.4 s | 6.9 s | 1,389, 11.9 s |
+| Korean | none | 25 | 1,014 | 3.6 s | 3.3 s | 1,498, 4.6 s |
+| Korean | 4G | 24 | 1,014 | 4.9 s | 4.5 s | 1,498, 6.8 s |
+
+Run 52061916329, commit 38018b2, page at `/3d/` (before: run 52055836451, commit c6212e9). The Korean slow line is not taken (the job has a time limit). The seconds move between runs by a third or more; the bytes and requests are exact.
+
+**The largest thing now, and whether the first picture needs it.** `app.js` (416 kB sent of 1.38 MB: the three.js scene and the page; needed), then `footwear-CLASS-BASED.json` (105 kB, needed), `waves-first.json` (57 kB), the words file (27 kB English); Korean adds four fonts. In time the largest thing is not a download at all: building the scene takes 2.8 to 5 s of the 3.6 to 4.9 on this CI machine (the three.js geometry, textures and racks), a phone will be slower, and during it the page shows the words "Opening the warehouse…". What would shorten it, not done: building the scene in parts (the racks in view first).
+Not looked at: a real phone (touch, a slower processor), the page with a warm cache.
+
+## What a visitor downloads (raw / gzip, bytes)
+
+GitHub Pages compresses text; gzip here is `zlib` level 9, a host may differ by a few per cent.
+
+| File | Raw | gzip | Needed |
+|---|---:|---:|---|
+| `3d/index.html` | 1,958 | 1,032 | at once |
+| `page.css`, `studio.css`, `type/pretendard.css` | 118,812 | 28,113 | at once |
+| `warehouse.jpg` | 215,691 | 211,513 | at once (the picture; a jpg does not compress) |
+| `app.js` (three.js, scene, engine, UI) | 1,419,042 | 433,984 | at once; the depot list is drawn by it |
+| Pretendard subsets for the text of the first screen | about 183,000 | (woff2) | at once; 7 of 92 files (estimate from the unicode ranges) |
+| **Before the first useful picture** | **about 1.94 MB** | **about 0.86 MB** | |
+| `footwear-base.json` | 216,013 | 21,113 | when a depot is opened |
+| `footwear-<STRATEGY>.json` | 417,000 to 438,000 | 43,000 to 106,000 | when a depot is opened (only the chosen one) |
+| `cad_layout.json` | 73,624 | 17,402 | when a depot is opened |
+| `waves.json` | 2,412,767 | 546,938 | when a depot is opened |
+| **Opening a depot** | **about 3.1 MB** | **about 0.63 to 0.69 MB** | |
+| `comparison.js` and the three data files again | 404,032 + 4.4 MB | 142,000 + 0.88 MB | only when a comparison is run (worker) |
+| `738.js` (asset gallery) | 8,470 | 3,697 | only with `?debug&assets` |
+
+Before the work of 2026-12-27 the page was `index.html` 7,515 / 2,027, `styles.css` 22,587 / 5,275 and `app.js` 1,531,685 / 469,144 (raw / gzip); removing the A-J demo code
+(its scene, axios, the grid map) took 112,000 bytes (35,000 gzip) out of `app.js`. Before it, opening a depot through `/api` cost the layout (702 to 722 KB, not compressed by the server) and `waves.json`;
+a static copy would have needed the whole `footwear.json` (1.9 MB, 319 KB gzip) for any depot. Splitting it by strategy saves
+1.4 MB raw and about 190 to 250 KB gzip per visit.
+
+## Done (cheap)
+
+- No data at the start: the depot list is known to the code (four ids, checked against the dataset by the test), so nothing but the
+  page and its code is loaded before a depot is chosen.
+- One file per strategy instead of the four in one (above).
+- `waves.json` is requested while the layout loads, not after it.
+
+## Not done (expensive), with the gain
+
+| Step | Gain | Cost |
+|---|---|---|
+| Draw the depot list from a small entry script and load the scene (three.js, engine) only when a depot is opened | the first useful picture comes after about 0.24 MB gzip instead of 0.86; 434 KB gzip moves to the click | splitting `Manager`/`FootwearSimulator` into an entry and a chunk, and the same on every e2e script that waits for the scene |
+| A smaller `waves.json` (numbers instead of repeated words and objects, or the first hours first) | about 250 to 400 KB gzip of the 547 | changes the file the engine, the worker and the lab read; goldens and the study code hash are affected |
+| A smaller `warehouse.jpg` (a modern format, 1600 px) | about 150 KB | an image tool is not installed in the repository; it is a design choice for the picture |
+| The worker keeps the data it fetched (it asks for 4.4 MB again on every comparison, `no-store`) | 0.9 MB gzip per comparison after the first | a cache rule for the dataset files, which are the same for a whole deployment |
+| Fewer three.js parts in `app.js` | unknown, imports are already named so unused classes are dropped | measure with a bundle analyser first |
+| Pre-compress (brotli) in the build for hosts that serve it | about 15 to 20 per cent of the text files | GitHub Pages does its own compression; needed only for other hosts |
+
+## After a publication (2026-12-27)
+
+1. `node scripts/check_published.js https://yujinedu.github.io/3d-WMS-simulator/ --commit=<the commit that was published>` (Node 20, no browser, one process, under a minute); `--dist=<folder>` names the build to compare sizes with (default `dist/`: run `npm run build` first).
+2. One line per thing, exit 1 when any is wrong: the front page, `/3d/`, `/ask/`, a missing address (404 with the page that says so), `?lang=ko`; every script, style, font, image, json and worker found by reading the pages and the built files, and what loads later and fails in silence (the answer engine and its worker, `ask/days/*.json`, the example's csv, the 3D page's data); the whole addresses of the link preview and of `404.html`; the build stamp equal to `--commit` (a short sha is enough); nothing asked of another origin. Each file must answer 200 with a content type that fits its name and a size like `dist/`'s.
+3. If it says the site is not there, Pages has not finished or the address is not the one the deployment shows; if a file is wrong, the line names it. `scripts/test_check_published.js` (in `npm run check`) serves `dist/` under `/3d-WMS-simulator/` and shows that each fault above is found; a build made without `PAGES_BASE_URL` is accepted on a local port only.
+
+## What only a browser can confirm (to look at in CI after a push)
+
+1. The page at `/` of `npm start` and at the sub-path of a Pages deployment shows the four depots.
+2. Choosing each footwear depot opens the scene with no error in the console, and no request to `/api` in the network list on a static host.
+3. The Pretendard subsets that load are the 7 or so the text needs, and the text is not shown in a fallback font.
+4. A comparison (the worker) runs under the sub-path and finds `footwear.json`, `cad_layout.json` and `waves.json`.
+5. `?debug&assets` loads `738.js` under the sub-path (publicPath is taken from the script address).
