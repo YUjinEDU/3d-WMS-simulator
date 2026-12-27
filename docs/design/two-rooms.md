@@ -726,6 +726,34 @@ One more of both at 30 min is not taken in any of the 40.
 This measurement was moved behind `people` in the visitor's room (2026-12-27). It is to be run again with
 `people --room` as its tool, on larger days.
 
+### The 18 pairs again (plan fixed 2026-12-27, before the run)
+
+The same 6 days, rooms, 18 pairs, seeds 11001 to 11010, verdicts, margins, classes and budget as the plan above, once for
+both faults: the crew search as it is now (`crew.js` in selkie since 55edbfcf: "little" 15 min, one more of both taken at
+30 min, the chart's packers found on the mean) on the floor with the waiting places fixed. Script:
+`scripts/room_decisions.js --people-count`, `--people --jobs=2`, `--people-report`.
+
+What changes is that each room is asked as a visitor asks `people --room`:
+- **The day is people's.** The room is given as text (`aisles=6 length=7.2 width=1.5 shelves=1 per-shelf=5`, with
+  `products=scattered` where the plan has scattered). So the shop's start and cutoff cut the day, a person carries a tote of
+  4, the products are the file's own, and the question is people's: "little" its default, no deadline, and on a day whose
+  orders are all there at the start people climbs (`crew.js` `climbOf`). That is webshop and single_lines: on people's day
+  their last order arrives at minute 0, where the first run's calendar day had the webshop's orders arrive over the day.
+- **The crew is the one the answer names first**: `decision.shown` pickers and `decision.packers` (on a day that climbs, the
+  first crew named, done within the 480-min workday).
+- **The search is people's loop, run in the script**, not the tool itself. The tool draws a new scattered map in every room
+  it is given (the map is a seeded order of the room's own places), while the plan carries the room now's map over; a first
+  try through the tool mixed the shape of the room with a new draw (on webshop, scattered, one aisle more came out −3.2 % in
+  walking against +2.8 % carried, two fewer −9.4 % against −2.9 %). So the room now is filled as `people` fills it, and the
+  script stops unless its layout is byte for byte the one `people` runs; a changed room is filled from the room now's map
+  carried (`compareRooms` moves, a given list) on the same day, and under best sellers it is checked against `people`'s
+  layout too.
+- **The count's verdict** is `compareRooms` on people's day with a tote of 4. Measured before the run (`--people-count`): every
+  share is the plan's to 0.1 %, so the count's table above stands.
+
+Not in this run: the slow case (`companySec` 6), the larger days (footwear, UCI), and a deadline. A day that is not reached
+within the budget is reported as not run.
+
 ## Decided at the merge of the count (2026-12-27)
 
 - **Packing point:** where the engine has it (`packingAt: "pilot"`), so that the count and the simulation of step 5 are about the same room. The price, 0.1 to 0.2 % between a room and its mirror image with an even number of aisles, is far below the margin.
