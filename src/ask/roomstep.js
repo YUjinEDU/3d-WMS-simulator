@@ -29,8 +29,13 @@
       return Promise.all([page.script("room.js", () => window.AskRoom), page.script("roomlab.js", () => window.AskRoomLab), page.script(`room.words.${l}.js`, () => RMW(l))]);
     };
     const same = (a, b) => a === b || (!!a && !!b && a.text === b.text && JSON.stringify(a.columns) === JSON.stringify(b.columns));
-    // The form writes its room into the address at once; its first guess is taken out again, so that a reload does not call it the visitor's.
-    const unsaid = () => { const q = new URLSearchParams(location.search); q.delete("room"); q.delete("then"); history.replaceState(history.state, "", `?${q}${location.hash || ""}`); };
+    // The form writes its room into the address at once (behind the #); its first guess is taken out again, so that a reload or
+    // the form mounted again for a later file does not call it the visitor's. A # without = (a place in the page) stays.
+    const unsaid = () => {
+      const q = new URLSearchParams(location.search), ours = /=/.test(location.hash), h = new URLSearchParams(ours ? location.hash.slice(1) : "");
+      for (const p of [q, h]) { p.delete("room"); p.delete("then"); }
+      history.replaceState(history.state, "", `?${q}${ours ? (`${h}` ? `#${h}` : "") : location.hash || ""}`);
+    };
 
     /** The form in its slot, with the orders of the visitor's file (undefined: the ones it has). The room is the visitor's once
      * they changed a number of it or the address had one; until then it is the form's guess, kept only to say it and to ask in
