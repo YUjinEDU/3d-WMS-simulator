@@ -17,6 +17,7 @@ const path = require("node:path");
 const Room = require("../src/ask/room.js");
 const { makeDoc } = require("./lib/fakeDom");
 const EN = require("../src/ask/room.words.en.js"), KO = require("../src/ask/room.words.ko.js");
+const { open } = require("../lab/lib/question");
 const lab = { rc: require("../lab/lib/roomCount"), rooms: require("../lab/lib/rooms"), roomWords: require("../lab/lib/roomWords"), pace: require("../lab/lib/pace"), readTable: require("../lab/lib/orders").readTable };
 const rc = lab.rc, L = rc.LIMITS;
 let checks = 0;
@@ -261,15 +262,25 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(input.attributes.placeholder === W.pace.about(n(p.api.model().pace.own)) && p.api.model().pace.own > m.own, `${lang} pace: the placeholder does not follow what people carry`);
     p.type("rm-pace", "200", false); ok(ask() === "", `${lang} pace: 200 with a cart asked back`);
     p.type("rm-pace", "310", false); ok(ask() === W.pace.fastCart(n(310)), `${lang} pace: above 300 with a cart not asked back: "${ask()}"`);
-    p.type("rm-pace", "90", false);
+    p.type("rm-pace", "150", false); ok(ask() === "", `${lang} pace: 150 with a cart asked back: "${ask()}"`);
     // The changed room has the same people; the rooms tool's line counts their seconds a pick, and refuses a pace beyond the room in words.
     p.press(p.ready()[0]);
-    const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state();
-    ok(p.api.payload().then.pace === 90 && say(p) === Room.lineOf(lab, lang, st, f).text, `${lang} pace: not in the changed room, or the line not the rooms tool's with it`);
-    const far = Room.lineOf(lab, lang, { ...st, now: { ...st.now, pace: 900 } }, f);
-    ok(far.kind === "refused" && !broken(far.text) && (lang === "en" ? /900/.test(far.text) : hangul(far.text)), `${lang} pace: 900 not refused in words: "${far.text}"`);
+    const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), line = Room.lineOf(lab, lang, st, f);
+    ok(p.api.payload().then.pace === 150 && line.kind !== "refused" && say(p) === line.text, `${lang} pace: not in the changed room, or the line not the rooms tool's with it: "${say(p)}"`);
+    for (const [pace, carry] of [[900, 24], [50, null]]) {
+      const far = Room.lineOf(lab, lang, { ...st, now: { ...st.now, pace, carry } }, f);
+      ok(far.kind === "refused" && !broken(far.text) && !/pace=|--now|--then/.test(far.text) && (lang === "en" ? new RegExp(`\\b${pace}\\b`).test(far.text) : hangul(far.text)), `${lang} pace: ${pace} not refused in the page's words: "${far.text}"`);
+    }
     p.press(p.one("rm-people"));
-    ok(p.asked.at(-1).room.pace === 90, `${lang} pace: not sent with the people button`);
+    ok(p.asked.at(-1).room.pace === 150, `${lang} pace: not sent with the people button`);
+    // The placeholder and the bounds are the people count's own (question.js on the same room, file and carrier), "I don't know" included.
+    for (const [file, where] of [["example", "unknown"], ["webshop", "unknown"], ["webshop", "scattered"]]) for (const carry of [null, 24]) {
+      const fl = Room.readOrders(lab, { text: FILES[file] }), s0 = Room.startState(rc, "", fl.products, "m");
+      s0.now.carry = carry; s0.where = where;
+      const mm = Room.modelOf(lab, W, lang, s0, fl).pace, q = open({ text: FILES[file], encoding: null }, { room: { ...Room.formOfRoom(rc, s0.now), ...(carry && { carry }), ...(where !== "unknown" && { products: where }) } }, null);
+      const pp = q.forDay(q.asks.at(-1)).room.data.pace;
+      ok(Math.abs(mm.own - pp.own) <= 0.5 && Math.abs(mm.lo - pp.lo) <= 1 && Math.abs(mm.hi - pp.hi) <= 1, `${lang} pace ${file} ${where} ${carry}: the form ${mm.own}/${mm.lo}/${mm.hi}, people ${pp.own}/${pp.lo}/${pp.hi}`);
+    }
     wholeText(p, `${lang} pace`);
   }
   // Without a file the room has no pace of its own: no placeholder, and only the plain questions back.

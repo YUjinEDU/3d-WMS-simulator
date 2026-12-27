@@ -424,7 +424,9 @@
       productsThen: st.change.products ? W.productsThen[st.change.products] : null, changed: changed(st),
       range: Object.fromEntries(KEYS.map((k) => [k, rangeText(rc, k, unit, w)])),
       values: { now: Object.fromEntries(KEYS.map((k) => [k, valueText(k, st.now, unit)])), then: Object.fromEntries(KEYS.map((k) => [k, valueText(k, thenOf(st), unit)])) },
-      counted: w.counted, carry: carryModel(W, w, rc, st, ok), pace: paceModel(W, w, lab, st, ok, both.now.count),
+      counted: w.counted, carry: carryModel(W, w, rc, st, ok),
+      // the pace as people count it: "I don't know" is best sellers beside packing there (question.js placesFor), when the file tells them
+      pace: paceModel(W, w, lab, st, ok, ok && !ok.oneDay && st.where === "unknown" ? rc.countRoom(both.now.room, ok.day, { rule: "sellers" }) : both.now.count),
     };
   }
 
