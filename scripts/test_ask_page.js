@@ -559,11 +559,14 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     find((n) => n.tagName === "p" && n.attributes.class === "roomclose").children[0].listeners.click[0]();
     ok(id("ask-room").hidden === true && id("ask-main").attributes.class === "" && doc.activeElement === id("ask-room-open"), "page: closing goes back to the step");
     const guess = { room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: null }, unit: "m", guessed: true };
-    win.location.search = "?lang=en&room=6-9.6-1.5-4-6-m-u";
+    win.location.search = "?lang=en"; win.location.hash = "#room=6-9.6-1.5-4-6-m-u&then=7-9.6-1.5-4-6-u"; // as room.js writes it
     Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { win.roomSaid = o.onRoom; o.onRoom(guess); } } });
     id("ask-room-open").listeners.click[0]();
     await settle();
-    ok(id("ask-room-line").textContent === EN.roomStep.example && win.history.replaced.at(-1) === "?lang=en", `page: the form's first guess is not the visitor's room, and leaves the address (${win.history.replaced.at(-1)})`);
+    ok(id("ask-room-line").textContent === EN.roomStep.example && win.history.replaced.at(-1) === "?lang=en", `page: the form's first guess is not the visitor's room, and leaves the address, behind the # too (${win.history.replaced.at(-1)})`);
+    win.location.search = "?lang=en&room=6-9.6-1.5-4-6-m-u"; win.location.hash = "#ask-answer"; win.roomSaid(guess); // an older link, and a place in the page
+    ok(win.history.replaced.at(-1) === "?lang=en#ask-answer", `page: a guess leaves ?room= of an older link, a # place in the page stays (${win.history.replaced.at(-1)})`);
+    win.location.search = "?lang=en"; win.location.hash = "";
     win.roomSaid({ room: { ...guess.room, aisles: 7, carry: 24 }, unit: "m" });
     ok(id("ask-room-line").textContent === EN.roomStep.yours(7, "9.6 m", 4, EN.roomStep.carry[24]) && id("ask-room-note").textContent === EN.roomStep.notPlayed && id("ask-room-open").textContent === EN.roomStep.change,
       `page: a change is the visitor's room, said in step 2 ("${id("ask-room-line").textContent}")`);
