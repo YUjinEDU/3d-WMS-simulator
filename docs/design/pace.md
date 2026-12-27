@@ -121,8 +121,7 @@ one person pick in an hour?", one number field, and under it "Yesterday's lines 
 said under it and counts as not said.
 
 - **The placeholder** is what is counted when nothing is said: `paceHere` (section 2) on the room now, placed as people
-  place it ("I don't know" is best sellers beside packing on a file of several days, though the drawing has them in no
-  order), with the trips of what people carry ("about 119 here" for the example room with a basket, about 223 with a cart).
+  place it ("I don't know" is best sellers beside packing on a file of several days, in the drawing as in people), with the trips of what people carry ("about 119 here" for the example room with a basket, about 223 with a cart).
   It follows the room and the carrier, and `test_ask_room.js` holds it and the bounds to people's own within one line an
   hour. Without a file there is no count and no placeholder.
 - **Asked back, never refused.** Under 15 lines an hour; above 150 with a basket or a crate, above 300 with a cart (more

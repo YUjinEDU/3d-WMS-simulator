@@ -124,7 +124,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     const p = page("example", { lang });
     wholeText(p, `${lang} example`);
     ok(p.one("rm-where").hidden && p.text().includes(W.whereOneDay), `${lang} example: one day said, no question where best sellers stand`);
-    ok(p.ready()[2].textContent === W.ready.closedUp, `${lang} example: closed up offered`);
+    ok(p.ready()[2].textContent === W.ready.closedUp && p.one("rm-shades").textContent === W.shades.scattered, `${lang} example: closed up offered, products in no order`);
     ok(say(p) === W.changeSomething, `${lang} example: asks for a change first`);
     for (const [i, b] of p.ready().entries()) {
       ok(!b.disabled, `${lang} example: ready ${i} off`);
@@ -140,6 +140,14 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   {
     const p = page("webshop", { lang });
     ok(!p.one("rm-where").hidden && p.ready()[2].textContent === W.ready.sellers, `${lang} webshop: the question and best sellers offered`);
+    // "I don't know": best sellers assumed beside packing, said beside the drawing before anything is pressed; best sellers moved
+    // there then move nothing, and the line says so and what it is worth from products in no order (the rooms tool's count of it).
+    ok(p.one("rm-shades").textContent === W.shades.unknown && p.byClass("rm-face").some((n) => /rm-s4/.test(n.attributes.class)), `${lang} webshop, I don't know: the assumption not said beside the drawing, or not drawn`);
+    p.press(p.ready()[2]);
+    { const f = Room.readOrders(lab, { text: FILES.webshop }), st = p.api.state(), r = Room.lineOf(lab, lang, st, f), none = Room.lineOf(lab, lang, { ...st, where: "scattered" }, f);
+      ok(r.kind === "assumed" && say(p) === Room.lineSaid(W, r) && say(p).startsWith(W.assumed.now + " ") && r.assumed.verdict === none.kind && none.text.includes(r.assumed.pct), `${lang} webshop, I don't know: best sellers moved said as "${say(p)}" (in no order: "${none.text}")`);
+      wholeText(p, `${lang} webshop assumed`); }
+    p.press(p.one("rm-back"));
     p.doc.byId("rm-where-beside-packing").checked = true; p.doc.byId("rm-where-beside-packing").fire("change"); p.run();
     ok(p.ready()[2].textContent === W.ready.closedUp, `${lang} webshop: best sellers there already, closed up offered instead`);
     ok(p.one("rm-shades").textContent === W.shades.sellers && p.byClass("rm-face").some((n) => /rm-s4/.test(n.attributes.class)) && p.byClass("rm-key").every((n) => !n.hidden), `${lang} webshop: drawn by best sellers, with the key`);
@@ -344,6 +352,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   const counted = new Map([...both.now.count.slotOf].map(([x, k]) => [x, pl.locs[Math.floor(k / both.now.count.room.productsPerShelf)].id]));
   ok(both.list && people.size > 0 && JSON.stringify([...counted].sort()) === JSON.stringify([...people].sort()), `list: the form's count does not put the products where people put them (${counted.size} and ${people.size})`);
   ok(day.room.data.where, "list: people did not use it");
+  ok(p.api.model().now.shades === W.shades.list, `list: the drawing's note says "${p.api.model().now.shades}"`);
   more("length"); ok(p.api.payload().list && p.api.payload().then.roomNow.aisleLengthM === 4.8, "list: a longer aisle, the list or the room now not sent with it");
   const line = Room.lineOf(lab, "en", p.api.state(), fl, lw), plain = Room.lineOf(lab, "en", p.api.state(), fl);
   ok(line.kind !== "refused" && line.text !== plain.text && p.one("rm-line").textContent === line.text, `list: the rooms tool's line not counted with it: "${line.text}" (without: "${plain.text}")`);
@@ -366,8 +375,8 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   const placed = (file, room, list) => { const q = open({ text: FILES[file], encoding: null, ...(list && { where: { text: list.text } }) }, { room, ...(list && { parts: list.parts }) }, null), day = q.forDay(q.asks.at(-1));
     return { map: new Map(q.base("day.csv", day, { packers: 2 }).layout.placement.map(([id, x]) => [x, id])), pace: day.room.data.pace }; };
   const ids = (c) => { const pl = rc.placesOf(c.room, c.geometry); return new Map([...c.slotOf].map(([x, k]) => [x, pl.locs[Math.floor(k / c.room.productsPerShelf)].id])); };
-  // ("I don't know" on a file of several days is not among them: the form draws it in no order, people take best sellers.)
-  for (const [file, withList, where] of [["example", false], ["webshop", false, "scattered"], ["webshop", false, "beside-packing"], ["webshop", true]]) for (const press of [0, 1, 2, 3, "levels"]) {
+  // "I don't know" on a file of several days: best sellers beside packing in the form as in people (the webshop with no where said).
+  for (const [file, withList, where] of [["example", false], ["webshop", false], ["webshop", false, "scattered"], ["webshop", false, "beside-packing"], ["webshop", true]]) for (const press of [0, 1, 2, 3, "levels"]) {
     const p = page(file, { lang: "en", more: { readFile: async (f) => f.content } });
     if (withList) p.api.setList(LIST, { parts });
     if (where) { const r = p.doc.byId(`rm-where-${where}`); r.checked = true; r.fire("change"); p.run(); }
@@ -555,8 +564,8 @@ function timing() {
   // (2026-12-27) for a slow pace counted and said, and what one line of the file is, beside the question; 79,000 (2026-12-27)
   // for where the packing table stands (three choices, a ready change, the products kept on their shelves when it moves); 81,000
   // (2026-12-27) for the visitor's list of where products stand counted in both rooms and the line; 82,000 (2026-12-27) for its
-  // field. Its questions are in roomlist.js, loaded when a list is chosen, under 6,000 bytes.
-  ok(bytes[0] + bytes[1] < 82000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 82,000`);
+  // field; 83,000 (2026-12-27) for "I don't know" said beside the drawing as assumed, and what best sellers moved are worth without it. Its questions are in roomlist.js, loaded when a list is chosen, under 6,000 bytes.
+  ok(bytes[0] + bytes[1] < 83000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 83,000`);
   const listBytes = Buffer.byteLength(read("src/ask/roomlist.js").replace(/\r\n/g, "\n"));
   ok(listBytes < 6000, `roomlist.js is ${listBytes} bytes, more than 6,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);

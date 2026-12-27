@@ -150,9 +150,10 @@
   }
   // The visitor's list (lw: listPlace.js listWhere) on room s: product -> place id; null: none, or it does not fit.
   const listOn = (lab, lw, s) => { const p = lw && lab.listOn(lw, formOf(lab.rc, s)); return p && p.ok ? p.list : null; };
-  /** Where products stand in the count and the drawing: best sellers need other days; otherwise in no order. */
+  /** Where products stand in the count and the drawing: best sellers need other days; otherwise in no order. "I don't know" is
+   * best sellers beside packing, as in people (question.js placesFor). */
   function placesFor(where, file) {
-    if (file && !file.oneDay && where === "beside-packing") return { rule: "sellers" };
+    if (file && !file.oneDay && (where === "beside-packing" || where === "unknown")) return { rule: "sellers" };
     if (file && !file.oneDay && where === "fronts") return { rule: "fronts" };
     return { rule: "scattered", seed: 1 };
   }
@@ -184,7 +185,9 @@
     const spec = (s) => ({ aisles: s.aisles, length: `${+(s.bays * lab.rc.PILOT.bayLen).toFixed(1)}m`, width: `${s.widthM}m`, shelves: s.levels, perShelf: s.perShelf, ...(s.packing && s.packing !== "middle" && { packing: s.packing }) });
     try {
       // How fast people pick goes with the room now (the same people after the change): seconds a pick from the first day there.
-      const now = lab.rooms.readRoom({ ...spec(st.now), products: whereCounted(st, file), unit, ...(st.now.pace && { pace: st.now.pace }) });
+      // "I don't know" as drawn and played (best sellers beside packing); with those moved there, from products in no order (lineSaid).
+      const listed = listOn(lab, lw, st.now) && { where: lw.where, numbering: lw.numbering }, sellers = !listed && !file.oneDay && st.where === "unknown", worth = sellers && st.change.products === "beside-packing";
+      const now = lab.rooms.readRoom({ ...spec(st.now), products: worth ? "scattered" : sellers ? "beside-packing" : whereCounted(st, file), unit, ...(st.now.pace && { pace: st.now.pace }) });
       const t = thenOf(st), all = spec(t), then = {};
       if (st.change.aisles !== undefined) then.aisles = all.aisles;
       if (st.change.bays !== undefined) then.length = all.length;
@@ -194,15 +197,25 @@
       if (st.change.products) then.products = st.change.products;
       if (st.change.packing) then.packing = st.change.packing;
       // What people carry goes to the count as toteUnits (not chosen: the count's own tote); d.toteUnits says what was counted.
-      const carry = st.now.carry || null, listed = listOn(lab, lw, st.now) && { where: lw.where, numbering: lw.numbering };
+      const carry = st.now.carry || null;
       const d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry, ...listed });
       const notCarried = carry !== null && d.toteUnits !== carry;
+      const assumed = worth && !d.refused && d.rules[0];
+      if (assumed) return { kind: "assumed", text: null, assumed: { verdict: assumed.verdict, pct: w.pct(assumed.pct.mean), min: w.about(w.minutes(assumed.minutes.mean)),
+        range: assumed.bySeed ? w.seedRange(w, assumed.bySeed) : w.pct(assumed.pct.mean) }, notCarried };
       if (d.refused) { const f = d.refused.fit; return { kind: "refused", text: f.holds ? w.refusedBuilding(w, d.refused.which, f, f.change, d.unit) : w.refusedHolds(w, d.refused.which, f, f.change, d.unit) }; }
       return { kind: d.verdict, text: lab.roomWords.render(d, { page: true }, lang).answer, notCarried };
     } catch (e) {
       if (e instanceof lab.rooms.RoomError) return { kind: "refused", text: lab.roomWords.errorWords(e, lang, { page: true }) };
       throw e;
     }
+  }
+
+  /** The line's words: the rooms tool's answer, or for an assumed room what was assumed and what the change is worth without it. */
+  function lineSaid(W, r) {
+    if (!r.assumed) return r.text;
+    const a = r.assumed, worth = a.verdict === "less" || a.verdict === "more" ? W.assumed[a.verdict](a.pct, a.min) : a.verdict === "unclear" ? W.assumed.unclear(a.range) : W.assumed.same;
+    return `${W.assumed.now} ${worth}`;
   }
 
   // ---------- the ready changes ----------
@@ -383,9 +396,10 @@
   }
   const floorLine = (W, w, unit, rc, form) => { const g = rc.geometryOf(rc.normalizeRoom(form).room); return W.floor(w.len(g.widthM, unit), w.len(g.depthM, unit)); };
   /** How the shades are to be read, by where products stand in the drawing. */
-  function shadesLine(W, st, file, then) {
+  function shadesLine(W, st, file, then, listed) {
     if (!file || file.error) return W.shades.none;
     if (then && st.change.products === "closed-up") return W.shades.closedUp;
+    if (listed && !(then && st.change.products)) return W.shades.list;
     const where = then && st.change.products ? st.change.products : whereCounted(st, file);
     return where === "beside-packing" ? W.shades.sellers : where === "fronts" ? W.shades.fronts : where === "unknown" ? W.shades.unknown : W.shades.scattered;
   }
@@ -439,7 +453,7 @@
       const best = ok && !x.count.fit.holds && x.count.change && x.count.change.best, k = best && best.to - best.from;
       const fix = !best || !["aisles", "levels", "aisleLengthM"].includes(best.key) ? null : { set: best.key === "aisleLengthM" ? { bays: Math.round(best.to / rc.PILOT.bayLen) } : { [best.key]: best.to },
         text: best.key === "aisleLengthM" ? W.makeRoom.length(w.len(k, unit)) : W.makeRoom[best.key](k) };
-      return { fit: fitLine(W, w, unit, x, ok), floor: floorLine(W, w, unit, rc, x.room), shades: shadesLine(W, st, ok, then), round, drawing: drawingOf(rc, x.room, x.count, ok, view, r),
+      return { fit: fitLine(W, w, unit, x, ok), floor: floorLine(W, w, unit, rc, x.room), shades: shadesLine(W, st, ok, then, both.list), round, drawing: drawingOf(rc, x.room, x.count, ok, view, r),
         holds: !ok || x.count.fit.holds, fix, places: x.places, picture: round ? `${picture} ${round}` : picture };
     };
     return {
@@ -450,8 +464,7 @@
       range: Object.fromEntries(KEYS.map((k) => [k, rangeText(rc, k, unit, w)])),
       values: { now: Object.fromEntries(KEYS.map((k) => [k, valueText(k, st.now, unit)])), then: Object.fromEntries(KEYS.map((k) => [k, valueText(k, thenOf(st), unit)])) },
       counted: w.counted, carry: carryModel(W, w, rc, st, ok), packing: st.now.packing ?? "middle",
-      // the pace as people count it: "I don't know" is best sellers beside packing there (question.js placesFor), when the file tells them
-      pace: paceModel(W, w, lab, st, ok, ok && !ok.oneDay && st.where === "unknown" && !both.list ? rc.countRoom(both.now.room, ok.day, { rule: "sellers" }) : both.now.count),
+      pace: paceModel(W, w, lab, st, ok, both.now.count), // the room counted is the one people play ("I don't know" included: placesFor)
     };
   }
 
@@ -807,7 +820,7 @@
           if (mine !== token) return done();
           let r;
           try { r = lineOf(lab, lang, s, ok, lwOf()); } catch (e) { r = { kind: "error", text: W.countFailed(String(e && e.message || e)) }; }
-          if (mine === token) { line.textContent = r.text; line.setAttribute("class", `rm-line rm-${r.kind}`); lineNote.textContent = r.notCarried ? W.carry.notCounted(String(carryOf(rc, s.now))) : ""; }
+          if (mine === token) { line.textContent = lineSaid(W, r); line.setAttribute("class", `rm-line rm-${r.kind}`); lineNote.textContent = r.notCarried ? W.carry.notCounted(String(carryOf(rc, s.now))) : ""; }
           done();
         }, 150);
       });
@@ -828,5 +841,5 @@
     return api;
   }
 
-  return { mount, unitOf, tripPath, roundOf, formOfRoom: formOf, guess, encode, decode, startState, searchWith, readOrders, countBoth, lineOf, readyOf, drawingOf, viewOf, modelOf, readValue, stepped, limitsOf, fitLine, maker };
+  return { mount, unitOf, tripPath, roundOf, formOfRoom: formOf, guess, encode, decode, startState, searchWith, readOrders, countBoth, lineOf, lineSaid, readyOf, drawingOf, viewOf, modelOf, readValue, stepped, limitsOf, fitLine, maker };
 });
