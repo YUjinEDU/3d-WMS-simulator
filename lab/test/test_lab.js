@@ -1478,11 +1478,13 @@ test("people: without packers the answer finds both numbers, fewest people first
   // Packing runs on after picking at the pick, though the packers kept up with 8 pickers (the packing tail grows as fewer
   // pickers deliver later): one more packer saves more than little on every try, so the answer takes it and says so.
   const tail = ask(Q({ packers: null, little: 11 }), (p, k, seed) => ({ pickedAt: 150 + seed / 10, packedAt: 154 + (64 + 32 * (8 - p)) / k + seed / 10, packBusyMin: 100 }));
-  // One more packer saves more than little at 1 picker (5), one more picker after that saves 8 min: little.
+  // One more packer saves more than little at 1 picker (5), one more picker after that saves 6 min at those 5 packers
+  // (211.6 to 205.2; at the chart's 4 it would be 8): little, said at the answer's own packers (crew.js ownPackersTrials).
   assert.deepEqual([tail.decision.recommended, tail.decision.chartPackers, tail.decision.packers], [1, 4, 5]);
-  assert.match(tail.words.answer, /^1 picker and 5 packers are enough: the last order is packed at 11:32\. A second picker would save 8 min, which is little \(under 11 min\)\./);
+  assert.match(tail.words.answer, /^1 picker and 5 packers are enough: the last order is packed at 11:32\. A second picker would save 6 min, which is little \(under 11 min\)\./);
+  assert.ok(tail.decision.nextAtOwn && Math.abs(tail.decision.nextAtOwn.mean - 6.4) < 0.01, JSON.stringify(tail.decision.nextAtOwn));
   assert.ok(!/one more picker and one more packer/.test(tail.words.answer));
-  assert.ok(tail.seen.length <= 27, `${tail.seen.length} trials`);
+  assert.ok(tail.seen.length <= 30, `${tail.seen.length} trials`); // 27 and 2+5 on the 3 seeds (crew.js ownPackersTrials)
 });
 
 test("people: hours paid in every row, a crew with 3 people fewer within 30 min named, the two-day headline with packers", () => {

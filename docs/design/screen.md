@@ -29,10 +29,12 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    the times stay for every later file and the room, as the deadline does. A working day's own times ask nothing; a file
    without times has no day of work, so nothing either. The cutoff is asked for a file of one day too: people keeps its
    orders placed after it as last evening's, waiting at the start. One line: this is not your warehouse, so read the differences
-   between crew sizes, not the exact times. The sentence on what limits the finish. A dot per crew size 1 to 8: when
+   between crew sizes, not the exact times. A dot per crew size 1 to 8: when
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
    dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say
    "not yet", and tries already in are "first results, each from one try".
+   Under the chart, the sentence on what limits the finish (answer, picture, reason: the chart stays on the first screen at
+   1440x900 however long the reason is; the copied text keeps the sentences' own order).
    **A day that climbs** (no deadline: people names up to three crews): a row per crew, "2 pickers, 1 packer", fewest
    people first, in a chart with a wider label column (`.crews`: two lines on a phone, one from 600 px); the crews named are
    marked, each beside its own time. While their day is played through again for the race, it says so without naming which crews.
@@ -177,7 +179,7 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 
 | Answer | Made how |
 |---|---|
-| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (22 trials: 8+2 saves 12.8 min on its first try and 15.3 on the mean, so the chart's packers run on every seed and the chart is at 3 packers; late: `--deadline 12:00`, its trials all from the store). Made again after a row became one visit, and after "little" became 15 min (2026-12-27) |
+| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (25 trials: 8+2 saves 12.8 min on its first try and 15.3 on the mean, so the chart's packers run on every seed and the chart is at 3 packers; 4+2 then runs on every seed so that "a fourth picker would save" is said at the answer's own 2 packers; late: `--deadline 12:00`, its trials all from the store). Made again after a row became one visit, and after "little" became 15 min (2026-12-27) |
 | `why` | `node lab/cli.js why src/ask/examples/footwear-2023-01-12.csv --pickers 2 --deadline 12:30 --jobs 1 --json` (6 trials) |
 | `refused`, `columns` | the command line's refusal of `examples/refused.csv` and `examples/columns.csv`, two hostile files; nothing simulated |
 | `days` | the example's answer, worded as if its file had held three days (one day of several) |
@@ -220,8 +222,7 @@ once (4.4 MB) and posts it to each worker. Workers: one fewer than `navigator.ha
 **While it runs** `onProgress(done, partial)` gets `partial = { estimate: { rows, jobs, lowSec, highSec }, rounds }`.
 - **Before the first trial**, the page says how long it will take on this computer. The estimate comes from the rows and
   the trials run at once: about 0.8 s + 1.9 ms per row per trial (measured in Node on one computer). How many rounds and trials it counts on is
-  in `src/ask/engine/index.js` `estimate()`, each round waiting for its longest trial; not measured again since the example
-  became 22 trials. The range shown is half to
+  in `src/ask/engine/index.js` `estimate()`, each round waiting for its longest trial; measured again only by test:ask:engine (the example, 25 trials, took 134 s in Node against 31 to 125 s). The range shown is half to
   twice that. `engine-timing.json` from CI puts a browser's real time beside it.
 - **The crews** come in round by round, as charts.
 - **Background tab:** Web Workers keep running in a hidden tab. A phone may pause the page while its screen is off,

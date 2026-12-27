@@ -141,9 +141,9 @@
     const inputs = lab.rc.dayInputs(items), { chosen } = lab.rc.chooseDays(inputs, lab.rooms.DAYS), day = lab.rc.prepareDay(inputs, chosen[0].day);
     const lines = new Map();
     for (const [p, t] of day.all) lines.set(p, t.lines);
-    let units = 0, count = 0;
-    for (const os of inputs.ordersByDay.values()) for (const o of os) { count++; for (const l of o.lines) units += l.qty; }
-    return { inputs, day, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, unitsPerOrder: count ? units / count : null };
+    let units = 0, count = 0, rows = 0;
+    for (const os of inputs.ordersByDay.values()) for (const o of os) { count++; rows += o.lines.length; for (const l of o.lines) units += l.qty; }
+    return { inputs, day, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, rows, orders: count, unitsPerOrder: count ? units / count : null };
   }
   /** Where products stand in the count and the drawing: best sellers need other days; otherwise in no order. */
   function placesFor(where, file) {
@@ -447,12 +447,15 @@
   function paceModel(W, w, lab, st, file, count) {
     const P = W.pace, asked = st.now.pace ?? null, carry = carryOf(lab.rc, st.now);
     const here = file && count && count.ok && count.walking ? lab.pace.paceHere(dayFor(lab, file, carry), count, carry) : null;
+    const slowSec = here && asked !== null ? (3600 / asked - here.parts.perLine) / here.parts.shelf : 0; // seconds a pick it leaves
     const ask = asked === null ? null
       : here && asked > here.hi + 1e-9 ? P.roomHigh(w.num(asked), w.num(Math.floor(here.hi)))
       : here && asked < here.lo - 1e-9 ? P.roomLow(w.num(asked), w.num(Math.ceil(here.lo)))
+      : here && slowSec > lab.pace.PICK_SEC.slow ? P.slowPick(w.num(asked), w.num(Math.round(slowSec)))
       : asked < PACE_ASK.slow ? P.slow(w.num(asked))
       : carry > 12 ? (asked > PACE_ASK.cart ? P.fastCart(w.num(asked)) : null) : asked > PACE_ASK.basket ? P.fastBasket(w.num(asked)) : null;
-    return { value: asked, own: here ? Math.round(here.own) : null, placeholder: here ? P.about(w.num(Math.round(here.own))) : "", ask,
+    // what one line is: a row of the file, whatever its quantity (a visitor counts picks, orders or pieces)
+    return { value: asked, own: here ? Math.round(here.own) : null, placeholder: here ? P.about(w.num(Math.round(here.own))) : "", ask, lines: file ? P.lines(w.num(file.rows), w.num(file.orders)) : "",
       lo: here ? Math.ceil(here.lo) : null, hi: here ? Math.floor(here.hi) : null };
   }
 
@@ -625,8 +628,8 @@
     const otherBox = el("div", { class: "rm-carry-other" }, el("label", { for: "rm-carry-n" }, W.carry.otherLabel), otherInput, otherHint);
     const carrySet = el("fieldset", { class: "rm-carry" }, el("legend", null, W.carry.legend), carry.map((x) => x.node), otherBox, carryNote);
     // How fast people pick: one number, empty = not said; the room's own as the placeholder, a question back under it.
-    const paceInput = el("input", { type: "text", id: "rm-pace", inputmode: "decimal", autocomplete: "off", size: "5", "aria-describedby": "rm-pace-help rm-pace-ask" });
-    const paceAsk = el("p", { id: "rm-pace-ask", class: "rm-note", "aria-live": "polite" }), paceHelp = el("span", { id: "rm-pace-help", class: "rm-hint" }, W.pace.help);
+    const paceInput = el("input", { type: "text", id: "rm-pace", inputmode: "decimal", autocomplete: "off", size: "5", "aria-describedby": "rm-pace-help rm-pace-lines rm-pace-ask" });
+    const paceAsk = el("p", { id: "rm-pace-ask", class: "rm-note", "aria-live": "polite" }), paceHelp = el("span", { id: "rm-pace-help", class: "rm-hint" }, W.pace.help), paceLines = el("span", { id: "rm-pace-lines", class: "rm-hint" });
     const readPace = (raw) => { const t = String(raw).trim().replace(",", "."); return /^\d{1,4}(\.\d)?$/.test(t) && +t >= 1 && +t <= PACE_MAX ? +t : null; };
     let paceBad = false;
     paceInput.addEventListener("input", () => {
@@ -636,7 +639,7 @@
       st.now.pace = v; if (v !== null) st.guessed = false; // a number typed is the visitor's word on their room; a wrong one is not said
       update(paceInput);
     });
-    const paceBox = el("div", { class: "rm-pace" }, el("label", { for: "rm-pace", class: "rm-field-label" }, W.pace.label), paceInput, paceHelp, paceAsk);
+    const paceBox = el("div", { class: "rm-pace" }, el("label", { for: "rm-pace", class: "rm-field-label" }, W.pace.label), paceInput, paceHelp, paceLines, paceAsk);
     const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; st.guessed = false; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
     const oneDay = el("p", { class: "rm-note" });
@@ -726,7 +729,7 @@
       carryNote.textContent = m.carry.note || "";
       if (paceInput !== typing) { paceInput.value = m.pace.value === null ? "" : String(m.pace.value); paceBad = false; paceInput.setAttribute("aria-invalid", "false"); }
       if (m.pace.placeholder) paceInput.setAttribute("placeholder", m.pace.placeholder); else paceInput.removeAttribute("placeholder");
-      paceAsk.textContent = paceBad ? W.pace.bad : m.pace.ask || "";
+      paceAsk.textContent = paceBad ? W.pace.bad : m.pace.ask || ""; paceLines.textContent = m.pace.lines;
       flag(whereSet, "hidden", !m.askWhere);
       oneDay.textContent = m.oneDay || "";
       m.ready.forEach((r, i) => { ready[i].textContent = r.text; ready[i].setAttribute("aria-pressed", String(r.pressed)); flag(ready[i], "disabled", !r.change); });

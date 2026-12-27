@@ -76,6 +76,12 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   assert.ok(!a.day.room.data.pace.given && Math.abs(a.day.room.data.pace.own - pace.perHourFor(parts, 15.12)) < 0.1, "no pace: the lines an hour of the engine's own draws here");
   const other = fast.q.split.days.find((d) => d.day !== a.day.day.used);
   assert.equal(fast.q.forDay({ day: other.day }).room.data.pace.pickSec, p.pickSec, "the same people on the next day: the same seconds a pick");
+  // Slow but possible (a small shop picking by hand): over 60 s a pick and up to the engine's 120 s, counted and said to be slow, never refused.
+  const slowPace = Math.round((pace.perHourFor(parts, 70) + pace.perHourFor(parts, 110)) / 2), slow = jobOf(ROOM + ` pace=${slowPace}`), sp = slow.day.room.data.pace;
+  assert.ok(sp.slow && sp.pickSec > 60 && sp.pickSec <= 120 && slow.base.rules.pickSec === sp.pickSec && !p.slow, `pace=${slowPace}: ${sp.pickSec} s a pick, slow ${sp.slow}`);
+  assert.match(roomSentences(slow.day.room.data, "en").join(" "), new RegExp(`that is ${sp.pickSec.toFixed(1)} s a pick at the shelf; .* That is slow for each product taken from a shelf \\(in shelf picking it is under a minute\\): count the lines of the hours of picking only`));
+  assert.match(roomSentences(slow.day.room.data, "ko").join(" "), /선반 피킹에서는 1분 안쪽입니다/);
+  ok(`pace=${slowPace}: ${sp.pickSec} s a pick, counted and said to be slow in both languages`);
   ok(`pace=60: ${p.pickSec} s a pick in the job (60.0 lines an hour by the count), the object form the same, kept on ${other.day}; without it ${a.day.room.data.pace.own} an hour, a guess`);
 
   // The room's path is pure: the modules question.js loads for it neither read files nor touch the process.
@@ -91,7 +97,7 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   await refuses({ room: "aisles=6 length=7.2" }, /shelves/, "a room without shelves");
   await refuses({ room: ROOM + " carry=48" }, /carry=48: a trip here takes at most 24 shoe boxes\. The simulated trip holds at most 27 boxes and 8 orders/, "a cart above 24, with the reason");
   await refuses({ room: ROOM + " pace=500" }, /500 order lines an hour cannot be picked in this room with 4 shoe boxes on a trip: even at 3 s a pick, the walk and the start and end of each trip leave \d+ at most\. More on one trip \(carry=\), or a shorter walk/, "a pace the room does not allow, with the most it allows");
-  await refuses({ room: ROOM + " pace=5" }, /5 order lines an hour is slower than picking from shelves: at a minute a pick this room still gives \d+/, "a pace slower than shelf picking");
+  await refuses({ room: ROOM + " pace=5" }, /5 order lines an hour would leave more than two minutes for each product taken from a shelf: at two minutes a pick this room still gives \d+/, "a pace beyond two minutes a pick");
   await refuses({ room: ROOM + " pace=fast" }, /pace=fast must be a number from 1 to 1000/, "pace not a number");
   await refuses({ room: ROOM + " pace=500", lang: "ko" }, /주문 500줄은 피킹할 수 없습니다/, "the pace refused in Korean");
   await assert.rejects(call("why", { file: WEBSHOP, room: ROOM + " pace=500", pickers: 2, packers: 2 }, ctx), /cannot be picked in this room/, "why: the same");

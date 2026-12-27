@@ -152,8 +152,8 @@
   .rm-stage { position: static; border-bottom: 0; padding: 0; }
   .rm-small { order: 0; }
   .rm-steps { order: 1; }
-  .rm-plan { max-height: min(calc(100vh - 13rem), 780px); }
-  .rm-two .rm-plan { max-height: min(calc(100vh - 15rem), 640px); }
+  .rm-plan { max-height: min(calc(100vh - 18rem), 780px); }
+  .rm-two .rm-plan { max-height: min(calc(100vh - 20rem), 640px); }
 }
 @media (forced-colors: active) {
   .rm-face, .rm-s0, .rm-s1, .rm-s2, .rm-s3, .rm-s4 { fill: CanvasText; } .rm-empty, .rm-floor { fill: Canvas; } .rm-wall, .rm-route { stroke: CanvasText; }

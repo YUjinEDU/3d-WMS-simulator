@@ -21,7 +21,7 @@
 
     chartTitle: "피커 수별, 마지막 주문이 포장되는 시각.",
     chartTitleClimb: "인원별, 마지막 주문이 포장되는 시각.",
-    crewLabel: (p, k) => `피커 ${p}명, 포장 인원 ${k}명`,
+    crewLabel: (p, k) => `피커\u00a0${p}명, 포장\u00a0인원\u00a0${k}명`,
     named: "위의 답에 나온 인원",
     rowTitleCrew: (crew, mean, min, max) => `${crew}: ${mean}` + (min !== max ? `, ${min}~${max}` : ""),
     chartPackers: (n, a) => `포장 인원은 모두 ${n}명${a ? `(위 답은 ${a}명)` : ""}.`,
