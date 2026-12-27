@@ -14,13 +14,13 @@ pickers and packers you need, why orders are late, and whether moving shelves wo
   where their time went. The day is played through with 2, 3 and 4 pickers side by side under one clock. The file is read and computed
   in your browser; nothing is uploaded. English or Korean.
 - **Describe your own warehouse** in a form on that page: aisles, their length and width, shelves, how many products stand on a shelf,
-  what one person carries, where your best sellers stand. The plan is drawn as you type, it says whether your products fit, and the
+  what one person carries, how many order lines one person picks in an hour, where your best sellers stand. The plan is drawn as you type, it says whether your products fit, and the
   button *How many people does this room need?* answers for your room. *What if I change it?* puts a second room beside it (one aisle
   more, wider aisles, best sellers next to packing), counts how far people walk in each, and *How many people would the changed room need?* asks the same of it. Rooms of 1 to 20 aisles of 2.4 to 30 m.
   What to measure and what does not fit: `docs/your-warehouse.md`.
 - **Ask the same in a terminal**, with no install step beyond Node: `node lab/cli.js people orders.csv`, `why`, `rooms` (does a
   change to your room make people walk less?) and `check_orders` (how your file is read). Add `--room "aisles=8 length=12 shelves=3"`
-  for your room (`packing=left` or `right` puts the packing table at an end of the front wall), `--where stock.csv` for your own list of where each product stands, `--lang ko` for Korean. Same file, same answer,
+  for your room (`pace=50` says how many order lines one person picks in an hour; `packing=left` or `right` puts the packing table at an end of the front wall), `--where stock.csv` for your own list of where each product stands, `--lang ko` for Korean. Same file, same answer,
   on every machine.
 - **Shop exports are read as they come**: columns found by the parts of their names (published shop words in more than 25 languages), dates
   with month names and two-digit years, Excel workbooks, files of months (it answers for a normal day and your busiest day).
@@ -39,8 +39,6 @@ pickers and packers you need, why orders are late, and whether moving shelves wo
   clock times as a forecast.
 - Moving shelves is counted in steps walked. The crew and the finish of the changed room come from asking the question of it (a second day played), and no single answer sets the two finishes side by side with a range.
 - Stock: every ordered product is assumed to be on its shelf; nobody refills.
-- How fast your people pick is not an input yet; the answer uses the pace of a real shoe warehouse (about 70 lines an hour with a tote,
-  115 with a cart).
 
 **Known faults**
 - The rooms line "closing up all N products on the N places nearest packing would walk X % less" counts only the products in your file unless you say how
@@ -63,6 +61,8 @@ pickers and packers you need, why orders are late, and whether moving shelves wo
   `docs/your-warehouse.md` (and `.ko.md`) says what to measure, shows three runs and what does not fit; `docs/design/two-rooms.md`.
 - `--where stock.csv` in `people`, `why` and `rooms`: your own list of where each product stands, read with the parts of a place code asked, never guessed;
   the answer says how many ordered products the list places and how its bays were taken (`docs/data/locations.md`, `docs/your-warehouse.md`).
+- The visitor's pace is an input: the form asks "How many order lines does one person pick in an hour?" and `pace=` takes it in `--room` (people, why, rooms, MCP). It becomes the seconds of a pick by arithmetic from the room and the carrier, checked within 3 % against the engine; without it the answer says how many lines an hour the simulation's own pace makes in your room, and with it that the crew errs on the side of one too many (`docs/design/pace.md`).
+- The answer says how one code of your list of places was read ("B-02-3" was read as aisle B, bay 2, shelf 3: ...), and what it could not know.
 - The packing table at the left or the right end of the front wall (`packing=left|right`), and `--then packing=…` to count a move of the table alone.
 - A crew counts one more person from 15 minutes saved; a day without a deadline names up to three crews; the first sentence of an answer is the crew.
 - *Copy as text* and *Print* under a finished answer (print fits one or two pages); the 3D view of a *why* answer opens at the minute most late orders wait.

@@ -43,9 +43,12 @@ Three more things the room does not tell the tool, and they move the answer more
   `--products 600`.
 - **How many order lines one person picks in an hour of picking** (breaks and other jobs not counted). Take yesterday's pick lists and
   the clock: a stretch in which one person only picked, the lines on the lists they finished, divided by the hours. A line is one product on one
-  order, whatever the quantity. The tool does not take this number yet: it picks at the pace of a real shoe warehouse, **about 70 lines an hour
-  with a tote of 4 and about 115 with a cart of 24** ([why those numbers, and what real people do](data/pick-rates.md)). Between 50 and 100 is ordinary for shelves.
-  If yours is far lower you need more people: at 50 lines an hour the picking work is 28 to 44 % longer on the sample files, at 40 it is 54 to 76 % longer.
+  order, whatever the quantity. Between 50 and 100 is ordinary for shelves ([why those numbers, and what real people do](data/pick-rates.md)).
+  The form asks it under *What people carry, and how fast*; the command line takes `pace=50` in `--room`. Left empty, the simulation's own pace (15 s at a shelf) is used, and the answer
+  says what that makes in your room: "One person picks about 83 order lines an hour here, a guess" (the garage below; the shop 72, the company 106).
+  The examples show how much it moves. At 50 lines an hour the garage's plan finishes by 11:45 instead of 10:20 (the deadline of 12:00 still holds), the shop's within 5 h 51 min instead of 4 h 13 min,
+  and the small company, which meets 11:30 at its own 106, cannot with any crew of up to 8 pickers (it finishes at 11:24 at best). Your hour of picking holds waiting that the simulation adds again,
+  so the answer says that the crew errs on the side of one too many. A pace higher than the room can give (a pick would take under 3 s) is refused in words, with the most it gives.
 
 <!-- limits: the numbers of this table are the code's LIMITS (lab/lib/roomCount.js), 2026-12-27 -->
 **What the tool takes** (a number outside it is refused, in words):
@@ -87,6 +90,8 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
    Then **How many people would the changed room need?** asks the question of step 3 for the changed room, with your file and your deadline, and puts both crews on one line: "Your room as it is: …. As you would change it: …."
    The button stays dim until the changed room holds your products. On the command line it is the same command with the other room (the shop below: 7 aisles of 6 m instead of 6 of 7.2 m: 2 pickers and 2 packers in both, within 4 h 04 min on the slowest try instead of 4 h 13 min).
    The address of the page holds your room: copy it to send it, or to come back.
+6. **Watch this day in 3D** (under the answer) opens your room as the form drew it, with your crew and your orders coming in at their times. It has no door, windows or columns, the shelves are the
+   engine's (a shoe box of one size to a product) and are empty at the end, because nobody refills. [What is weak](design/room-in-3d.md#what-is-weak)
 
 *The pictures are of the page on the morning of 2026-12-27 (a form with its first guess, not your room). Since then the first sentence of an answer is the crew, and the deadline is asked once more above the button; the words under the pictures, and the quotes below, are of the page and the tool as they are now.*
 
@@ -206,8 +211,10 @@ node lab/cli.js rooms lab/samples/people/webshop.csv --where lab/samples/people/
 node lab/cli.js people lab/samples/people/webshop.csv --room "length=8.4 width=1.2 carry=4" --where lab/samples/people/webshop_places.csv --parts "aisle=1 bay=2 shelf=3" --deadline 12:00 --seeds 1,2,3 --jobs 2
 ```
 
-The answer then says in one entry how it read your list:
+The answer then says, near the top, how it read one code of your list, and under *Assumed* what it could not know:
 
+> "B-02-3" was read as aisle B, bay 2, shelf 3: in the room the 2nd of 2 aisles from the left, the 1st bay from packing, the 3rd of 4 shelves. If your codes do not run so, this answer is for another room: say how they run with --parts and --numbering.
+>
 > Your list gives a place to 58 of the 58 products ordered. Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: bay 1 at packing, odd and even bays facing each other. Read the other ways, the walking of this day is 0.0 % more to 10 % more: say how your bays run.
 
 On this list (products by name, not by sales) the same plan finishes by 10:32 on the slowest try instead of 10:20. If the answer says "say how your bays run", it is telling you the walking changes by more than 2 % with the reading it could not know:
@@ -232,12 +239,12 @@ The form says it too: "The form draws one block of shelves with packing in front
 - **Sorting.** Several orders on one cart need a place for each; the time to choose it is not in it.
 - **Stock.** Every product is on its shelf in the quantity ordered from the start; nobody refills, receives or counts.
 - **Walls, doors, steps, your building's shape**, except that the shelves must fit it if you give the building (command line `building=`).
-- **Your own people.** A pace of 15 s at a shelf from a real shoe warehouse, with some people slower and some faster; not yours. Read the differences between crews as firmer than the clock times.
+- **Your own people**, unless you say how fast they pick (`pace=`): then it is a pace of 15 s at a shelf from a real shoe warehouse, with some people slower and some faster, and the answer says how many lines an hour that is in your room. Read the differences between crews as firmer than the clock times.
 
 The sentences of this list are in every answer's *Assumed* list, in the same words.
 
 ## More
 
-- [How fast do people pick](data/pick-rates.md): where "70 lines an hour" comes from, what real shops and studies report.
+- [How fast do people pick](data/pick-rates.md): what real shops and studies report, and the usual 50 to 100 lines an hour; [how the answer takes your pace](design/pace.md).
 - [What the form must ask](design/what-to-ask.md): why people carry and pace, not the room, move the answer.
 - [The commands](../lab/README.md) · [rooms and their limits](design/two-rooms.md)
