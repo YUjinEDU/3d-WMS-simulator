@@ -3,6 +3,7 @@
 // Self-contained: AskRoom.mount(element, orders, options) shows it in the element and calls back with the room.
 //   orders: null (no file yet), { text } (the order file as text, with the page's columns and dateOrder if chosen) or { items }
 //   options: { lang, words (the page's words of that language, or their .room), onRoom(room), onPeople(room) (the button is
+//              shown only when it is given; beforePeople: a node of the page's own shown just before it, the deadline),
 //              shown only when it is given), address (true: the room is kept in ?room= and ?then=), lab (see below) }
 // The counting is the lab's own (lab/lib/roomCount.js, rooms.js, roomWords.js, orders.js readTable), injected as `lab`; in
 // the page it comes from roomlab.js beside this file (src/ask/make/room_lab.js, built by webpack), loaded here when missing,
@@ -610,7 +611,7 @@
           stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay),
           stepOf(2, W.steps.carry, carrySet),
           // Step 3 is the answer: what the room holds and walks in two lines, then the question of the people it needs.
-          stepOf(3, W.steps.answer, fitP, roundP, people),
+          stepOf(3, W.steps.answer, fitP, roundP, people && o.beforePeople, people),
           el("section", { class: "rm-stepbox rm-whatif-box" }, toggle, panel),
           el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)))));
 

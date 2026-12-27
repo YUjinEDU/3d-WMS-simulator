@@ -315,9 +315,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // 2026-12-27: + 7,437 bytes, first for the words of the room form; those now load with the form (room.words.<lang>.js,
   // with room.js, room.css and roomlab.js, when step 2 opens it; scripts/test_ask_room.js counts them), and the room went to
   // the two steps beside the answer (orders, warehouse) and the newer reader sentences.
-  // + 2,100 bytes for the page's half of an answer in the visitor's room (asked with the room from step 2 and for every later
-  // file, its label, caution, what it does not cover, the note at the 3D link), which must be there before the form opens.
-  const LIMIT = 72000 + 7437 + 2100;
+  // The page's half of step 2 beyond its line (the form mounted, the room kept, the answer asked in it) is roomstep.js, loaded
+  // with the form: not counted here.
+  const LIMIT = 72000 + 7437;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -340,9 +340,9 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
   const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
-  // A script element added to the head runs the file it names, then says load or error. Only the page's words run here: the
+  // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
-  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/]words\.(en|ko)\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep)\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -469,12 +469,21 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     await pageRun("?lang=en", async ({ doc, win, click, find, settle }) => {
       const id = (x) => doc.getElementById(x), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 };
       let said = null, mounts = 0; // the form's first guess, then (mounted again, from the address) the room as the visitor left it
-      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; o.onRoom({ room: { ...cart, carry: mounts++ ? cart.carry : null }, unit: "m" });
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: {} }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople); o.onRoom({ room: { ...cart, carry: mounts++ ? cart.carry : null }, unit: "m" });
         return { state: () => ({ where: "fronts" }) }; } } });
       reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
       id("ask-room-open").listeners.click[0](); await settle();
       calls.length = 0;
+      // the deadline once more before the form's button: the page's own field, kept the same; a wrong one is said there and nothing runs
+      const field = id("ask-room-deadline"), hint = id("ask-room-deadline-hint");
+      ok(!!field && hint.textContent === EN.roomStep.deadlineHint, "page: the form's last step has the deadline, with its hint");
+      field.value = "25:99"; field.listeners.input[0]();
       said.onPeople({ room: cart, unit: "m" }); await settle();
+      ok(!calls.length && field.attributes["aria-invalid"] === "true" && hint.textContent === EN.deadlineBad("25:99") && doc.activeElement === field, "page: a wrong deadline at the form is said there, nothing asked");
+      field.value = "13:00"; field.listeners.input[0]();
+      ok(id("ask-deadline").value === "13:00", "page: the form's deadline is the page's");
+      said.onPeople({ room: cart, unit: "m" }); await settle();
+      ok(calls.length === 1 && calls[0].options.deadline === "13:00", `page: the people button asks with that deadline (${calls[0] && calls[0].options.deadline})`);
       ok(calls.length === 1 && calls[0].f.name === "footwear-2023-01-12.csv" && /^order_id,/.test(calls[0].f.text) && JSON.stringify(calls[0].options.room) === JSON.stringify({ ...cart, products: "fronts" }),
         `page: the people button asks the example's orders in the room as people takes it (${JSON.stringify(calls[0] && calls[0].options.room)})`);
       const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;

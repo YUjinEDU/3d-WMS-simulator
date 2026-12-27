@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, noday)
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-2, room-14, noday)
 //   node scripts/test_ask_engine.js --timeline         also when each trial finished, to set the page's estimate again
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
@@ -29,6 +29,11 @@ const arg = (name) => { const a = process.argv.find((x) => x.startsWith(`--${nam
 const ONLY = arg("only"), MUTATE = arg("mutate");
 let failed = 0;
 const ROOM = { text: "aisles=6 length=7.2 width=1.5 shelves=2 per-shelf=5 carry=24", object: { aisles: 6, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 2, productsPerShelf: 5, carry: 24 } };
+// Rooms at the ends of the form's range (roomCount LIMITS, the one place it is written): 2 and 14 aisles, outside the old 4 to
+// 12, asked as soon as the limits take them (until then said and left out).
+const LIMITS = require("../lab/lib/roomCount").LIMITS, BAY = require("../lab/lib/roomCount").PILOT.bayLen;
+const roomOf = (aisles, bays, levels, perShelf) => { const m = +(bays * BAY).toFixed(1); return { text: `aisles=${aisles} length=${m} width=1.5 shelves=${levels} per-shelf=${perShelf}`, object: { aisles, aisleLengthM: m, aisleWidthM: 1.5, levels, productsPerShelf: perShelf } }; };
+const EDGE_ROOMS = [["room-2", roomOf(2, Math.min(8, LIMITS.bays[1]), 3, 5)], ["room-14", roomOf(14, LIMITS.bays[0], 1, 2)]];
 const ok = (cond, msg) => { if (!cond) { failed++; console.log("FAIL " + msg); } return cond; };
 
 // ---------- a browser without Node ----------
@@ -309,11 +314,13 @@ async function main() {
     refused: { file: REFUSED, refused: true },
     // The visitor's own room, as the page's form gives it (an object, lengths in metres, a cart of 24) and as the command line takes it (text).
     room: { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room: ROOM },
+    ...Object.fromEntries(EDGE_ROOMS.map(([name, room]) => [name, { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room }])),
     // A sentence about the question, not the rows: a day the file does not have is refused as the command line refuses it, not an error of the page.
     noday: { file: path.join(dir, "days-one.csv"), bytes: Buffer.from([daysRows().head.join(","), ...daysRows().rows.map((r) => r.join(","))].join("\r\n") + "\r\n"), refused: true, day: "2023-02-01" },
   };
   for (const [name, f] of Object.entries(files)) {
     if (ONLY && ONLY !== name) continue;
+    if (f.room && !(f.room.object.aisles >= LIMITS.aisles[0] && f.room.object.aisles <= LIMITS.aisles[1])) { console.log(`not yet  ${name}: the form takes ${LIMITS.aisles[0]} to ${LIMITS.aisles[1]} aisles (roomCount LIMITS)`); continue; }
     if (f.bytes) fs.writeFileSync(f.file, f.bytes);
     const bytes = fs.readFileSync(f.file);
     if (MUTATE === "orders") {

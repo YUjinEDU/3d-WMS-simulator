@@ -71,6 +71,7 @@
     change: "Change your warehouse",
     close: "Close the form",
     notLoaded: "The room form did not load; reload the page.",
+    deadlineHint: "A clock time such as 15:00. Without it the answer can only list the crews and when each finishes.",
   },
   yoursIntro: "An export from your shop or warehouse system, as CSV or Excel: one row per order line, with an order number and a product code (SKU). A time and a quantity column help, but are not needed.",
   privacy: "Your file stays on your computer: it is read in this page and sent nowhere.",

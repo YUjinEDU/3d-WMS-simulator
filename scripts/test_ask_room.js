@@ -85,11 +85,11 @@ const FILES = {
 
 // ---------- the fake page ----------
 function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB" } = {}) {
-  const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [];
+  const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [], before = doc.createElement("p");
   doc.body.appendChild(slot);
   const location = { search, hash: "" }, history = { state: null, replaceState: (s, t, url) => { replaced.push(url); location.search = url; } };
   const api = Room.mount(slot, name ? { text: FILES[name] } : null, { lab, words: lang === "en" ? EN : KO, lang, document: doc, address: true, location, history,
-    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, ...(people && { onPeople: (r) => asked.push(r) }) });
+    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, ...(people && { onPeople: (r) => asked.push(r), beforePeople: before }) });
   const run = () => { while (queue.length) queue.shift()(); };
   run();
   if (open && !api.open()) { doc.find((n) => (n.attributes.class || "") === "rm-whatif").fire("click"); run(); }
@@ -99,7 +99,7 @@ function page(name, { lang = "en", search = "", people = false, open = true, loc
   const ready = () => byClass("rm-ready");
   const press = (node) => { node.fire("click"); run(); };
   const type = (id, v, final = true) => { const i = doc.byId(id); i.value = v; i.fire("input"); if (final) i.fire("change"); run(); };
-  return { doc, slot, api, queue, run, replaced, rooms, asked, text, byClass, one, ready, press, type, location };
+  return { doc, slot, before, api, queue, run, replaced, rooms, asked, text, byClass, one, ready, press, type, location };
 }
 const broken = (s) => /undefined|NaN|\[object |function \(|=>|null/.test(s);
 const wholeText = (p, label) => { for (const s of p.text()) ok(!broken(s), `${label}: broken text "${s.slice(0, 120)}"`); };
@@ -196,7 +196,9 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     p.press(p.ready()[0]);
     { const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), basket = Room.lineOf(lab, lang, { ...st, now: { ...st.now, carry: null } }, f).text;
       ok(!p.text().includes(W.carry.notCounted("12")) && say(p) === Room.lineOf(lab, lang, st, f).text && say(p) !== basket, `${lang} carry: the walking is not counted with the 12 pieces chosen: "${say(p)}" / "${basket}"`); }
-    // The people button: shown with its callback, and it gets the room.
+    // The people button: shown with its callback, the page's node (its deadline) just before it, and it gets the room.
+    { const box = p.doc.find((n) => (n.children || []).includes(p.before)), at = box ? box.children.indexOf(p.before) : -1;
+      ok(at >= 0 && box.children[at + 1] === p.one("rm-people"), `${lang} people: the page's node stands just before the button`); }
     p.press(p.one("rm-people"));
     ok(p.asked.length === 1 && p.asked[0].room.aisles === p.api.state().now.aisles && p.asked[0].room.carry === 12 && p.asked[0].then, `${lang} people: the room goes to the callback`);
     wholeText(p, `${lang} carry`);
