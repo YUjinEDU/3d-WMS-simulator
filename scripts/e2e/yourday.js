@@ -19,7 +19,10 @@ async function run() {
   fs.mkdirSync(OUT, { recursive: true });
   const errors = [];
   const b = await launch({ bundleOrigin: base.origin, windowSize: "1440,900",
-    onEvent: (m) => { if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); } });
+    onEvent: (m) => {
+      if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+      if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push("console.error: " + m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").split("\n").slice(0, 4).join(" | "));
+    } });
   const { send, ev, waitFor, sleep } = b;
   const answerAt = (lang) => { const u = new URL(front.href); u.searchParams.set("lang", lang); return u.href; };
   const dayAt = (lang, extra = {}) => { const u = new URL(base); u.searchParams.set("debug", "1"); u.searchParams.set("lang", lang); for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, v); return u.href; };
@@ -78,9 +81,14 @@ async function run() {
         assert.deepEqual(state.locked, [true, true, true, true]);
         assert.equal(state.lab, true); assert.equal(state.disrupt, true);
         // 3. it moves; a picture of the start
+        // a probe on the page's own loop: how many frames, how many updates, and what update threw
+        await ev(`(() => { const t = __wms.timeline, u = t.update.bind(t); window.__upd = { calls: 0, err: null }; window.__frames = 0;
+          t.update = (dt) => { window.__upd.calls++; try { return u(dt); } catch (e) { window.__upd.err = String((e && e.stack) || e).split("\\n").slice(0, 6).join(" | "); throw e; } };
+          (function c() { window.__frames++; requestAnimationFrame(c); })(); })()`);
         const t0 = Number(await ev("__wms.timeline.sim.tickCount"));
         await sleep(3500);
         const t1 = Number(await ev("__wms.timeline.sim.tickCount"));
+        if (!(t1 > t0)) console.error("probe: " + await ev("JSON.stringify({ upd: window.__upd, frames: window.__frames, speed: __wms.timeline.speed, paused: __wms.timeline.paused, running: __wms.timeline.running, busy: __wms.timeline.busy, manual: __wms.timeline.manualActive, hidden: document.hidden, waves: __wms.timeline.sim.waves.length, simTime: __wms.timeline.sim.simTime, note: __wms.timeline.watchNote.textContent, watch: __wms.timeline.watch.value, stopAt: __wms.timeline.recording.stopAt })"));
         assert.ok(t1 > t0, `the day does not move (${t0} -> ${t1})`);
         await shot(`${tag}-start`);
         if (width === 390 && lang === "ko") { /* both phones in the folder; the end checks run once below */ }
@@ -153,6 +161,11 @@ async function run() {
     for (const e of errors) assert.fail("exception: " + String(e).split("\n")[0]);
     console.log(log.join("\n"));
     console.log("your day: the example's answer, the button, the 3D page playing the answer's try, the end equal to the payload's, Reset and Replay, a day that cannot be read, reduced motion");
+  } catch (e) {
+    // what the page said before it failed: the reason is usually there
+    console.error("page errors before the failure:\n" + [...new Set(errors)].slice(0, 12).join("\n"));
+    console.error("state: " + await ev("window.__wms ? JSON.stringify({ tick: __wms.timeline.sim.tickCount, paused: __wms.timeline.paused, running: __wms.timeline.running, ended: __wms.timeline.dayEnded }) : 'no __wms'").catch(() => "unreadable"));
+    throw e;
   } finally { await b.close(); }
 }
 run().catch((e) => { console.error(e); process.exit(1); });

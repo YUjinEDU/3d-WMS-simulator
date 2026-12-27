@@ -1,5 +1,5 @@
 "use strict";
-// The visitor's own room in 3D, the whole way, in a real Chrome (CI, appearance job; docs/design/room-in-3d.md):
+// The visitor's own room in 3D, the whole way, in a real Chrome (CI, browser job room3d; docs/design/room-in-3d.md):
 //   1. the answer page: a room from the form (a garage of 2 aisles and 12 aisles from the address, the form's own first guess for the
 //      example), its people button, the answer in that room; the same answer in Node (lab/tools/people.js) must be the page's, and its
 //      text for the 3D page is src/ask/engine/watchDay.js's, as the page's button makes it;

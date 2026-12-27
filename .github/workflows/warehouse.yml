@@ -60,7 +60,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.browser != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # room3d asks three rooms in Chrome and in Node and plays each to its end (about 15 min); the other groups take under 10
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -113,6 +114,21 @@ jobs:
           name: ask-page-screenshots
           path: scripts/e2e/out/ask/
           if-no-files-found: warn
+      - name: Keep the pictures of "Watch this day in 3D"
+        if: always() && contains(matrix.checks, 'yourday')
+        uses: actions/upload-artifact@v7
+        with:
+          name: yourday
+          path: scripts/e2e/out/yourday/
+          if-no-files-found: warn
+      - name: Keep the pictures of the room in 3D
+        if: always() && contains(matrix.checks, 'room3d')
+        uses: actions/upload-artifact@v7
+        with:
+          name: room3d
+          path: scripts/e2e/out/room3d/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Keep the film of the answer page
         if: always() && contains(matrix.checks, 'ask:film')
         uses: actions/upload-artifact@v7
@@ -160,7 +176,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.appearance == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -184,10 +200,6 @@ jobs:
           npm run test:appearance
           # the first visit to the answer page in bytes, requests and time (docs/design/static-site.md); a measurement, so it does not fail the job
           npm run test:visit || echo "::warning::the first visit was not measured"
-          # "Watch this day in 3D" the whole way (docs/design/see-your-day.md): the example's day, the 3D page playing it, its end equal to the payload's; the pictures go to appearance/yourday
-          npm run test:yourday
-          # the visitor's own room in 3D (docs/design/room-in-3d.md): three rooms from the form, their answers, the 3D room playing each to the payload's end; pictures to appearance/room3d
-          LAB_TEST_JOBS=2 npm run test:room3d
       - uses: actions/upload-artifact@v7
         if: always()
         with:

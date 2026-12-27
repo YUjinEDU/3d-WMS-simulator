@@ -7,11 +7,14 @@
 const { execFileSync } = require("node:child_process");
 
 // The room form's pictures (room:screen) go with the answer page's, into the same kept folder (scripts/e2e/out/ask/room/).
-const BROWSER = ["observation replay monitor", "operations roles experiments", "autonomous scanning shipment:screen handling", "words:screen", "ask:screen room:screen", "ask:film"];
+// yourday and room3d: "Watch this day in 3D" the whole way, the example's hall and the visitor's own room, each a job of its own.
+const BROWSER = ["observation replay monitor", "operations roles experiments", "autonomous scanning shipment:screen handling", "words:screen", "ask:screen room:screen", "ask:film", "yourday", "room3d"];
 // What a changed file can break on a screen. The answer page is src/ask with the lab behind it; the 3D page is the rest of src.
 const RULES = [
   { when: /^(src\/ask\/|lab\/(lib|tools)\/|scripts\/e2e\/(ask|room)\.js)/, checks: ["ask:screen room:screen"] },
   { when: /^(src\/ask\/|scripts\/e2e\/film)/, checks: ["ask:film"] },
+  { when: /^src\/(?!ask\/)|^src\/ask\/(engine\/watchDay|days\/|make\/day)|^scripts\/e2e\/yourday\.js/, checks: ["yourday"] },
+  { when: /^src\/core\/(room\/|OwnDay\.js|Page\.js|session\/(yourDay|recording)\.js|sim\/(blockLayout|floorPlan)\.js)|^src\/ask\/(engine\/watchDay|room\.js|page\.js)|^lab\/(lib\/(roomFill|roomCount|question|engine)|tools\/people)\.js|^scripts\/e2e\/room3d\.js/, checks: ["room3d"] },
   { when: /^src\/core\/words\/|^scripts\/e2e\/words\.js/, checks: ["words:screen"] },
   { when: /^src\/(?!ask\/)|^(webpack|serve|package)[^/]*\.js(on)?$|^scripts\/(e2e\/(?!ask|film|words|engines)|session\.js)/, checks: BROWSER.slice(0, 4), appearance: true },
   { when: /^src\/ask\/engine\/|^src\/core\/(sim|session)\/|^lab\/lib\/(engine|trials|job)|^scripts\/e2e\/engines\.js/, engines: true },
