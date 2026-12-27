@@ -737,6 +737,12 @@ tool and from Python (`lab.rooms(file=..., now=..., then=...)`). What it does:
   scattered map only.
 - **Tests:** `lab/test/test_rooms.js` in `npm run test:lab`.
 
+**What people carry** (`carry=24` in `--now`; the page's form passes `compare(..., { toteUnits })`): trips are cut with it
+(`prepareDay`'s `toteUnits`), `data.toteUnits` gives it back and the assumptions say whether it was given. It is the same
+before and after; `--then carry=` with another number is refused. **The page's form** speaks without the command line's
+options: `render(d, { page: true })` and `errorWords(e, lang, { page: true })` take the `page` table of `roomWords.js` and
+`.ko.js` (`test_rooms.js` checks every sentence and every refusal in both languages).
+
 ### The shop's own list (`--where stock.csv`, 2026-12-27)
 
 `rooms orders.csv --where stock.csv --now "bay=1.2 width=1.5" --then "aisles=9 length=10.8"`, also as MCP arguments

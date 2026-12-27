@@ -187,7 +187,7 @@ test("the count's days are people's days (orderDay.js): every sample, with and w
   const r = await call("rooms", { file: web, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8" }, { baseDir: home });
   assert.equal(r.data.days.find((x) => x.day === "2026-11-03").orders, 78);
   assert.ok(r.data.workday.roundTheClock && r.data.workday.assumed.start && r.limit.some((l) => /round the clock/.test(l)));
-  assert.deepEqual(r.also.map((x) => x.option), ["where", "list", "pass", "start", "cutoff"]);
+  assert.deepEqual(r.also.map((x) => x.option), ["where", "list", "pass", "carry", "start", "cutoff"]);
   const midnight = await call("rooms", { file: web, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8", start: "00:00", cutoff: "24:00" }, { baseDir: home });
   assert.equal(midnight.data.days.find((x) => x.day === "2026-11-03").orders, 55);
   // One calendar day of it, the room alone: the orders after the cutoff stand for last evening's, counted on that day.
@@ -358,6 +358,49 @@ test("--where: when the answer turns on how the bays are numbered it is asked, a
   assert.equal(b.data.where.given, true);
   near(b.data.rules[0].pct.mean, back.pct, 1e-12, "settled: the way's own count ");
   assert.ok(HANGUL.test((await ask({ ...base, numbering: "gaps=empty" }, "ko")).answer));
+});
+
+test("what people carry: carry= in --now and the page's toteUnits count trips with it, give it back, and --then may not change it", async () => {
+  const items = readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items), { chosen } = rc.chooseDays(inputs, rooms.DAYS);
+  const here = rooms.readRoom(`${NOW} products=fronts`), then = rooms.readRoom("aisles=5 length=4.8", here);
+  const plain = rooms.compare(inputs, here, then);
+  assert.deepEqual([plain.toteUnits, plain.toteGiven], [rc.TOTE_UNITS, false]);
+  const d = rooms.compare(inputs, here, then, { toteUnits: 24 });
+  assert.deepEqual([d.toteUnits, d.toteGiven], [24, true]);
+  chosen.forEach((c, i) => {
+    const day = rc.prepareDay(inputs, c.day, { toteUnits: 24 });
+    assert.equal(d.days[i].trips, day.trips.length);
+    near(d.rules[0].perDay[i].nowM, rc.countRoom(here.room, day, { rule: "fronts" }).walking.metres, 1e-9, `${c.day}: `);
+  });
+  assert.ok(d.days.reduce((a, x) => a + x.trips, 0) < plain.days.reduce((a, x) => a + x.trips, 0), "fewer trips with more on each");
+  const typed = (await ask({ now: `${NOW} products=fronts carry=24`, then: "aisles=5 length=4.8" })).data;
+  assert.deepEqual(typed.rules, d.rules, "carry= in --now is the page's toteUnits");
+  const said = await ask({ now: `${NOW} products=fronts carry=24`, then: "aisles=5 length=4.8" });
+  assert.ok(said.assumptions.some((x) => /^People carry 24 shoe boxes on a trip, as you said,/.test(x)) && !said.also.some((x) => x.option === "carry"));
+  const changed = cli(SHOP, "--now", `${NOW} carry=24`, "--then", "carry=8");
+  assert.equal(changed.status, 2, changed.stderr); assert.match(changed.stderr, /What people carry is the same before and after \(24 shoe boxes now, 8 after\)/);
+  assert.equal(cli(SHOP, "--now", `${NOW} carry=24`, "--then", "carry=24 aisles=5").status, 0, "the same carry said again is no change");
+});
+
+test("the page's form: no sentence names an option of the command line (--now, then=, products= ...), in both languages", async () => {
+  const OPTION = /--[a-z]|\b[a-z][a-zA-Z-]*=|products=/;
+  const look = (r, what) => { for (const x of [r.answer, ...r.limit, ...r.assumptions, ...(r.table ? [...r.table.rows.flat(), r.table.note] : [])]) assert.ok(!OPTION.test(String(x)), `${what}: ${x}`); };
+  fs.writeFileSync(path.join(home, "stock.csv"), listOf(rooms.readRoom(NOW).room, 2).text);
+  const cases = [...CANDIDATES.map(([rule, then]) => ({ now: rule ? `${NOW} products=${rule}` : NOW, then })), { now: NOW }, {},
+    { where: "stock.csv" }, { where: "stock.csv", parts: PARTS }, { where: "stock.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8" },
+    { where: "near.csv", parts: PARTS, now: "length=6", then: "length=4.8", numbering: "gaps=empty" }, { file: ONE_DAY, now: "aisles=4 length=6 shelves=2", then: "aisles=5 length=4.8" }];
+  for (const input of cases) for (const lang of ["en", "ko"]) {
+    const d = (await ask(input)).data;
+    look(roomWords.render(d, { page: true }, lang), `${JSON.stringify(input)} ${lang}`);
+  }
+  // Every refusal, with values for every sentence.
+  const v = { key: "aisles", value: "3", lo: 4, hi: 12, token: "colour", missing: ["length", "--now"], m: 3, unit: "m", n: 2, from: 5, to: 9, max: 10, list: 5, room: 4, errors: ["the list has no place column"], placed: 1, ordered: 5, rule: "fronts" };
+  for (const lang of ["en", "ko"]) for (const code of Object.keys(roomWords.words(lang).error)) {
+    const said = roomWords.errorWords({ code, values: v }, lang, { page: true });
+    assert.ok(said && !OPTION.test(said), `${code} ${lang}: ${said}`);
+  }
+  // The command line keeps its own words.
+  assert.match(roomWords.errorWords({ code: "bestNeedsDays", values: {} }, "en"), /products=scattered/);
 });
 
 (async () => {
