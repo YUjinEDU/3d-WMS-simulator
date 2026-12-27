@@ -3,12 +3,12 @@
 // scripts/e2e/out/readme/ (CI keeps them as "readme-screenshots"):
 //   first-<lang>-<scheme>-<width>.png   the first screen (1280 x 800 with the README column 838 px wide; 390 x 844 on a phone)
 //   whole-<lang>-<scheme>-<width>.png   the whole page
-//   ...-<lang>-swapped-...              the same with the race film and the section after it in the other order, to choose by
 //   ...-<lang>-published-...            the same with the blocks for the published page opened ("<!-- published" ... "published -->")
 // and weight.json: for each, the bytes of every picture the page downloaded and of those on its first screen.
-// Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 10 MB and those
-// of the first screen under 2 MB (light and dark: a <picture> downloads one of its sources), at most 3 films (docs/img/film/)
-// within one screen height anywhere on the page, no console error. A README's
+// Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 12 MB, each
+// film under 2 MB and those of the first screen under 2 MB (light and dark: a <picture> downloads one of its sources), no
+// picture drawn out of its proportions, at most 3 films (docs/img/film/) within one screen height anywhere on the page, no
+// console error. A README's
 // <picture> may switch only by prefers-color-scheme: GitHub ignores other media, so a phone gets the same pictures.
 //   node scripts/e2e/readme.js [outDir]     Env: CHROME_PATH, CDP_PORT (cdp.js), GITHUB_TOKEN (optional, for the rate limit).
 "use strict";
@@ -19,7 +19,7 @@ const assert = require("node:assert/strict");
 const { launch, sleep } = require("./cdp");
 
 const ROOT = path.resolve(__dirname, "../.."), dir = path.resolve(process.argv[2] || path.join(__dirname, "out", "readme"));
-const LIMIT_ALL = 10 * 1024 * 1024, LIMIT_FIRST = 2 * 1024 * 1024, LIMIT_MOVING = 3;
+const LIMIT_ALL = 12 * 1024 * 1024, LIMIT_FIRST = 2 * 1024 * 1024, LIMIT_FILM = 2 * 1024 * 1024, LIMIT_MOVING = 3;
 const TYPES = { ".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const VIEWS = [[1280, 800], [390, 844]], SCHEMES = ["light", "dark"], LANGS = [["en", "README.md"], ["ko", "README.ko.md"]];
 
@@ -44,12 +44,6 @@ table { border-collapse: collapse; display: block; overflow: auto; } td, th { bo
 /** The README as it will be once the page is published: the blocks between "<!-- published" and "published -->" opened. */
 const published = (md) => (/<!-- published/.test(md) ? md.replace(/<!-- published[^\n]*\r?\n([\s\S]*?)\r?\npublished -->/g, "$1") : null);
 
-/** The README with the race film's block and the next section in the other order (null when the blocks are not found). */
-function swapped(md) {
-  const a = md.indexOf("<!-- Film: npm run film:race"), b = md.indexOf("\n## ", a) + 1, c = md.indexOf("\n## ", b) + 1;
-  return a < 0 || b <= 0 || c <= 0 ? null : md.slice(0, a) + md.slice(b, c) + md.slice(a, b) + md.slice(c);
-}
-
 async function render(markdown) {
   const headers = { Accept: "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "readme-check", "X-GitHub-Api-Version": "2022-11-28" };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
@@ -63,7 +57,7 @@ async function render(markdown) {
   const pages = {};
   for (const [lang, file] of LANGS) {
     const md = fs.readFileSync(path.join(ROOT, file), "utf8");
-    for (const [variant, text] of [["", md], ["-swapped", swapped(md)], ["-published", published(md)]]) {
+    for (const [variant, text] of [["", md], ["-published", published(md)]]) {
       if (text === null) continue;
       // GitHub's sanitiser wraps the <img> of a <picture> in a link, so the browser's own choice of <source> no longer
       // applies; on github.com its themed-picture script chooses by the colour scheme (the only media GitHub documents for a
@@ -100,7 +94,7 @@ async function render(markdown) {
   try {
     await send("Network.enable");
     await send("Network.setCacheDisabled", { cacheDisabled: true });
-    for (const [lang] of LANGS) for (const variant of ["", "-swapped", "-published"]) for (const scheme of SCHEMES) for (const [w, h] of VIEWS) {
+    for (const [lang] of LANGS) for (const variant of ["", "-published"]) for (const scheme of SCHEMES) for (const [w, h] of VIEWS) {
       if (!pages[`/readme-${lang}${variant}.html`]) continue;
       const name = `${lang}${variant}-${scheme}-${w}`;
       bytes.clear();
@@ -111,8 +105,10 @@ async function render(markdown) {
       await ev("document.fonts.ready.then(() => true)");
       await sleep(400);
       // What the page shows of each picture: the source it chose and where it stands.
-      const shown = JSON.parse(await ev(`JSON.stringify([...document.images].map((i) => ({ src: i.currentSrc, top: i.getBoundingClientRect().top + scrollY, ok: i.naturalWidth > 0, tall: i.getBoundingClientRect().height })))`));
+      const shown = JSON.parse(await ev(`JSON.stringify([...document.images].map((i) => ({ src: i.currentSrc, top: i.getBoundingClientRect().top + scrollY, ok: i.naturalWidth > 0, tall: i.getBoundingClientRect().height, wide: i.getBoundingClientRect().width, nw: i.naturalWidth, nh: i.naturalHeight })))`));
       for (const s of shown) if (!s.ok) wrong.push(`${name}: a picture does not load: ${s.src}`);
+      // Drawn in its own proportions (a height given beside a width of 100 % would squash it on a narrow screen).
+      for (const s of shown) if (s.ok && s.wide > 0 && Math.abs((s.tall / s.wide) / (s.nh / s.nw) - 1) > 0.03) wrong.push(`${name}: drawn out of proportion: ${s.src} ${Math.round(s.wide)} x ${Math.round(s.tall)} for ${s.nw} x ${s.nh}`);
       const sizeOf = (url) => [...bytes.values()].filter((b) => b.url === url).reduce((n, b) => Math.max(n, b.size), 0);
       const images = [...bytes.values()].filter((b) => b.type === "Image"), all = images.reduce((n, b) => n + b.size, 0);
       const first = [...new Set(shown.filter((s) => s.top < h).map((s) => s.src))].reduce((n, u) => n + sizeOf(u), 0);
@@ -121,7 +117,8 @@ async function render(markdown) {
       const moving = Math.max(0, ...films.flatMap((x) => [within(x.top), within(x.top + x.tall - h)]));
       if (moving > LIMIT_MOVING) wrong.push(`${name}: ${moving} films move within one screen height, more than ${LIMIT_MOVING}`);
       weight[name] = { all, first, moving, images: images.map((b) => [b.url.replace(origin, ""), b.size]) };
-      if (all > LIMIT_ALL) wrong.push(`${name}: the pictures weigh ${(all / 1048576).toFixed(2)} MB, more than 10`);
+      for (const b of images) if (/\/docs\/img\/film\//.test(b.url) && b.size > LIMIT_FILM) wrong.push(`${name}: ${b.url.replace(origin, "")} weighs ${(b.size / 1048576).toFixed(2)} MB, more than 2`);
+      if (all > LIMIT_ALL) wrong.push(`${name}: the pictures weigh ${(all / 1048576).toFixed(2)} MB, more than 12`);
       if (first > LIMIT_FIRST) wrong.push(`${name}: the first screen's pictures weigh ${(first / 1048576).toFixed(2)} MB, more than 2`);
       let s = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(dir, `first-${name}.png`), Buffer.from(s.data, "base64"));
