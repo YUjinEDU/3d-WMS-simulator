@@ -115,6 +115,7 @@ async function run() {
       // the first visit as the button makes it: ms from the navigation to the first picture and to the first one that moved, bytes fetched
       await waitFor("window.__room.timing && window.__room.timing.firstMoveMs !== null", 60000);
       room3d.firstVisit = await read("__room.timing");
+      room3d.drawMs = await read("__room.drawMs(10)"); // a picture drawn to the end in CI's software WebGL, from above
       log.push(`${r.name}: first picture ${room3d.firstVisit.firstPictureMs} ms, first move ${room3d.firstVisit.firstMoveMs} ms, ${(room3d.firstVisit.bytes / 1000).toFixed(0)} kB fetched`);
       for (const lang of ["en", "ko"]) for (const width of [1440, 390]) {
         const tag = `${r.name}-${lang}-${width}`;
@@ -133,6 +134,10 @@ async function run() {
         else assert.match(seen.line, new RegExp(`피커 ${room3d.crew[0]}명`));
         const t0 = seen.facts.tick;
         await sleep(2500);
+        // it moves: CI's Chrome draws in software, a picture can take a second there, so a slow start is waited for (and written down)
+        const still = Date.now();
+        try { await waitFor(`__room.player.sim.tickCount > ${t0}`, 15000); } catch (e) { /* the assert says it */ }
+        if (Date.now() - still > 500) log.push(`${tag}: the first move after 2.5 s and ${((Date.now() - still) / 1000).toFixed(1)} s more`);
         const t1 = Number(await ev("__room.player.sim.tickCount"));
         assert.ok(t1 > t0, `${tag}: the day does not move (${t0} -> ${t1}); the page threw: ${errors.map((e) => String(e).split("\n").slice(0, 3).join(" / ")).join(" | ") || "nothing"}`);
         await ev("__room.jump(1200), true"); // twenty minutes in: people out in the aisles
@@ -213,9 +218,10 @@ async function run() {
     const bigVisit = await read("__room.timing");
     await ev("__room.jump(1200), true");
     const cost = await read(`(() => { const r = __room.renderer, t0 = performance.now(); for (let i = 0; i < 30; i++) __room.view('over'); const ms = (performance.now() - t0) / 30; return { ...__room.facts(), msPerFrame: +ms.toFixed(1) }; })()`);
+    cost.drawMs = await read("__room.drawMs(5)");
     await shot("largest-en-1440-over");
     await ev("__room.view('aisle', 10), true"); await sleep(1200); await shot("largest-en-1440-aisle");
-    facts.largest = { room: cost.room, shelves: cost.shelves, products: cost.products, boxes: cost.boxes, drawCalls: cost.drawCalls, triangles: cost.triangles, msPerFrame: cost.msPerFrame, firstVisit: bigVisit, payloadKB: +(bigText.length / 1000).toFixed(1) };
+    facts.largest = { room: cost.room, shelves: cost.shelves, products: cost.products, boxes: cost.boxes, drawCalls: cost.drawCalls, triangles: cost.triangles, msPerFrame: cost.msPerFrame, drawMs: cost.drawMs, firstVisit: bigVisit, payloadKB: +(bigText.length / 1000).toFixed(1) };
     log.push(`largest: ${JSON.stringify(facts.largest)}`);
     facts.notes.push("msPerFrame: CI's Chrome without a GPU (software WebGL), 30 renders of the view from above; a visitor's GPU draws it far faster.");
 

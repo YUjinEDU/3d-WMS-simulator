@@ -121,7 +121,7 @@ function buildShelving(root, f, levels, top) {
   for (const g of propsOf(f)) if (g.kind === "guard") guards.push({ x: g.x, y: GUARD.h / 2, z: g.z, sx: g.x1 - g.x0, sy: GUARD.h, sz: g.z1 - g.z0 });
   const steel = (color, roughness, metalness) => new MeshStandardMaterial({ color, roughness, metalness });
   const deckTex = repeat(wireDeckTexture(), (bays * BLOCK.bayLen) / 0.2, (face - 0.06) / 0.2);
-  const meshTex = repeat(wireDeckTexture(), (bays * BLOCK.bayLen) / 0.2, (top - SHELF_Y[0]) / 0.2);
+  const meshTex = repeat(wireDeckTexture(), (bays * BLOCK.bayLen) / 0.4, (top - SHELF_Y[0]) / 0.4); // a coarser mesh: a fine one shimmered
   root.add(
     instanced(steel(0x1c4e9a, 0.42, 0.35), posts.concat(ties)),
     instanced(steel(0x464f58, 0.46, 0.55), plates, { cast: false }),

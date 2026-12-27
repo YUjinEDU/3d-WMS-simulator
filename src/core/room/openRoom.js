@@ -76,7 +76,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   const { centre, span } = room, far = span * 1.4 + 14;
   warehouseLights(scene, toWorld(centre.x, 0, centre.z), {
     key: toWorld(0.42 * far, 0.86 * far, 0.22 * far), fill: toWorld(-0.5 * far, 0.6 * far, -0.6 * far),
-    shadow: { half: span * 0.62 + 2, far: far * 2 + 10, size: 2048 },
+    shadow: { half: span * 0.62 + 2, far: far * 2 + 10, size: span < 24 ? 1024 : 2048 }, // about 2 cm a texel either way
   });
   const camera = new PerspectiveCamera(50, 1, 0.05, 600), orbit = new OrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 2; orbit.maxDistance = span * 3 + 20;
@@ -274,6 +274,11 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     requestAnimationFrame(loop);
   }
   setView("over");
+  // Every program the day will need is compiled now, with the carton on each bench and a load in each tote shown once: a part that
+  // first appeared mid-day compiled its shaders then, and in a software WebGL (CI's Chrome) the day stood still for seconds.
+  for (const c of benches.cartons) c.visible = true;
+  for (const u of people.pickers) if (u.carrier.load) u.carrier.load.visible = true;
+  renderer.render(scene, camera);
   draw(0);
   cover(false);
   timing.firstPictureMs = Math.round(performance.now());
@@ -283,6 +288,8 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
     /** Plays `simSeconds` at once (a check's jump) and draws. */
     jump: (simSeconds) => { player.advance(simSeconds); draw(0, simSeconds); return player.sim.tickCount; },
     stop: () => { running = false; },
+    /** ms to draw one picture to the end (gl.finish), the GPU's part included: CI's Chrome draws in software. */
+    drawMs: (n = 10) => { const gl = renderer.getContext(), t0 = performance.now(); for (let i = 0; i < n; i++) { renderer.render(scene, camera); gl.finish(); } return +((performance.now() - t0) / n).toFixed(1); },
     facts: () => ({
       lang: getLang(), room: { aisles: spec.aisles, bays: spec.bays, aisleWidth: spec.aisleWidth, levels: spec.levels, perShelf: spec.productsPerShelf, packing: spec.packing ?? "front-middle", hall: [+(W.east - W.west).toFixed(2), +(W.south - W.north).toFixed(2)] },
       // the staffed tables across the room, 0 at its left wall and 1 at its right (packing at an end stands in its third)

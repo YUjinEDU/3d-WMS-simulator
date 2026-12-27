@@ -38,7 +38,6 @@ function furniture() {
   labelPrinter(k, 0.55, true);
   for (let i = 0; i < 3; i++) k.box(0.28, 0.12, 0.2, -0.62 + i * 0.3, 1.63, -0.24, C.kraft); // mailers on the upper shelf
   for (let i = 0; i < 4; i++) k.box(0.3, 0.012, 0.24, 0.5, 1.575 + i * 0.012, -0.24, 0x7f8c99); // polybags
-  for (let i = 0; i < 6; i++) k.box(1.2, 0.02, 0.18, 0, 0.29 + i * 0.022, -0.25, C.kraftLight); // flat carton blanks behind the totes
   return k.mesh(bodyMat());
 }
 

@@ -7,7 +7,7 @@ import { Group } from "three";
 import { Kit, QuadKit, C, bodyMat, labelAtlas, atlasMaterial } from "../footwear/assets/kit";
 import { propsOf, POLE } from "./roomProps";
 
-export const SIGN = { bh: 0.34, above: 0.4, lowest: 2.45 }; // m: a board's height; its middle at least this far over the shelf tops and this high
+export const SIGN = { bh: 0.28, above: 0.35, lowest: 2.4 }; // m: a board's height; its middle at least this far over the shelf tops and this high
 
 /** root: the room's mirrored group (engine coordinates); f: the block floor; top: the shelving's top. Returns { group, numbers }. */
 export function buildSigns(root, f, top, toWorld) {
@@ -16,7 +16,7 @@ export function buildSigns(root, f, top, toWorld) {
   const hs = Math.max(SIGN.lowest, top + SIGN.above), bh = SIGN.bh, armY = hs + bh / 2 + 0.1;
   const pole = propsOf(f).filter((p) => p.kind === "pole");
   f.aisles.forEach((a, i) => {
-    const bw = Math.min(0.85, (a.z1 - a.z0) * 0.7);
+    const bw = Math.min(0.66, (a.z1 - a.z0) * 0.55);
     for (const { x, z: postZ } of pole.slice(2 * i, 2 * i + 2)) {
       poles.box(POLE, armY - top + 0.02, POLE, x, (top + armY) / 2, postZ, C.blue);
       poles.box(0.03, 0.03, a.z - postZ + 0.02, x, armY, (postZ + a.z) / 2, C.blue);
