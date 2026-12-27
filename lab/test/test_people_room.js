@@ -47,6 +47,9 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   const busy = { ...a.day.room.data, mostTrips: { aisle: 3, trips: 30, share: 0.75 } }, calm = { ...busy, mostTrips: { aisle: 3, trips: 10, share: 0.25 } };
   assert.ok(roomSentences(busy, "en").some((s) => /^Aisle 3 is entered on 75 % of the trips\./.test(s)) && !roomSentences(calm, "en").some((s) => /is entered on/.test(s)));
   assert.equal(roomOpen(busy).length, roomSentences(busy, "en").length, "an open flag for every sentence");
+  const single = { ...a.day.room.data, form: { ...a.day.room.data.form, aisles: 1, shelves: 1, perShelf: 1 }, products: 1, slow: { late: true, was: 1, pickers: 2 } };
+  for (const t of roomSentences(single, "en")) assert.ok(!/\b1 (aisles|shelves|products|pickers)\b|\bone (aisles|products)\b/.test(t), t);
+  assert.match(roomSentences(single, "en")[0], /^The room: one aisle of .* 1 shelf with one product on each shelf/);
   ok("packing=left|right: the engine's front-left/front-right, the room said with its end, refused in words otherwise; more than half the trips into one aisle said");
 
   const cart = jobOf(ROOM + " carry=24");

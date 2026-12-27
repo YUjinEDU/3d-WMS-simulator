@@ -19,6 +19,7 @@ module.exports = {
   minutes: (m) => (Math.abs(m) < 0.5 ? "1분 미만" : `${Math.round(Math.abs(m))}분`),
   num,
   count: (n, one, many) => `${n}${one}`,
+  nOf: (n, one) => `${num(n)}${one}`,
   cap: (s) => s,
 
   change: {

@@ -10,6 +10,7 @@ const EN = {
   minutes: (m) => { const a = Math.round(Math.abs(m)); return Math.abs(m) < 0.5 ? "under a minute" : a === 1 ? "1 minute" : `${a} minutes`; },
   num,
   count: (n, one, many) => `${n === 1 ? "one" : n} ${n === 1 ? one : many}`,
+  nOf: (n, one, many) => `${num(n)} ${n === 1 ? one : many}`, // a number as figures, the noun by it
   cap: (s) => s.charAt(0).toUpperCase() + s.slice(1),
 
   // what changes
@@ -18,7 +19,7 @@ const EN = {
     length: (w, c, unit) => `${c.withAisles ? "each" : "aisles"} ${w.len(Math.abs(c.to - c.from), unit)} ${c.to < c.from ? "shorter" : "longer"}`,
     width: (w, c, unit) => `aisles ${w.len(c.to, unit)} wide instead of ${w.len(c.from, unit)}`,
     shelves: (w, c) => { const d = c.to - c.from; return d < 0 ? `${w.count(-d, "shelf", "shelves")} less high` : `${w.count(d, "shelf", "shelves")} more`; },
-    perShelf: (w, c) => `${c.to} products to a shelf instead of ${c.from}`,
+    perShelf: (w, c) => `${w.nOf(c.to, "product", "products")} to a shelf instead of ${c.from}`,
     building: (w, c, unit) => (c.to[0] === null ? "no building given" : `a building of ${w.len(c.to[0], unit)} x ${w.len(c.to[1], unit)}`),
     packing: (w, c) => `the packing table ${w.at[c.to]} of the front wall instead of ${w.at[c.from]}${c.kept ? ", the products staying on their shelves" : ""}`,
     products: (w, c) => ({ fronts: "best sellers moved to the front of every aisle", "beside-packing": "best sellers moved into the aisles beside packing", scattered: "products put in no order", "closed-up": "products closed up towards packing" }[c.to]),
@@ -30,15 +31,15 @@ const EN = {
   numbering: (w, C, groups) => `${C}: it turns on how the bays of your list are numbered. ${w.cap(groups.join("; "))}. Say which to settle it.`,
   wayGroup: (w, way, v, pct) => `${w.wayName(w, way)}: ${v === "same" ? "about the same" : v === "unclear" ? "cannot tell" : `${pct} ${v}`}`,
   wayName: (w, way) => [way.bay1 === undefined ? "" : way.bay1 === "packing" ? "bay 1 at packing" : "bay 1 at the back", way.sides === undefined ? "" : way.sides === "odd-even" ? "odd and even bays facing each other" : "each side numbered on its own", way.several === "farthest" ? "each product picked from its farthest place" : ""].filter(Boolean).join(", "),
-  listPlaced: (w, x) => `Your list gives a place to ${num(x.placed)} of the ${num(x.placed + x.unplaced)} products ordered${x.unplaced ? `; the other ${num(x.unplaced)} have none and stand on the free shelves in no order` : ""}.`,
+  listPlaced: (w, x) => `Your list gives a place to ${num(x.placed)} of the ${w.nOf(x.placed + x.unplaced, "product", "products")} ordered${x.unplaced ? `; the other ${num(x.unplaced)} have none and stand on the free shelves in no order` : ""}.`,
   listNotFollowing: (w, x) => `${num(x.notFollowing)} ${x.notFollowing === 1 ? "code does" : "codes do"} not look like the others (${x.notFollowingFirst.map((c) => `"${c}"`).join(", ")}${x.notFollowing > 3 ? ", ..." : ""}); ${x.notFollowing === 1 ? "its products count" : "their products count"} as without a place.`,
   listSeveral: (w, n) => `${num(n)} ${n === 1 ? "product stands" : "products stand"} in more than one place; each is taken as picked from the one nearest packing.`,
   listMoved: (w, n, per) => `${num(n)} ${n === 1 ? "product does" : "products do"} not fit on ${n === 1 ? "its" : "their"} shelf in the count's room (${per} different products to a shelf) and ${n === 1 ? "stands" : "stand"} on the nearest free one.`,
   listWays: (w, x, lo, hi) => `Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it. Counted each way, the answer stays the same (${w.signed(w, lo) === w.signed(w, hi) ? w.signed(w, lo) : `${w.signed(w, lo)} to ${w.signed(w, hi)}`}); taken: bay 1 at packing, odd and even facing each other.`,
   listWay: (w, way) => `Your bays as you said: ${w.wayName(w, way)}.`,
   listLabels: (w, ex) => `Your codes name their own parts (like "${ex}") and are read by those names.`,
-  listRoom: (w, r) => `Your list has ${r.aisles} aisles with up to ${r.bays.along} bays and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle, and give them as --now "bay=1.2 width=1.5" (or length= for a whole aisle).`,
-  listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${r.bays.parity} bays along each aisle, and bay= counts so; length= says it if not.`,
+  listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle, and give them as --now "bay=1.2 width=1.5" (or length= for a whole aisle).`,
+  listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle, and bay= counts so; length= says it if not.`,
   listAsk: (w, a) => a.kind === "cut" ? `The parts of "${a.code}", a place of your list, cannot be seen: how many characters are the aisle, the bay along it and the shelf? My guess: ${a.best.cut ? a.best.cut.join(", ") : "?"}.`
     : `Your list's places look like "${a.code}". Which part is the aisle, which the bay along it and which the shelf? It is cut into ${a.parts.map((p, k) => `${k + 1} "${p}"`).join(", ")}.${a.best && a.best.aisle !== null ? ` My guess: aisle ${a.best.aisle + 1}, bay ${a.best.bay === null ? "none" : a.best.bay + 1}, shelf ${a.best.level === null ? "none" : a.best.level + 1}.` : ""}`,
   listAskHow: (w, t) => `Say so with --parts "${t}" (the parts counted from 1; none where there is none).`,
@@ -66,13 +67,13 @@ const EN = {
   simulated: "On the days we simulated, a difference of this size changed neither the finish nor the number of people.",
   oneDay: "Your file has one day, so the room is filled only with that day's products and walking comes out too short; give --products with how many different products you keep.",
   bestOneDay: "Best sellers cannot be told from one day without hindsight, so only products in no order are counted.",
-  keptFewer: (w, kept, n) => `You keep ${num(kept)} products, but the file already has ${num(n)}: the count uses ${num(n)}.`,
+  keptFewer: (w, kept, n) => `You keep ${w.nOf(kept, "product", "products")}, but the file already has ${num(n)}: the count uses ${num(n)}.`,
   fits: (w, which, f, unit) => `The shelves fit ${which === "now" ? "now" : "after the change"}: ${w.len(f.leftM.across, unit)} left across and ${w.len(f.leftM.depth, unit)} in depth.`,
   turned: (w, f, unit) => `The shelves fit only with the aisles turned the other way in the building (${w.len(f.floor.widthM, unit)} x ${w.len(f.floor.depthM, unit)}).`,
-  spare: (w, f) => (f.spare > 0 ? `After the change the room has places for ${num(f.places)} products, ${num(f.spare)} to spare.` : `After the change the room has exactly as many places as products (${num(f.places)}).`),
+  spare: (w, f) => (f.spare > 0 ? `After the change the room has places for ${w.nOf(f.places, "product", "products")}, ${num(f.spare)} to spare.` : `After the change the room has exactly as many places as products (${num(f.places)}).`),
   parts: (w, p, r) => `${r ? `With ${w.rule[r]}, of` : "Of"} that, ${w.signed(w, p.places)} comes from the number of places in use and ${w.signed(w, p.shape)} from the shape.`,
   // n: the products closed up (all kept, when known; else the file's); known: whether the visitor said how many they keep.
-  closeUp: (w, s, rule, n, known) => `Without moving a shelf: ${rule === "given" ? "with your products where they stand" : "with products in no order"}, closing up all ${num(n)} products on the ${num(n)} places nearest packing (the far ones left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}${known ? "" : w.closeUpGuess}.`,
+  closeUp: (w, s, rule, n, known) => `Without moving a shelf: ${rule === "given" ? "with your products where they stand" : "with products in no order"}, closing up ${n === 1 ? "the one product on the place" : `all ${num(n)} products on the ${num(n)} places`} nearest packing (the far ones left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}${known ? "" : w.closeUpGuess}.`,
   closeUpGuess: "; that is your file's products only: products you keep that nobody ordered take places too and leave less to close up (--products says how many you keep)",
   passNo: (w, r, b) => `If only one person fits in an aisle (${w.rule[r]}): the busiest aisle alone is in use about ${Math.round(b.now.mean)} minutes a day now and ${Math.round(b.then.mean)} after the change, at 15.1 s a visit. However many people you add, the last order cannot be packed sooner than that after the start.`,
   // The last line of the terminal: what the visitor can also say, as people's "You can also say".
@@ -91,15 +92,15 @@ const EN = {
   level: (w, f) => (f.packing === "left" ? "at the left end, level with aisle 1" : f.packing === "right" ? `at the right end, level with aisle ${f.aisles}` : "level with the middle aisle"),
   // More than half of the trips go into one aisle: here people pass each other freely, in a narrow aisle they would wait.
   mostTrips: (w, aisle, share) => `Aisle ${aisle} is entered on ${Math.round(100 * share)} % of the trips. People pass each other freely here; where two cannot pass in an aisle they would wait for each other there, and the count does not show it.`,
-  room: (w, f, unit) => `The room: ${f.aisles} aisles of ${w.len(f.length, unit)}, ${w.len(f.width, unit)} clear between the shelves, ${f.shelves} ${f.shelves === 1 ? "shelf" : "shelves one above the other"} with ${f.perShelf} products on each shelf of ${w.len(1.2, unit)}; one cross aisle at the back (${w.len(1.5, unit)}) and one at the front (${w.len(2.5, unit)}), packing in front of it, ${w.level(w, f)}.`,
+  room: (w, f, unit) => `The room: ${w.count(f.aisles, "aisle", "aisles")} of ${w.len(f.length, unit)}, ${w.len(f.width, unit)} clear between the shelves, ${f.shelves} ${f.shelves === 1 ? "shelf" : "shelves one above the other"} with ${w.count(f.perShelf, "product", "products")} on each shelf of ${w.len(1.2, unit)}; one cross aisle at the back (${w.len(1.5, unit)}) and one at the front (${w.len(2.5, unit)}), packing in front of it, ${w.level(w, f)}.`,
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (give width= to change it).`,
     perShelfAssumed: (w, n, unit) => `Each shelf of ${w.len(1.2, unit)} is taken to hold ${n.n} different products (give per-shelf= to change it).`,
     listShelves: (w, n) => `Your list has ${n.list} ${n.list === 1 ? "shelf" : "shelves one above the other"} and the room ${n.room}; the count uses ${n.room}.`,
-    bayLength: (w, n, unit) => `The aisles are ${n.bays} bays of ${w.len(n.bay, unit)}: ${w.len(n.m, unit)}.`,
+    bayLength: (w, n, unit) => `The aisles are ${w.count(n.bays, "bay", "bays")} of ${w.len(n.bay, unit)}: ${w.len(n.m, unit)}.`,
     lengthBays: (w, n, unit) => `An aisle of ${w.len(n.m, unit)} is counted as ${n.bays} shelf bays of ${w.len(1.2, unit)}: ${w.len(n.as, unit)}.`,
   },
-  products: (w, d) => `Every product of the file has a place: ${num(d.kept ?? d.products)} products${d.kept ? ` (you keep ${num(d.kept)}; the file has ${num(d.products)})` : ""}.`,
+  products: (w, d) => `Every product of the file has a place: ${w.nOf(d.kept ?? d.products, "product", "products")}${d.kept ? ` (you keep ${num(d.kept)}; the file has ${num(d.products)})` : ""}.`,
   days: (w, n, all) => (all === 1 ? "Days: the file's one day." : `Days: ${n} of the file's ${all}${n < all ? " (every day but the first and the last, evenly spaced)" : ""}; the answer is over them.`),
   rules: (w, rules, tableOnly = false) => `Where products stand: ${rules.map((r) => w.rule[r]).join("; ")}${rules.includes("given") ? ", from your list" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " Best sellers by the sales of the file's other days." : ""}${rules.includes("scattered") ? ` Products in no order on three maps, each product keeping ${tableOnly ? "its shelf when the table moves" : "its place along the walk in the room after the change"}.` : ""}`,
   tote: (w, n, given) => `${given ? `People carry ${num(n)} shoe ${n === 1 ? "box" : "boxes"} on a trip, as you said,` : `People carry a tote of ${n} shoe boxes (assumed),`} and walk at 1.2 m/s; every trip starts and ends at packing; orders go into totes in time order.`,
@@ -107,7 +108,7 @@ const EN = {
   notCounted: "Counted with every trip: the steps at packing, from the waiting place to the table and back, the same in every room. Not counted: picking time, waiting for each other.",
 
   // no room given
-  measure: (w, d) => `Give your room first: five numbers, measured on the floor. Your file has ${num(d.products)} different products${d.productsKept ? ` (you keep ${num(d.places)})` : ""}, so the room needs at least ${num(d.places)} places.`,
+  measure: (w, d) => `Give your room first: five numbers, measured on the floor. Your file has ${w.nOf(d.products, "different product", "different products")}${d.productsKept ? ` (you keep ${num(d.places)})` : ""}, so the room needs at least ${num(d.places)} places.`,
   drawing: [
     "      back wall",
     "  +---------------------------------+",
@@ -126,19 +127,19 @@ const EN = {
   ],
   places: "Places = aisles x 2 sides x (length / 1.2 m) x shelves x per-shelf.",
   tryIt: (w, cmd, file) => `For example: ${cmd} rooms ${file} --now "aisles=8 length=12 shelves=3" --then "aisles=9 length=10.8"`,
-  alone: (w, f, ex) => `Your room has places for ${num(f.places)} products and your file has ${num(f.products)}: ${num(f.spare)} to spare. Say what you would change with --then, for example --then "${ex}" or --then products=fronts.`,
+  alone: (w, f, ex) => `Your room has places for ${w.nOf(f.places, "product", "products")} and your file has ${num(f.products)}: ${num(f.spare)} to spare. Say what you would change with --then, for example --then "${ex}" or --then products=fronts.`,
 
   // refusals
   refusedHolds: (w, which, f, change, unit) => `The room ${which === "now" ? "as you gave it" : "after the change"} cannot hold your products: it has places for ${num(f.places)} and the file has ${num(f.products)}, ${num(-f.spare)} missing.${change ? ` The smallest change that holds them: ${w.fix(w, change, unit)}.` : " No single change of aisles, shelves or length holds them within what the count takes: change two at once."}`,
   refusedBuilding: (w, which, f, change, unit) => `The shelves ${which === "now" ? "as you gave them" : "after the change"} do not fit your building: they need ${w.len(f.floor.widthM, unit)} across and ${w.len(f.floor.depthM, unit)} in depth with packing, the building is ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}.${change ? ` The smallest change that fits: ${w.fix(w, change, unit)}.` : " No single change of aisles, length or width makes them fit and still hold your products: change two at once, or measure the building again."}${f.floor.depthM > f.building.depthM ? " " + w.closedBack(w, f, unit) : ""}`,
   // Too deep: what a room closed at the back (a garage) would get from the nearest room the tool builds (two-rooms.md, "a garage").
   closedBack: (w, f, unit) => `The nearest room this tool builds has a walkway behind the shelves and is ${w.len(f.floor.depthM, unit)} deep for aisles of ${w.len(f.floor.depthM - rc.PILOT.backCross - rc.PILOT.frontCross - rc.PILOT.packDepth, unit)}. In a room closed at the back people walk 10 to 60 % more in the aisles than it counts.`,
-  fix: (w, c, unit) => ({ aisleLengthM: `aisles of ${w.len(c.to, unit)}`, aisleWidthM: `aisles ${w.len(c.to, unit)} wide`, levels: `${c.to} ${c.to === 1 ? "shelf" : "shelves one above the other"}`, aisles: `${c.to} aisles` }[c.key]) + ` (${num(c.places)} places)`,
+  fix: (w, c, unit) => ({ aisleLengthM: `aisles of ${w.len(c.to, unit)}`, aisleWidthM: `aisles ${w.len(c.to, unit)} wide`, levels: `${c.to} ${c.to === 1 ? "shelf" : "shelves one above the other"}`, aisles: w.count(c.to, "aisle", "aisles") }[c.key]) + ` (${num(c.places)} places)`,
   error: {
     noAisle: () => "No part of your list's codes is the aisle, so its places cannot be put in aisles: say which part is the aisle with --parts.",
     aisleCount: (w, v) => `Your list has ${v.n} ${v.n === 1 ? "aisle" : "aisles"}; the count takes one block of ${v.lo} to ${v.hi} aisles, so it cannot put your list in a room.${v.n < v.lo ? " If that part of the code is not the aisle, say which is with --parts." : ""}`,
     crossAisle: (w, v) => `Your list's bays skip ${v.from} to ${v.to} in every aisle, between bays that are used: that looks like a cross aisle in the middle, and the count has one block without one. A list of what stands where cannot tell empty bays from a cross aisle: if those bays only stand empty, say so with --numbering gaps=empty.`,
-    listAisles: (w, v) => `Your list has ${v.list} aisles and --now says ${v.room}: give the same number, or leave aisles out of --now.`,
+    listAisles: (w, v) => `Your list has ${w.count(v.list, "aisle", "aisles")} and --now says ${v.room}: give the same number, or leave aisles out of --now.`,
     listFull: () => "The room cannot hold your list's products on its shelves: give more shelves or products on a shelf (per-shelf=).",
     listUnread: (w, v) => `Your list cannot be read yet: ${v.errors[0]}`,
     notParts: (w, v) => `--parts ${v.value}: write which part is which, like "aisle=1 bay=2 shelf=3" (the parts counted from 1; none where there is none).`,
@@ -147,7 +148,7 @@ const EN = {
     needsWhere: (w, v) => `--${v.key} is about your list of where products stand: give --where stock.csv as well.`,
     carryThen: (w, v) => `What people carry is the same before and after (${v.from} shoe boxes now, ${v.to} after): the count compares rooms. Give carry= in --now only.`,
     lengthAndBay: () => "Give either length= (an aisle) or bay= (one bay), not both.",
-    listFew: (w, v) => `Your list has a place for ${v.placed} of the ${v.ordered} products ordered (fewer than half): the products' names may be written another way in the list. Check the product column of both files.`,
+    listFew: (w, v) => `Your list has a place for ${v.placed} of the ${w.nOf(v.ordered, "product", "products")} ordered (fewer than half): the products' names may be written another way in the list. Check the product column of both files.`,
     whereNeedsRoom: () => "--then needs --now as well; with --where, --now needs only the length and width of an aisle.",
     notLength: (w, v) => `${v.key}=${v.value} is not a length: write metres (12 or 12m) or feet (40ft).`,
     notWhole: (w, v) => `${v.key}=${v.value} must be a whole number from ${v.lo} to ${v.hi}.`,
@@ -181,10 +182,10 @@ const field = (k) => FIELD[k] ?? k;
 EN.page = {
   oneDay: "Your file has one day, so the room is filled only with that day's products and walking comes out too short; say how many different products you keep.",
   closeUpGuess: "; that is your file's products only: products you keep that nobody ordered take places too and leave less to close up (say how many you keep)",
-  alone: (w, f) => `Your room has places for ${num(f.places)} products and your file has ${num(f.products)}: ${num(f.spare)} to spare. Choose a change to compare it with.`,
+  alone: (w, f) => `Your room has places for ${w.nOf(f.places, "product", "products")} and your file has ${num(f.products)}: ${num(f.spare)} to spare. Choose a change to compare it with.`,
   tryIt: () => null,
-  listRoom: (w, r) => `Your list has ${r.aisles} aisles with up to ${r.bays.along} bays and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle.`,
-  listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${r.bays.parity} bays along each aisle.`,
+  listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle.`,
+  listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle.`,
   listAskHow: () => "Say which part is which.",
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (say their width to change it).`,
@@ -194,7 +195,7 @@ EN.page = {
     noAisle: () => "No part of your list's codes is the aisle, so its places cannot be put in aisles: say which part is the aisle.",
     aisleCount: (w, v) => `Your list has ${v.n} ${v.n === 1 ? "aisle" : "aisles"}; the count takes one block of ${v.lo} to ${v.hi} aisles, so it cannot put your list in a room.${v.n < v.lo ? " If that part of the code is not the aisle, say which is." : ""}`,
     crossAisle: (w, v) => `Your list's bays skip ${v.from} to ${v.to} in every aisle, between bays that are used: that looks like a cross aisle in the middle, and the count has one block without one. A list of what stands where cannot tell empty bays from a cross aisle: if those bays only stand empty, say so.`,
-    listAisles: (w, v) => `Your list has ${v.list} aisles and the room ${v.room}: give the same number.`,
+    listAisles: (w, v) => `Your list has ${w.count(v.list, "aisle", "aisles")} and the room ${v.room}: give the same number.`,
     listFull: () => "The room cannot hold your list's products on its shelves: give more shelves or more products on a shelf.",
     notParts: (w, v) => `"${v.value}": say which part is the aisle, which the bay along it and which the shelf.`,
     notNumbering: (w, v) => `"${v.value}": say which end of an aisle is bay 1, and whether odd and even bays face each other across it.`,

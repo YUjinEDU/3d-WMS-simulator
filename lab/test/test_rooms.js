@@ -474,6 +474,25 @@ test("the packing table at an end: packing=left|right, the table moved alone kee
   assert.ok(ko.answer.startsWith(kw.change.packing(kw, { from: "middle", to: "right", kept: true })), ko.answer);
 });
 
+test("a room of one aisle, one shelf and one product on it: every sentence in the singular", async () => {
+  // A file of one product over three days (best sellers can be told), in a room of 1 aisle of 2 bays, 1 shelf, 1 product a shelf (4 places).
+  const one = path.join(home, "one-product.csv"), rows = ["Name,Created at,Lineitem quantity,Lineitem sku"];
+  for (let d = 2; d <= 4; d++) for (let k = 0; k < 3; k++) rows.push(`#${d}${k},2026-11-0${d} 1${k}:00:00,1,ONLY-1`);
+  fs.writeFileSync(one, rows.join("\n") + "\n");
+  const NOW1 = "aisles=1 length=2.4 shelves=1 per-shelf=1", wrong = /\b1 (aisles|shelves|bays|products|places|different products)\b|\bone (aisles|shelves|bays|products|places)\b/;
+  const said = [];
+  const read = (r) => said.push(r.answer, ...r.limit, ...r.assumptions, ...(r.table ? [r.table.note, ...r.table.rows.flat()] : []));
+  read(await call("rooms", { file: one, now: NOW1 }, { baseDir: home }));
+  for (const then of ["length=3.6", "per-shelf=2", "packing=left", "aisles=2", "products=scattered"]) read(await call("rooms", { file: one, now: NOW1, then }, { baseDir: home }));
+  // The list's sentences and the changes, with ones.
+  const w = require("../lib/roomWords").words("en");
+  said.push(w.listRoom(w, { aisles: 1, bays: { along: 1, parity: 1 }, shelves: 1 }), w.listRoomSides(w, { bays: { parity: 1 } }), w.error.listAisles(w, { list: 1, room: 2 }),
+    w.error.listFew(w, { placed: 0, ordered: 1 }), w.listPlaced(w, { placed: 1, unplaced: 0 }), w.keptFewer(w, 1, 1), w.change.perShelf(w, { to: 1, from: 2 }),
+    w.fix(w, { key: "aisles", to: 1, places: 4 }, "m"), w.note.bayLength ? w.note.bayLength(w, { bays: 1, bay: 1.2, m: 1.2 }, "m") : "");
+  for (const s of said) assert.ok(typeof s === "string" && !wrong.test(s), s);
+  assert.ok(said.some((s) => /^The room: one aisle of 2\.4 m, 1\.5 m clear between the shelves, 1 shelf with one product on each shelf of 1\.2 m/.test(s)), said.join("\n"));
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     const t = Date.now();
