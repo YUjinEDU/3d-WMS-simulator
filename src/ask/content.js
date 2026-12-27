@@ -198,7 +198,7 @@
   /** The why answer below the example: the question, the cause in one sentence, the rest, the stages as a table. */
   function whyOf(why, W) {
     const own = why.words && why.words[W.lang], s = own || why, [headline, rest] = firstSentence(s.answer);
-    return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: s.causes || null, moment: why.moment ? W.whyMoment : null, lang: own ? W.lang : why.lang || "en",
+    return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: s.causes || null, lang: own ? W.lang : why.lang || "en",
       notice: own || why.lang === W.lang ? null : W.englishOnly, table: { caption: s.table.columns[0], columns: s.table.columns, rows: s.table.rows, note: s.table.note, hideCaption: true }, // the first column says it already
       assumed: { head: W.whyAssumed, items: s.assumptions }, problems: s.problems && s.problems.length ? s.problems : null };
   }

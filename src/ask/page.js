@@ -59,11 +59,36 @@
     const r = room && room.room, carry = r && r.carry ? w.carry[r.carry] || w.carryOther(r.carry) : null;
     line.textContent = r ? w.yours(r.aisles, len(r.aisleLengthM, room.unit), r.levels, carry) : w.example;
     note.textContent = r && !state.inRoom ? w.notPlayed : ""; // the answer shown is not for the room said here
-    document.getElementById("ask-watch-room").textContent = state.inRoom ? W().watchRoom : "";
+    watchLine();
     button.textContent = r ? w.change : w.open;
     button.setAttribute("aria-expanded", String(roomOpen));
     document.getElementById("ask-room").hidden = !roomOpen;
     document.getElementById("ask-main").setAttribute("class", roomOpen ? "room-open" : "");
+  }
+  // "Watch this day in 3D": the button is there when the answer shown has a day to play: the example's (days/example.json) or the engine's last
+  // answer of one day in the shoe warehouse (AskEngine.canWatch); for the visitor's own room only the sentence that the 3D view shows the shoe warehouse.
+  const DAY_KEY = "warehouse-day"; // src/core/session/yourDay.js KEY (scripts/test_watch_day.js compares)
+  const watchable = () => !state.inRoom && (state.kind === "example" || (state.kind === "final" && !!engine.canWatch && engine.canWatch()));
+  function watchLine() {
+    const button = document.getElementById("ask-watch-day"), what = document.getElementById("ask-watch-what"), room = document.getElementById("ask-watch-room");
+    if (!button) return;
+    const yes = watchable();
+    button.hidden = !yes;
+    what.textContent = yes ? W().watchWhat : "";
+    room.textContent = state.inRoom ? W().watchRoom : "";
+    if (!yes) document.getElementById("ask-watch-note").textContent = "";
+  }
+  async function watchDay() {
+    const button = document.getElementById("ask-watch-day"), note = document.getElementById("ask-watch-note"), here = state;
+    button.disabled = true;
+    note.textContent = W().watchBusy;
+    try {
+      let text;
+      if (here.kind === "example") { const r = await fetch(at("days/example.json")); if (!r.ok) throw Error(`days/example.json: ${r.status}`); text = await r.text(); } else text = await engine.watch();
+      if (state !== here) return; // another answer came while the day was made: this one is not on the page any more
+      try { localStorage.setItem(DAY_KEY, text); } catch (e) { note.textContent = W().watchBlocked; return; } // refused or full: the answer stays
+      location.assign(`${LINKS.threeD}?lang=${lang}`); // the language of this page goes with the visitor; the day itself is in the browser's storage, not in the address
+    } catch (e) { if (state === here) note.textContent = W().watchFailed(e.message); } finally { button.disabled = false; }
   }
   function roomForm(orders) {
     if (orders !== undefined) roomOrders = orders;
@@ -159,6 +184,7 @@
 
   function act(id, data) {
     if (id === "room") return void toggleRoom(data.open);
+    if (id === "watch") return void watchDay();
     if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }
