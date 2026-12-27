@@ -52,7 +52,7 @@ const LEX = {
   moneyw: W(`total subtotal sum amount amt value sales revenue 売上`), // money unless a quantity word says "total quantity"
   money: W(`price prices cost costs tax vat discount fee fees fare rate charge currency cur balance profit margin betrag preis prix precio preco prezzo harga fiyat tutar
     가격 금액 단가 원 単価 金額 价格 价 金额`),
-  attr: W(`category categories cat categorie categoria kategorie kategori type typ tipo tip group gruppe groupe grupo class family status state statut estado channel canal source country pays pais land city ville ciudad
+  attr: W(`category categories cat categorie categoria kategorie kategori type typ tipo tip group gruppe groupe grupo class family status state statut estado priority prio prioritat prioridad channel canal source country pays pais land city ville ciudad
     stadt region zip postal address adresse customer client cliente kunde kundin user buyer shopper member store shop warehouse location supplier vendor brand marke marca color colour farbe weight volume length width
     height comment note remark remarks method language lang phone email mail gender age stock 분류 카테고리 유형 상태 고객 国家 会员 客户 类别 分类 カテゴリ 種別 状態 顧客`),
   filler: W(`on de del of the la le du di da do des und and 의 の 的 y e`),
@@ -65,7 +65,7 @@ const LEX = {
 const MORE = {
   line: W(`line lines row rows zeile zeilen ligne lignes linea lineas riga righe linha linhas radek radky rad sor position positions posizione posicao posicion pos index idx seq sequence 줄 행 行`), // the number of a line of an order: not a product, not an order
   soft: W(`invoice invoiced billing billed bill rechnung rechnungs factura fattura facture fatura 請求 请求 청구`), // a date that is the order's only in some files: read, but said
-  notqty: W(`stock inventory available balance remaining returned return refund refunded cancelled canceled damaged backorder backordered reserved onhand pending`), // a quantity of something else than the order line
+  notqty: W(`stock inventory available balance remaining returned return refund refunded cancelled canceled damaged backorder backordered reserved onhand pending shipped delivered dispatched min minimum max maximum package packages pack packs packing`), // a quantity of something else than the order line
   ctx: W(`注文 申込 受注 購入 下单 下單 订购 주문 구매`),
   second: W(`予定 届け お届け 納期 希望 納品 planned plan plans geplant expected estimated eta wished wish desired preferred wunsch wunschtermin voraussichtlich printed print gedruckt prevu prevista previsto`),
   order: W(`objednavka objednavky objednavku objednavek objednani objednavkou ordre ordrenummer tilaus tilauksen tilaukset narudzba narudzbe narudzbi rendeles rendelesek megrendeles rendelest
@@ -238,7 +238,7 @@ function fit(field, st) {
   switch (field) {
     case "qty": return st.numeric >= 0.95 ? (st.small >= 0.9 ? 1 : st.small >= 0.6 ? 0.8 : 0.35) : 0.1;
     case "time": return st.date + st.clock >= 0.9 ? 1 : st.date + st.clock >= 0.5 ? 0.6 : 0.1;
-    case "order": return st.date + st.clock > 0.8 || (st.numeric > 0.9 && st.whole < 0.5) ? 0.2 : st.long > 0.5 ? 0.3 : 1;
+    case "order": return st.date + st.clock > 0.8 || (st.numeric > 0.9 && st.whole < 0.5) || (st.numeric >= 0.9 && st.small >= 0.9 && st.revisit > 0.1 && st.adjacent < 0.4) ? 0.2 : st.long > 0.5 ? 0.3 : 1;
     case "sku": return st.date + st.clock > 0.8 ? 0.15 : st.long > 0.5 ? 0.6 : 1;
     default: return 1;
   }

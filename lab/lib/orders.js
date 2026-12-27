@@ -169,6 +169,11 @@ function readTable(text, options = {}) {
       note(`"${header[at.time]}" holds plain numbers (like "${cell}"), read as minutes after midnight${big ? ", which is more than a day for some of them" : ""}. If they are dates written some other way, give them as 2026-09-07 09:10 or name another column with ${columnsSetting({ time: "<header>" })}.`);
     }
     const perOrder = new Map(); for (const i of items) perOrder.set(i.order, (perOrder.get(i.order) ?? 0) + 1);
+    if (at.qty !== undefined) { // the same number on every row of an order, and that number the rows the order has: the order's total repeated, not the pieces of each line
+      const differs = new Set(); for (const i of items) if (i.qty !== perOrder.get(i.order)) differs.add(i.order);
+      const several = [...perOrder].filter(([, n]) => n >= 2), same = several.filter(([id]) => !differs.has(id));
+      if (several.length >= 3 && same.length / several.length >= 0.9) note(`"${header[at.qty]}" equals the number of rows of the order on every row, like the order's total repeated on each row, not the pieces of each line. If it is a total, name another quantity column with ${columnsSetting({ qty: "<header>" })}, or export the pieces of each line.`);
+    }
     if (at.qty === undefined && items.length >= 5 && [...perOrder.values()].filter((n) => n === 1).length / perOrder.size >= 0.95) note("Every order has one line, and the file has no quantity column, so each order is one product and one pair. If your orders hold several products, export the list with one row per product.");
   }
   const shortYear = items.find((i) => i.w.short);

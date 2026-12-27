@@ -641,8 +641,16 @@ test("columns: nothing is read wrong without a word: a planned date is not the o
   assert.equal(read("Order,SKU,Returned Qty,Qty", R(6, (i) => `A${i},S${i % 3},0,${i + 1}`)).by.qty, "Qty");
   assert.equal(read("Order Row Number,SKU,Qty", R(6, (i) => `${i + 1},S${i % 3},1`)).by.order, undefined, "the number of a row is no order number");
   assert.equal(read("Order Row Number,Order ID,SKU,Qty", R(6, (i) => `${i + 1},B${i >> 1},S${i % 3},1`)).by.order, "Order ID");
-  const twin = read("Order,SKU,Quantity ordered,Quantity delivered", R(6, (i) => `A${i >> 1},S${i},${i + 1},${i + 1}`));
-  assert.equal(twin.by.qty, "Quantity ordered"); assert.match(twin.notes, /"Quantity delivered" holds the same values as "Quantity ordered"/);
+  const twin = read("Order,SKU,Qty Ordered,Pieces Ordered", R(6, (i) => `A${i >> 1},S${i},${i + 1},${i + 1}`));
+  assert.ok(twin.by.qty, "one of the two is read"); assert.match(twin.notes, /holds the same values as/);
+  const ordered = read("Order,SKU,Qty Ordered,Qty Shipped", R(6, (i) => `A${i >> 1},S${i},${i + 2},${i + 1}`));
+  assert.equal(ordered.by.qty, "Qty Ordered"); assert.ok(ordered.t.seen.some((x) => x.column === "Qty Shipped"), "the quantity shipped is named in the reading as not used");
+  for (const h of ["Quantity Shipped", "Min Qty", "Package Quantity", "Qty per Pack"]) assert.equal(read(`Order,SKU,Qty,${h}`, R(6, (i) => `A${i},S${i},${1 + (i % 3)},${5 + i}`)).by.qty, "Qty", h);
+  assert.equal(read("Order,SKU,Orders", R(6, (i) => `A${i},S${i},${1 + (i % 3)}`)).by.order, "Order", "a count of orders is no order number");
+  assert.equal(read("Order,SKU,Qty,Order Priority", R(6, (i) => `A${i},S${i},1,${1 + (i % 3)}`)).by.order, "Order");
+  const total = []; let k = 0; for (const n of [3, 2, 3, 2, 4, 3]) { for (let j = 0; j < n; j++) total.push(`O${k},S${j},${n}`); k++; }
+  assert.match(read("Order,SKU,Total Quantity", total).notes, /"Total Quantity" equals the number of rows of the order on every row/, "an order's total repeated on each row is said");
+  assert.equal(read("Order,SKU,Qty", total.map((r) => r.replace(/,\d+$/, ",1"))).notes, "", "ones on every row are quantities");
 });
 
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
