@@ -61,7 +61,7 @@ const CSS = `
   .room_day .room_bar button { padding:5px 5px; }
   .room_day .room_bar .views { padding-left:2px; }
   .room_day .room_bar .views button { padding:0 6px; min-height:34px; }
-  .room_day .room_bar .clock { min-width:0; }
+  .room_day .room_bar .clock { min-width:5.6em; }
 }
 @media (max-width:420px) { .room_day .room_head h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); padding:0; border:0; } }
 `;
@@ -83,6 +83,9 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   const head = el("header", { class: "room_head" }, el("a", { class: "mark", href: `./?lang=${getLang()}` }, t("home.title")), el("h1", {}, t("room.label")), el("a", { class: "orders", href: home, "data-orders": "" }, t("nav.orders")));
   host.append(view, head, bar);
   const barBottom = () => (bar.offsetTop + bar.offsetHeight) || 90; // what the header and the row cover at the top
+  // the card goes under the row, which wraps on a phone once its clock and words are filled in (in Korean at 390 px it went from one
+  // line to two after it was measured, and covered the card's top, run 52118747068): measured again whenever it changes size
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => host.style.setProperty("--bar", barBottom() + "px")).observe(bar);
 
   // The scene: the room's layout as the sim has it (the same call roomSim makes), mirrored as the form draws it.
   const marks = { open: Math.round(performance.now()) }; // ms since the page's navigation: the room's code here, the scene built, its environment, every program compiled
@@ -162,7 +165,9 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   // the walls 1.6 m over the top shelf and ended straight above the head (254b547b). The person's place is taken each frame as it
   // is, so the camera never falls behind at any speed; only the turn round eases, over half a second of the screen's time.
   const FOLLOW = { tilt: 0.66, sides: [0.45, -0.45, 0.95, -0.95, 1.6, -1.6, Math.PI], at: 1.0, cut: 1.5 };
-  const inside = (x, z) => x > W.west + 0.3 && x < W.east - 0.3 && z > W.north + 0.3 && z < W.south - 0.3;
+  // the camera may stand up to 1 m past the two low walls (the front and the right of the drawing, 0.4 m), which it sees over; the floor
+  // still fills the bottom of the picture from there
+  const inside = (x, z) => x > W.west + 0.3 && x < W.east + 1 && z > W.north + 0.3 && z < W.south + 1;
   /** Metres from (x, z) to the walls going (dx, dz). */
   const beyond = (x, z, dx, dz) => Math.min(dx > 1e-6 ? (W.east - x) / dx : dx < -1e-6 ? (W.west - x) / dx : Infinity, dz > 1e-6 ? (W.south - z) / dz : dz < -1e-6 ? (W.north - z) / dz : Infinity);
   function placeFollow(snap, dt = 0) {
@@ -170,11 +175,12 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
     if (!p) return;
     const d = camera.aspect < 1 ? 4.4 : 3.6, reach = Math.cos(FOLLOW.tilt) * d, behind = p.h + Math.PI;
     // the side that was used, while it still fits and the room (not a near wall) lies behind the person, so the camera does not swap
-    // sides at every turn; else the first that fits with 3.5 m of room behind the person, else the one with the most
+    // sides at every turn; else the first that fits with 5 m of room behind the person, else the one with the most (a wall 3.5 m
+    // behind still filled the upper half of the garage's picture, run 52118747068)
     const order = state.side === null ? FOLLOW.sides : [state.side, ...FOLLOW.sides];
     const fits = order.filter((s) => inside(p.x + Math.cos(behind + s) * reach, p.z - Math.sin(behind + s) * reach));
     const space = (s) => beyond(p.x, p.z, -Math.cos(behind + s), Math.sin(behind + s));
-    let goal = fits.find((s) => space(s) >= 3.5);
+    let goal = fits.find((s) => space(s) >= 5);
     if (goal === undefined) goal = fits.length ? fits.reduce((a, b) => (space(b) > space(a) ? b : a)) : order[0];
     state.side = goal;
     const target = behind + goal;
@@ -246,11 +252,12 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
     shiftKey = key; shiftDy = dy;
     if (dy > 0) camera.setViewOffset(w, h, 0, -dy, w, h); else camera.clearViewOffset();
   }
+  // the plate over the person followed is left out (the row says whom it follows); everybody else keeps theirs
+  const plates = (name) => people.pickers.forEach((u, k) => { if (u.tag) u.tag.visible = name !== "follow" || k !== state.who; });
   function setView(name) {
     frameFor(name === "follow" ? "" : name); // no shift while the view is placed (over() fits without one)
     if (name !== "follow") { hideNear(null); if (camera.near !== 0.05) { camera.near = 0.05; camera.updateProjectionMatrix(); } }
-    // the plate over the person followed is left out (the bar says whom it follows); everybody else keeps theirs
-    people.pickers.forEach((u, k) => { if (u.tag) u.tag.visible = name !== "follow" || k !== state.who; });
+    plates(name);
     state.view = name;
     for (const b of bar.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === name));
     orbit.enabled = name === "over";
@@ -290,7 +297,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
 
   const player = new RoomPlayer(seen, {
     speed: DAY_SPEED,
-    onStart: (sim) => { stock.attach(sim); people.attach(sim, packers); benches.attach(sim); },
+    onStart: (sim) => { stock.attach(sim); people.attach(sim, packers); benches.attach(sim); plates(state.view); }, // a new day makes new plates
     onEnd: (end) => { card.finish(end); sayPlay(); window.__room.end = end; },
   });
   const sayPlay = () => { play.textContent = player.paused || player.ended ? "▶ " + t("room.play") : "❚❚ " + t("room.pause"); };
