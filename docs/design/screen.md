@@ -26,9 +26,9 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    "not yet", and tries already in are "first results, each from one try".
    **A file of several days** (`people` answers a normal day and the busiest one, `parts`): one headline over both, then
    each day under its title ("A normal day, 10 January") with its first sentence and its chart. Both charts are on one
-   scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What is assumed is said once
-   for both, a table per day is under "About this answer", and the day select offers "a normal day and the busiest day"
-   (chosen) and each day. At 1440x900 the headline, the first day's chart and the drop zone are in view.
+   scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What both days assume is said
+   once; what differs (the day sentence) under the day's title. A table per day is under "About this answer". The day
+   select and the buttons come after the charts and offer "a normal day and the busiest day" (chosen) and each day. At 1440x900 the headline, the first day's chart and the drop zone are in view.
 2. **Your own orders** (right column; after the chart on a phone). The heading and the line that the file is read on
    this computer and sent nowhere, the drop zone (also a button that opens the file picker), then what a file needs,
    an optional deadline and a "paste rows" box. Without the engine (`engine.js` not built or not loaded), the stand-in
