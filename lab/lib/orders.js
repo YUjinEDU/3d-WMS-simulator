@@ -20,6 +20,9 @@ const FIELDS = {
   time: ["released_at", "release_time", "created_at", "order_time", "order_date", "purchase_date", "sale_date", "invoice_date", "dt_start", "time", "date", "출고지시시각", "주문시각", "주문일시", "주문일"],
   wave: ["wave", "wave_id", "웨이브"],
 };
+// The label of a total or a subtotal row, in the languages of the word lists.
+const plain = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const TOTAL_LABEL = /(^|[^a-z])(totals?|subtotals?|sub-totals?|grand|totale|totaal|totalt|summe|gesamt\w*|zwischensumme|somme|razem|celkem|toplam|jumlah|itogo|total\w*)([^a-z]|$)|合計|合计|總計|总计|小计|小計|합계|소계|총계|총합|итого|всего/;
 const MAX_LINES = 50000, MAX_ERRORS = 30, MAX_QTY = 1000;
 // What the engine takes in a file: 50,000 units when every unit is a pick of its own (lineRule "original"), and 50,000 rows when a row is
 // one visit (lineRule "visit", what `people` and `why` use): measured, one day of 17,709 rows and 635,948 units runs a crew for 24 h of
@@ -68,6 +71,13 @@ function readTable(text, options = {}) {
       if (found.order !== undefined && found.sku !== undefined) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
     }
   }
+  if ((at.order === undefined || at.sku === undefined) && headerLine === 1) { // no header whose names say order and product: a title above a header in words nobody knows is found by its shape
+    const all = [{ line: 1, cells: first }, ...rest].slice(0, 40), width = (r) => r.cells.filter((c) => c !== "").length, count = new Map();
+    for (const r of all) count.set(width(r), (count.get(width(r)) ?? 0) + 1);
+    const modal = [...count.entries()].filter(([w]) => w >= 3).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+    const k = all.findIndex((r) => width(r) >= Math.max(3, 0.8 * modal) && !r.cells.some((c) => /^[+-]?\d+([.,]\d+)?$/.test(c)));
+    if (modal && k > 0 && width(all[0]) < 0.6 * modal) { header = all[k].cells; rows = all.slice(k + 1).concat(rest.slice(all.length - 1)); headerLine = all[k].line; try { at = columnsOf(header); firstError = null; } catch (e) { firstError = e; } }
+  }
   if (firstError) throw firstError;
   const errors = [], warnings = [], items = [];
   // Now that the rows are known, the columns again: by the cells as well as the names, and date and time in two columns made one.
@@ -84,13 +94,12 @@ function readTable(text, options = {}) {
     for (const r of rows) r.cells.push((r.cells[date] ?? "") && (r.cells[clock] ?? "") ? `${r.cells[date]} ${r.cells[clock]}` : r.cells[date] ?? "");
     at.time = header.length - 1;
   }
-  // A header written again directly below the first (some exports repeat it, the Georgia Tech pick log with other names): skipped.
-  if (rows.length) {
-    const top = rows[0].cells, same = (c, i) => c !== "" && c.toLowerCase() === (header[i] ?? "").toLowerCase();
-    if (top.filter(same).length >= 2 || (at.qty !== undefined && same(top[at.qty], at.qty)) || (at.time !== undefined && same(top[at.time], at.time))) {
-      warnings.push(`Line ${rows[0].line} repeats the header row and was skipped.`);
-      rows = table.rows = rows.slice(1);
-    }
+  // A header written again (some exports repeat it, the Georgia Tech pick log with other names, and every printed page): skipped, with its line.
+  const isHeader = ({ cells }) => { const same = (c, i) => typeof c === "string" && c !== "" && c.toLowerCase() === (header[i] ?? "").toLowerCase(); return cells.filter(same).length >= 2 || (at.qty !== undefined && same(cells[at.qty], at.qty)) || (at.time !== undefined && same(cells[at.time], at.time)); };
+  const repeated = rows.filter(isHeader);
+  if (repeated.length) {
+    warnings.push(`${repeated.length === 1 ? "Line" : "Lines"} ${repeated.slice(0, 6).map((r) => r.line).join(", ")}${repeated.length > 6 ? ` and ${repeated.length - 6} more` : ""} repeat${repeated.length === 1 ? "s" : ""} the header row and ${repeated.length === 1 ? "was" : "were"} skipped.`);
+    rows = table.rows = rows.filter((r) => !isHeader(r));
   }
   const seenLike = (re) => detail.seen.filter((x) => re.test(x.why)).slice(0, 3).map((x) => `"${x.column}"`);
   const qtyLike = seenLike(/quantity/), timeLike = seenLike(/date or time/);
@@ -113,9 +122,16 @@ function readTable(text, options = {}) {
   const timeCache = new Map(), reading = (cell) => { let r = timeCache.get(cell); if (r === undefined) timeCache.set(cell, r = when(cell, order)); return r; };
 
   const timeOf = new Map(); // exports may give an order's time on its first row only: order -> its last reading
-  let total = 0, previous = "", inherited = 0, negative = 0, negativeUnits = 0, zero = 0;
+  let total = 0, previous = "", inherited = 0, negative = 0, negativeUnits = 0, zero = 0, since = 0;
+  const notOrders = []; // lines that are a total, a subtotal or a note and not an order line: left out, said with their lines
   rows.forEach(({ line, cells }, row) => {
     const get = (f) => (at[f] === undefined ? "" : cells[at[f]] ?? "");
+    if (!get("sku").replace(/^\[([^\]]+)\].*$/, "$1") && at.sku !== undefined) {
+      const filled = cells.filter((c) => c !== ""), label = filled.slice(0, 3).find((c) => TOTAL_LABEL.test(plain(c))), q = at.qty === undefined ? NaN : number(get("qty"), sep);
+      if (label) { notOrders.push({ line, what: `"${label}"`, kind: "a total" }); since = 0; return; }
+      if (Number.isInteger(q) && q > 0 && q === since && items.length >= 2) { notOrders.push({ line, what: `the quantity ${q}, the sum of the rows above`, kind: "a total" }); since = 0; return; }
+      if (filled.length === 1) { notOrders.push({ line, what: `"${filled[0]}"`, kind: "a note" }); return; }
+    }
     // Odoo leaves the order reference and date empty on the second and later lines of an order.
     let orderId = get("order");
     if (!orderId && previous && !(at.time !== undefined && get("time"))) { orderId = previous; inherited++; }
@@ -138,9 +154,10 @@ function readTable(text, options = {}) {
       timeOf.set(orderId, when_);
       if (Number.isNaN(when_.t)) bad(line, `time "${cell}" is not a date and time I can read (2026-12-22 09:10, 22/12/2026 09:10, 12/22/2026 09:10 AM, 09:10, or minutes)`);
     }
-    total += qty;
+    total += qty; since += qty;
     items.push({ line, row, w: when_, order: orderId, sku: size ? `${base}|${size}` : base, qty, time: at.time === undefined ? null : when_.t, day: when_.day, wave: get("wave") });
   });
+  if (notOrders.length) warnings.push(`Left out as not order lines: ${notOrders.slice(0, 5).map((x) => `line ${x.line} (${x.kind}: ${x.what})`).join(", ")}${notOrders.length > 5 ? `, and ${notOrders.length - 5} more` : ""}.`);
   const shortYear = items.find((i) => i.w.short);
   if (shortYear) warnings.push(`Years written with two digits (like "${rows[shortYear.row].cells[at.time]}") were read as 20xx.`);
   if (inherited) warnings.push(`${inherited} rows had no order number and were counted with the order above them (as Odoo exports write continuation lines).`);

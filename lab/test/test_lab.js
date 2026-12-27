@@ -518,6 +518,36 @@ test("dates: month names in the languages of the word lists, two-digit years (sa
   assert.deepEqual(readTable(csv(["1,A,1,2026-09-08"])).warnings.filter((w) => /two digits/.test(w)), []);
 });
 
+test("orders: what stands around the table (titles, a header in unknown words under a title, totals, notes, a header on every page, thousands marks) is read or left out with its line", () => {
+  const { readTable } = require("../lib/orders");
+  const body = ["1001,A-1,2,2026-09-08", "1001,B-2,1,2026-09-08", "1002,A-1,3,2026-09-09", "1003,C-3,1,2026-09-09", "1003,B-2,2,2026-09-10"], H = "Order No,SKU,Qty,Date";
+  const read = (lines) => readTable(lines.join("\n") + "\n");
+  const sums = (t) => [t.errors.length, t.items.length, t.total];
+  for (const lines of [["Sales report", H, ...body], ["Company", "Report: orders, by line", "Printed 2026-09-12", "", H, ...body]]) assert.deepEqual(sums(read(lines)), [0, 5, 9]);
+  // totals: by the label ("Total", "Summe", "合計"), by the sum of the rows above, subtotals too; a page note
+  for (const [label, row] of [["total", "Total,,9,"], ["grand", "Grand total,,9,"], ["no label", ",,9,"], ["cjk", "合計,,9,"]]) {
+    const t = read([H, ...body, row]);
+    assert.deepEqual([label, ...sums(t)], [label, 0, 5, 9]);
+    assert.match(t.warnings.join("\n"), /Left out as not order lines: line 7 \(a total: /);
+  }
+  const sub = read([H, body[0], body[1], "Subtotal 1001,,3,", body[2], "Subtotal 1002,,3,"]);
+  assert.deepEqual(sums(sub), [0, 3, 6]);
+  assert.match(sub.warnings.join("\n"), /line 4 \(a total: "Subtotal 1001"\), line 6/);
+  const page = read([H, body[0], body[1], "Page 2 of 3", H, body[2], body[3], body[4]]);
+  assert.deepEqual(sums(page), [0, 5, 9]);
+  assert.match(page.warnings.join("\n"), /Line 5 repeats the header row.*line 4 \(a note: "Page 2 of 3"\)/s);
+  assert.match(read([H, body[0], H, body[1], H, body[2]]).warnings.join("\n"), /Lines 3, 5 repeat the header row and were skipped/);
+  // a row with a product but a wrong quantity is not a total: it stays an error with its line
+  assert.match(read([H, body[0], "1002,B-2,x,2026-09-09"]).errors[0], /^line 3: quantity "x"/);
+  // a header in words nobody knows under a title: found by its shape, then asked from the cells
+  const t = read(["Report 2026", "qzx,mnb,hjk,ptl", "K100,AB-1,2,2026-03-02", "K100,CD-2,1,2026-03-02", "K101,AB-1,3,2026-03-02"]);
+  assert.deepEqual([t.items.length, t.ask.map((a) => [a.field, a.best])], [0, [["order", "qzx"], ["sku", "mnb"]]]);
+  assert.match(t.warnings.join("\n"), /The header is on line 2/);
+  // thousands marks: a space or an apostrophe is only a thousands mark; a comma or a dot alone is asked
+  assert.equal(sums(read([H, "1,A,1 000,2026-09-08"]))[2], 1000);
+  assert.match(read([H, "1,A,\"1,000\",2026-09-08"]).errors[0], /^line 2: quantity "1,000" must be a whole number.*thousands mark or a decimal one/);
+});
+
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
   const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
   const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };

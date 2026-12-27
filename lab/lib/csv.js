@@ -72,6 +72,7 @@ function write(header, rows) {
 function number(text, sep = ",") {
   const t = text.trim();
   if (/^[+-]?\d+$/.test(t)) return Number(t);
+  if (/^[+-]?\d{1,3}([ \u00a0\u202f']\d{3})+$/.test(t)) return Number(t.replace(/[ \u00a0\u202f']/g, "")); // "1 000", "1'000": a space or an apostrophe is only ever a thousands mark
   if (sep === ",") return /^[+-]?\d+\.\d+$/.test(t) ? Number(t) : NaN;
   if (/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(t) || /^[+-]?\d+,\d+$/.test(t)) return Number(t.replace(/\./g, "").replace(",", "."));
   if (/^[+-]?\d+\.\d+$/.test(t) && !/\.\d{3}$/.test(t)) return Number(t);
