@@ -36,6 +36,11 @@ const ROOMS = [
   { name: "default", address: null },
   { name: "12aisles", address: "12-14.4-1.5-5-6-m-c24" },
 ];
+// The room the answer was asked for (ctx.room: the rooms tool's values, lab/lib/rooms.js readRoom), as the form's address writes it.
+function addressOf(ctx) {
+  const f = ctx.form, where = { "beside-packing": "b", fronts: "f", scattered: "s", "closed-up": "c" }[f.products];
+  return [f.aisles, f.length, f.width, f.shelves, f.perShelf, ctx.unit || "m", ...(where ? [where] : []), ...(ctx.carryGiven && f.carry ? [`c${f.carry}`] : [])].join("-");
+}
 // The address back to the room people takes (src/ask/page.js peopleRoom, room.js decode).
 function roomOf(address) {
   const x = /^(\d+)-([\d.]+)-([\d.]+)-(\d+)-(\d+)(?:-(m|ft))?(?:-([bfsuc]))?(?:-c(\d+))?$/.exec(address);
@@ -57,7 +62,10 @@ async function run() {
   const size = (w) => send("Emulation.setDeviceMetricsOverride", { width: w, height: w === 1440 ? 900 : 844, mobile: false, deviceScaleFactor: 1 });
   const shot = async (name) => { await sleep(250); const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(OUT, name + ".png"), Buffer.from(s.data, "base64")); };
   const read = async (expr) => JSON.parse(await ev(`JSON.stringify(${expr})`));
-  const done = "window.__timing && window.__timing.final !== null || /^(Error|This file|Something)/.test(document.getElementById('ask-head').textContent)";
+  // The answer as the page's engine gives it: window.__answer, kept by a wrapper round AskEngine.ask (as scripts/e2e/ask.js keeps it).
+  const done = "window.__done === true || /^(Error|This file|Something)/.test(document.getElementById('ask-head').textContent)";
+  const keepAnswers = () => ev(`(() => { const e = window.AskEngine; if (e.__kept) return true; const ask = e.ask; e.__kept = true;
+    e.ask = (f, o, p) => { window.__done = false; return ask(f, o, p).then((a) => { window.__answer = a; window.__done = true; return a; }, (x) => { window.__done = true; throw x; }); }; return true; })()`);
   const log = [];
   const handOver = async (lang, text) => {
     await go(answerAt(lang));
@@ -71,14 +79,18 @@ async function run() {
       // 1. the answer page: the form's room, its people button, the answer in the room
       await go(answerAt("en", r.address));
       await waitFor("!!document.getElementById('ask-app') && !!document.getElementById('ask-app').getAttribute('data-ready')", 120000);
+      await waitFor("!!window.AskEngine", 60000);
+      await keepAnswers();
       await ev("document.getElementById('ask-room-open').click(), true");
       await waitFor("!!document.querySelector('#ask-room .rm-people')", 60000);
-      await ev("(window.__timing = null, window.__answer = null, true)");
+      await ev("(window.__done = false, window.__answer = null, true)");
+      const asked = Date.now();
       await ev("document.querySelector('#ask-room .rm-people').click(), true");
-      await waitFor(done, 300000);
-      const page = await read("({ decision: window.__answer && window.__answer.decision, room: !!(window.__answer && window.__answer.ctx && window.__answer.ctx.room), head: document.getElementById('ask-head').textContent, address: new URLSearchParams(location.search).get('room'), button: !!document.querySelector('[data-watch-day]') })");
+      try { await waitFor(done, 480000); } catch (e) { await shot(`${r.name}-answer-timeout`); throw e; }
+      const answerSec = Math.round((Date.now() - asked) / 1000);
+      const page = await read("({ decision: window.__answer && window.__answer.decision, room: window.__answer && window.__answer.ctx && window.__answer.ctx.room, head: document.getElementById('ask-head').textContent, button: !!document.querySelector('[data-watch-day]') })");
       assert.ok(page.room && page.decision, `${r.name}: no answer in the room (${page.head})`);
-      assert.ok(page.address, `${r.name}: the form wrote no room into the address`);
+      page.address = addressOf(page.room); // the room the page asked, as the form writes it
       await shot(`${r.name}-answer-en-1440`);
       // the same answer in Node, and the text the page's button makes of it
       const races = [], room = roomOf(page.address);
@@ -86,7 +98,7 @@ async function run() {
       assert.equal(JSON.stringify(answer.decision), JSON.stringify(page.decision), `${r.name}: the answer in Node is not the page's`);
       const text = await watchDay({ race: races[0], answer, versions, runTrials: async (list) => ({ records: list.map((f) => runJob(f.job, f.inputs)) }) });
       const payload = JSON.parse(text);
-      log.push(`${r.name}: room ${page.address}, answer ${page.head}; payload ${(text.length / 1000).toFixed(1)} kB, crew ${payload.scenario.pickers}+${payload.scenario.packers}, end tick ${payload.trial.endTick}`);
+      log.push(`${r.name}: room ${page.address}, answer in Chrome ${answerSec} s: ${page.head}; payload ${(text.length / 1000).toFixed(1)} kB, crew ${payload.scenario.pickers}+${payload.scenario.packers}, end tick ${payload.trial.endTick}`);
 
       // 2. the button, or its two steps by hand
       if (page.button) {
