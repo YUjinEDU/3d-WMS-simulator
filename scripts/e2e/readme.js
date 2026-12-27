@@ -3,6 +3,7 @@
 // scripts/e2e/out/readme/ (CI keeps them as "readme-screenshots"):
 //   first-<lang>-<scheme>-<width>.png   the first screen (1280 x 800 with the README column 838 px wide; 390 x 844 on a phone)
 //   whole-<lang>-<scheme>-<width>.png   the whole page
+//   ...-<lang>-swapped-...              the same with the race film and the section after it in the other order, to choose by
 // and weight.json: for each, the bytes of every picture the page downloaded and of those on its first screen.
 // Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 6 MB and those
 // of the first screen under 2 MB (light, dark and phone: a <picture> downloads one of its sources), no console error.
@@ -36,6 +37,12 @@ pre { background: var(--code); padding: 16px; border-radius: 6px; overflow: auto
 table { border-collapse: collapse; display: block; overflow: auto; } td, th { border: 1px solid var(--line); padding: 6px 13px; } tr:nth-child(2n) { background: var(--code); }
 `;
 
+/** The README with the race film's block and the next section in the other order (null when the blocks are not found). */
+function swapped(md) {
+  const a = md.indexOf("<!-- Film: npm run film:race"), b = md.indexOf("\n## ", a) + 1, c = md.indexOf("\n## ", b) + 1;
+  return a < 0 || b <= 0 || c <= 0 ? null : md.slice(0, a) + md.slice(b, c) + md.slice(a, b) + md.slice(c);
+}
+
 async function render(markdown) {
   const headers = { Accept: "application/vnd.github+json", "Content-Type": "application/json", "User-Agent": "readme-check", "X-GitHub-Api-Version": "2022-11-28" };
   if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
@@ -48,8 +55,12 @@ async function render(markdown) {
   fs.mkdirSync(dir, { recursive: true });
   const pages = {};
   for (const [lang, file] of LANGS) {
-    const body = await render(fs.readFileSync(path.join(ROOT, file), "utf8"));
-    pages[`/readme-${lang}.html`] = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${file}</title><style>${CSS}</style></head><body><article class="box">${body}</article></body></html>`;
+    const md = fs.readFileSync(path.join(ROOT, file), "utf8");
+    for (const [variant, text] of [["", md], ["-swapped", swapped(md)]]) {
+      if (text === null) continue;
+      const body = await render(text);
+      pages[`/readme-${lang}${variant}.html`] = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${file}</title><style>${CSS}</style></head><body><article class="box">${body}</article></body></html>`;
+    }
   }
   const missing = [];
   const server = http.createServer((req, res) => {
@@ -74,12 +85,13 @@ async function render(markdown) {
   try {
     await send("Network.enable");
     await send("Network.setCacheDisabled", { cacheDisabled: true });
-    for (const [lang] of LANGS) for (const scheme of SCHEMES) for (const [w, h] of VIEWS) {
-      const name = `${lang}-${scheme}-${w}`;
+    for (const [lang] of LANGS) for (const variant of ["", "-swapped"]) for (const scheme of SCHEMES) for (const [w, h] of VIEWS) {
+      if (!pages[`/readme-${lang}${variant}.html`]) continue;
+      const name = `${lang}${variant}-${scheme}-${w}`;
       bytes.clear();
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "no-preference" }] });
-      await send("Page.navigate", { url: `${origin}/readme-${lang}.html` });
+      await send("Page.navigate", { url: `${origin}/readme-${lang}${variant}.html` });
       await waitFor("document.readyState === 'complete' && [...document.images].every((i) => i.complete)", 60000);
       await sleep(400);
       // What the page shows of each picture: the source it chose and where it stands.

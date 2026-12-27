@@ -75,8 +75,9 @@ third picker, every one of them is on time.
 
 **What if I move my shelves?**
 
-Press *What if I change it?* and the changed room stands beside yours, on your own orders. In the garage, best sellers
-moved into the aisles beside packing walk about half as far as products in no order: 24 minutes a day instead of 46.
+Press *What if I change it?* and the changed room is drawn beside yours, on your own orders. In the garage, if the
+products stand in no particular order today, moving the best sellers into the aisles beside packing halves the walking:
+24 minutes a day instead of 46.
 
 </td><td>
 <img src="docs/img/readme/whatif-light.webp" alt="Your room and the changed room side by side, the same round of the file drawn through both" width="100%">
@@ -152,12 +153,15 @@ We would rather tell you than have you find out.
 
 - **Your room is drawn, not your building.** Aisles, shelves and what people carry are yours; walls, doors, stock and
   refilling are not in it. Compare crew sizes with each other; read the clock times as a guide, not a forecast.
-- **People pass each other freely in a drawn room.** So a cart in a narrow aisle is the best case: if your aisles take
-  one person at a time, you may need more people than it says.
+- **Crowding: the best case in your room, the worst case in the shoe warehouse.** In a room you draw, people pass each
+  other freely and nobody waits for anybody. If your aisles take one person or one cart at a time, the answer is
+  optimistic: you may need more people than it says. In the shoe warehouse of the example, two trolleys cannot pass, and
+  meeting somebody costs more than it did in real warehouse work (below): read it there as the narrow-aisle worst case.
 - **The pace is a real warehouse's.** 50 to 100 order lines an hour of picking is ordinary on shelves; ours picks about 72
   with a tote, about 117 with a cart. [The measurements](docs/data/pick-rates.md)
-- **Checked against 2 million real picks** in the shoe warehouse: one person's pace agrees, and crowding comes out
-  stronger than measured, so read it as the worst case. [How we checked](docs/data/model-check.md)
+- **Checked against 2 million real picks** from another warehouse (129 days, about 80 pickers a day), data it was never
+  built from: one person's pace agrees; a colleague in the same aisle cost 2 s a pick there and 7 s here.
+  [How we checked](docs/data/model-check.md)
 - **The size of your items can halve the answer.** For one day of a [gift shop](docs/data/public-datasets.md), 6 pickers when one item fills a shoe box, 3 when
   four fit in it. Say it with `--perShoeBox`. [What moves the answer](docs/design/people-review.md)
 - **The reader can misread a file.** On 57 exports it had never seen, it read 27 right at once, asked the right question

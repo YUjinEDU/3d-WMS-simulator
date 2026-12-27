@@ -43,8 +43,13 @@ const lab = (args) => {
   return r.stdout;
 };
 const para = (text) => text.split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " ").trim()).filter((p) => p && !p.startsWith("Your file was read as"));
-for (const then of ["width=1.7", "aisles=5 length=3"]) {
-  say(`The garage, what if ${then}`, para(lab(["rooms", file, "--now", GARAGE.room, "--then", then]))[0], `node src/ask/make/candles_csv.js candles.csv && node lab/cli.js rooms candles.csv --now "${GARAGE.room}" --then "${then}"`);
+// The shop itself: orders a day, products (the sentence under the room picture).
+const lines = csv().trim().split("\n").slice(1).map((l) => l.split(",")), perDay = new Map(), orders = new Set();
+for (const [order, , , time] of lines) if (!orders.has(order)) { orders.add(order); const d = new Date(Date.parse(time.replace(" ", "T") + ":00Z") + 16 * 3600e3).toISOString().slice(0, 10); perDay.set(d, (perDay.get(d) ?? 0) + 1); }
+say("The candle shop (made up)", `${orders.size} orders, ${lines.length} lines, ${new Set(lines.map((l) => l[1])).size} products; orders a working day (placed since 08:00 the day before): ${[...perDay].map(([d, n]) => `${d} ${n}`).join(", ")}`, "node src/ask/make/candles_csv.js candles.csv");
+for (const then of ["products=beside-packing", "width=1.7", "aisles=5 length=3"]) {
+  const text = lab(["rooms", file, "--now", GARAGE.room, "--then", then]), row = text.split("\n").find((l) => l.startsWith("Products in no order"));
+  say(`The garage, what if ${then}`, `${para(text)[0]}\n  table, products in no order: ${row?.replace(/\s{2,}/g, " | ")}`, `node src/ask/make/candles_csv.js candles.csv && node lab/cli.js rooms candles.csv --now "${GARAGE.room}" --then "${then}"`);
 }
 if (RUN) {
   for (const lang of ["en", "ko"]) say(`The garage, how many people [${lang}]`, para(lab(["people", file, "--room", GARAGE.room, "--deadline", "16:00", "--jobs", "1", "--lang", lang]))[0], `node lab/cli.js people candles.csv --room "${GARAGE.room}" --deadline 16:00${lang === "ko" ? " --lang ko" : ""}`);
