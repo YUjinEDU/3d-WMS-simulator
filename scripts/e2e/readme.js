@@ -27,12 +27,8 @@ const CSS = `
 :root { color-scheme: light dark; --fg: #1f2328; --bg: #ffffff; --muted: #59636e; --line: #d1d9e0; --link: #0969da; --code: #f6f8fa; }
 @media (prefers-color-scheme: dark) { :root { --fg: #f0f6fc; --bg: #0d1117; --muted: #9198a1; --line: #3d444d; --link: #4493f8; --code: #151b23; } }
 html { background: var(--bg); }
-/* GitHub names no Korean font: a reader's system has one. The runner has none, so Pretendard (the page's own, from
-   node_modules) stands in for it, for Hangul only (unicode-range). */
-/* Static faces: with the variable one, headless Chrome drew the Hangul of the 24 px h2 headings as boxes. */
-@font-face { font-family: "Korean stand-in"; src: url("/font/Pretendard-Regular.woff2") format("woff2"); font-weight: 400; unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7AF; }
-@font-face { font-family: "Korean stand-in"; src: url("/font/Pretendard-Bold.woff2") format("woff2"); font-weight: 700; unicode-range: U+1100-11FF, U+3130-318F, U+AC00-D7AF; }
-body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Korean stand-in", sans-serif; }
+/* Korean: GitHub names no Korean font, a reader's system has one; CI installs Noto Sans CJK for this check. */
+body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Noto Sans CJK KR", sans-serif; }
 .box { box-sizing: border-box; max-width: 838px; margin: 24px auto; border: 1px solid var(--line); border-radius: 6px; padding: 32px; }
 @media (max-width: 600px) { .box { margin: 0; border: 0; border-radius: 0; padding: 16px; } }
 a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
@@ -79,7 +75,6 @@ async function render(markdown) {
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
     if (pages[p]) { res.writeHead(200, { "Content-Type": TYPES[".html"], "Cache-Control": "no-store" }); return res.end(pages[p]); }
-    if (/^\/font\/Pretendard-(Regular|Bold)\.woff2$/.test(p)) { res.writeHead(200, { "Content-Type": "font/woff2" }); return fs.createReadStream(path.join(ROOT, "node_modules/pretendard/dist/web/static/woff2", path.basename(p))).pipe(res); }
     const real = path.resolve(ROOT, "." + p);
     if (!real.startsWith(path.join(ROOT, "docs") + path.sep) && !real.startsWith(path.join(ROOT, "src") + path.sep) || !fs.existsSync(real) || !fs.statSync(real).isFile()) {
       if (!/favicon/.test(p)) missing.push(p);
