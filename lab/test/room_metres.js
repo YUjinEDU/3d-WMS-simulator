@@ -22,7 +22,7 @@
 //      equal that, as in phase 1, and the difference to the one-day count is what waves cost.
 // Rules and days: best sellers on webshop.csv 2026-11-03 (ranked by its other day), scattered (a seed per room) and a
 // given list (the places of another seed, written out) on orders.csv 2025-12-01 (18 of its 60 orders are larger than a tote).
-// Rooms: 20 drawn by seed 20261227 from the form's range (4-12 aisles, 3-10 bays, 1.2-2.4 m, 1-6 shelves, 2/3/6/10 products a
+// Rooms: 20 drawn by seed 20261227 from the form's range as it was (4-12 aisles, 3-10 bays, 1.2-2.4 m, 1-6 shelves, 2/3/6/10 products a
 // shelf); a draw that cannot hold orders.csv's 117 products is drawn again and counted. 120 runs, one process, a few minutes.
 // --wide (2026-12-27, the form widened): 20 rooms drawn by seed 20261229 from 1-20 aisles and 2-25 bays, each with a side
 // outside the old range (a draw inside it is drawn again), the rest as above.

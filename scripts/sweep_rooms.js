@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Liveness of people with totes in every room the form allows (docs/design/two-rooms.md; layout-study.md section 9: they
-// pass each other freely): 4-12 aisles, 3-10 bays of 1.2 m, 1.2-2.4 m clear, 1-6 shelves, 1-40 products on a shelf,
+// pass each other freely): the first sample 4-12 aisles (--wide: 1-20, see drawWide), 3-10 bays of 1.2 m (--wide: 2-25), 1.2-2.4 m clear, 1-6 shelves, 1-40 products on a shelf,
 // crews 1-8, each run built the way `people` builds its job (question.js open / forDay / base, the room filled with the
 // file's own products by lab/lib/roomFill.js) and watched by the strict watch (scripts/lib/movementWatch.js: gridlock and
 // stalls of 600 s, silent stops of 3 s, locks, places; check C, people against people, off by name, since bodies may
