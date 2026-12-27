@@ -181,8 +181,8 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
   eq(f.corridors[0].x, 0.75, "back cross aisle line"); eq(f.corridors[1].x, 8.75, "front cross aisle line");
   assert.equal(f.corridors.length, 2, "no third cross aisle");
   assert.deepEqual([f.io.x, f.io.z], [8.75, 6.25], "I/O on the front cross aisle, on the south of the two middle rows");
-  // Tables 0.6 m off the east wall at x 10 + 4 = 14, centred on z 5, the middle ones first.
-  assert.deepEqual(f.tables.slice(0, 4).map((t) => [t.x, t.z]), [[13.4, 5.9], [13.4, 4.1], [13.4, 7.7], [13.4, 2.3]]);
+  // Tables 0.6 m off the east wall at x 10 + 4 = 14, centred on I/O (z 6.25, not the block's middle 5), the middle ones first.
+  assert.deepEqual(f.tables.slice(0, 4).map((t) => [t.x, t.z]), [[13.4, 7.15], [13.4, 5.35], [13.4, 8.95], [13.4, 3.55]]);
   ok("block floor: racks, aisle lines, cross aisles, I/O and tables by hand");
 
   // Three named places: their numbers by hand, then the way from I/O and back.
@@ -225,20 +225,20 @@ for (const [name, s] of [["CAD", world({}).sim], ["small", small], ["eastBays 2"
   ok("block floor: I/O to three named places and back, 23.3 / 8.7 / 13.5 m alone, 39.5 m together");
 
   // From packing and back to it (one table staffed, the pilot's tote picker, sim/movement/toteGrid.js). Table 1 at
-  // (13.4, 5.9) (the front's middle 5 + 0.9); its unload place 0.9 m west, (12.5, 5.9); the first staging place in that
-  // column 1.2 m beyond the table, (12.5, 7.1); the walkway of the packing strip at x 10 + 1.3 = 11.3.
+  // (13.4, 7.15) (I/O's row 6.25 + 0.9); its unload place 0.9 m west, (12.5, 7.15); the first staging place in that
+  // column 1.2 m beyond the table, (12.5, 8.35); the walkway of the packing strip at x 10 + 1.3 = 11.3.
   const { ToteGrid } = require("../src/core/sim/movement/toteGrid");
   const one = buildBlockLayout({ aisles: 4, bays: 5, aisleWidth: 1.5, levels: 4, tables: 1 }, [], {}).layout;
   const g = new ToteGrid(one);
   g.packTables = one.floor.tables.slice(0, 1);
   const spot = g.packingQueueSpot(0), home = g.stagingSpot(0);
-  eq(spot.x, 12.5, "unload place x"); eq(spot.z, 5.9, "unload place z"); eq(home.x, 12.5, "staging x"); eq(home.z, 7.1, "staging z");
-  // Staging to I/O: 1.2 west to the walkway, 0.85 north along it to I/O's row, 2.55 west to I/O = 4.6. Unload place back
-  // to staging: 1.2 to the walkway, 1.2 south, 1.2 east = 3.6. I/O to the unload place: 3.75 east and 0.35 north, at
-  // least hypot(3.75, 0.35) = 3.766 in a straight line (picking.js leads the walk; scripts/test_tote.js walks it).
-  near(polylineLength(g.stagingApproachWaypoints(0)), 4.6, 1e-9, "staging to I/O");
+  eq(spot.x, 12.5, "unload place x"); eq(spot.z, 7.15, "unload place z"); eq(home.x, 12.5, "staging x"); eq(home.z, 8.35, "staging z");
+  // Staging to I/O: 1.2 west to the walkway, 2.1 north along it to I/O's row, 2.55 west to I/O = 5.85. Unload place back
+  // to staging: 1.2 to the walkway, 1.2 south, 1.2 east = 3.6. I/O to the unload place: 3.75 east and 0.9 south, at
+  // least hypot(3.75, 0.9) = 3.856 in a straight line (picking.js leads the walk; scripts/test_tote.js walks it).
+  near(polylineLength(g.stagingApproachWaypoints(0)), 5.85, 1e-9, "staging to I/O");
   near(polylineLength([spot, ...g.stagingReturnWaypoints(0, spot.x, spot.z)]), 3.6, 1e-9, "unload place to staging");
-  // So packing to A, B or C alone and back: 4.6 + 23.3 / 8.7 / 13.5 + 3.77 + 3.6 = 35.3 / 20.7 / 25.5 m at least.
-  ok("block floor: from staging by packing to I/O 4.6 m, unload place back to staging 3.6 m");
+  // So packing to A, B or C alone and back: 5.85 + 23.3 / 8.7 / 13.5 + 3.86 + 3.6 = 36.6 / 22.0 / 26.8 m at least.
+  ok("block floor: from staging by packing to I/O 5.85 m, unload place back to staging 3.6 m");
 }
 console.log(`test_floor: ${checks} checks passed`);
