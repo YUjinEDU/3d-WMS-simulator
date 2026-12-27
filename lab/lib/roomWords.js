@@ -21,8 +21,25 @@ const EN = {
     building: (w, c, unit) => (c.to[0] === null ? "no building given" : `a building of ${w.len(c.to[0], unit)} x ${w.len(c.to[1], unit)}`),
     products: (w, c) => ({ fronts: "best sellers moved to the front of every aisle", "beside-packing": "best sellers moved into the aisles beside packing", scattered: "products put in no order", "closed-up": "products closed up towards packing" }[c.to]),
   },
-  rule: { "beside-packing": "best sellers in the aisles beside packing", fronts: "best sellers at the front of every aisle", scattered: "products in no order", unknown: "not known" },
-  ruleShort: { "beside-packing": "beside packing", fronts: "at the aisle fronts", scattered: "scattered" },
+  rule: { "beside-packing": "best sellers in the aisles beside packing", fronts: "best sellers at the front of every aisle", scattered: "products in no order", unknown: "not known", given: "your products where they stand today" },
+  ruleShort: { "beside-packing": "beside packing", fronts: "at the aisle fronts", scattered: "scattered", given: "where they stand" },
+  // The shop's own list (--where): one rule, said in the first line.
+  withList: (w, C) => `${C}, with your products where they stand today`,
+  numbering: (w, C, groups) => `${C}: it turns on how the bays of your list are numbered. ${w.cap(groups.join("; "))}. Say which to settle it.`,
+  wayGroup: (w, way, v, pct) => `${w.wayName(w, way)}: ${v === "same" ? "about the same" : v === "unclear" ? "cannot tell" : `${pct} ${v}`}`,
+  wayName: (w, way) => [way.bay1 === "packing" ? "bay 1 at packing" : "bay 1 at the back", way.sides === "odd-even" ? "odd and even bays facing each other" : "each side numbered on its own", way.several === "farthest" ? "each product picked from its farthest place" : ""].filter(Boolean).join(", "),
+  listPlaced: (w, x) => `Your list gives a place to ${num(x.placed)} of the ${num(x.placed + x.unplaced)} products ordered${x.unplaced ? `; the other ${num(x.unplaced)} have none and stand on the free shelves in no order` : ""}.`,
+  listNotFollowing: (w, x) => `${num(x.notFollowing)} ${x.notFollowing === 1 ? "code does" : "codes do"} not look like the others (${x.notFollowingFirst.map((c) => `"${c}"`).join(", ")}${x.notFollowing > 3 ? ", ..." : ""}); ${x.notFollowing === 1 ? "its products count" : "their products count"} as without a place.`,
+  listSeveral: (w, n) => `${num(n)} ${n === 1 ? "product stands" : "products stand"} in more than one place; each is taken as picked from the one nearest packing.`,
+  listMoved: (w, n, per) => `${num(n)} ${n === 1 ? "product does" : "products do"} not fit on ${n === 1 ? "its" : "their"} shelf in the count's room (${per} different products to a shelf) and ${n === 1 ? "stands" : "stand"} on the nearest free one.`,
+  listWays: (w, x, lo, hi) => `Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it. Counted each way, the answer stays the same (${lo === hi ? lo : `${lo} to ${hi}`}); taken: bay 1 at packing, odd and even facing each other.`,
+  listWay: (w, way) => `Your bays as you said: ${w.wayName(w, way)}.`,
+  listLabels: (w, ex) => `Your codes name their own parts (like "${ex}") and are read by those names.`,
+  listRoom: (w, r) => `Your list has ${r.aisles} aisles with up to ${r.bays.along} bays and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle, and give them as --now "bay=1.2 width=1.5" (or length= for a whole aisle).`,
+  listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${r.bays.parity} bays along each aisle, and bay= counts so; length= says it if not.`,
+  listAsk: (w, a) => a.kind === "cut" ? `The parts of "${a.code}", a place of your list, cannot be seen: how many characters are the aisle, the bay along it and the shelf? My guess: ${a.best.cut ? a.best.cut.join(", ") : "?"}.`
+    : `Your list's places look like "${a.code}". Which part is the aisle, which the bay along it and which the shelf? It is cut into ${a.parts.map((p, k) => `${k + 1} "${p}"`).join(", ")}.${a.best && a.best.aisle !== null ? ` My guess: aisle ${a.best.aisle + 1}, bay ${a.best.bay === null ? "none" : a.best.bay + 1}, shelf ${a.best.level === null ? "none" : a.best.level + 1}.` : ""}`,
+  listAskHow: (w, t) => `Say so with --parts "${t}" (the parts counted from 1; none where there is none).`,
 
   // the first line
   same: (w, C, onlyProducts) => `${C}: people walk about the same. Not worth moving ${onlyProducts ? "products" : "shelves"} for.`,
@@ -50,11 +67,11 @@ const EN = {
   turned: (w, f, unit) => `The shelves fit only with the aisles turned the other way in the building (${w.len(f.floor.widthM, unit)} x ${w.len(f.floor.depthM, unit)}).`,
   spare: (w, f) => (f.spare > 0 ? `After the change the room has places for ${num(f.places)} products, ${num(f.spare)} to spare.` : `After the change the room has exactly as many places as products (${num(f.places)}).`),
   parts: (w, p, r) => `${r ? `With ${w.rule[r]}, of` : "Of"} that, ${w.signed(w, p.places)} comes from the number of places in use and ${w.signed(w, p.shape)} from the shape.`,
-  closeUp: (w, s) => `Without moving a shelf: with products in no order, closing them up towards packing (the far places left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}.`,
+  closeUp: (w, s, rule) => `Without moving a shelf: ${rule === "given" ? "with your products where they stand" : "with products in no order"}, closing them up towards packing (the far places left empty) would walk ${w.pct(s.mean)} less${w.pct(s.max) === w.pct(s.min) ? "" : ` (${w.pct(s.max).replace(" %", "")} to ${w.pct(s.min)} over the days)`}.`,
   passNo: (w, r, b) => `If only one person fits in an aisle (${w.rule[r]}): the busiest aisle alone is in use about ${Math.round(b.now.mean)} minutes a day now and ${Math.round(b.then.mean)} after the change, at 15.1 s a visit. However many people you add, the last order cannot be packed sooner than that after the start.`,
   // The last line of the terminal: what the visitor can also say, as people's "You can also say".
   also: (w, list) => `You can also say: ${list.map((o) => `${o.example} (${w.alsoWhat[o.option]})`).join(", ")}.`,
-  alsoWhat: { where: "where your products stand: beside-packing, fronts or scattered", list: "your own list of where each product stands", pass: "two people cannot pass each other in your aisles: the busiest aisle then sets a limit", start: "when work starts", cutoff: "when the day's orders close" },
+  alsoWhat: { numbering: "which end of an aisle is bay 1, and whether odd and even bays face each other", parts: "which part of a place is the aisle, the bay and the shelf", where: "where your products stand: beside-packing, fronts or scattered", list: "your own list of where each product stands", pass: "two people cannot pass each other in your aisles: the busiest aisle then sets a limit", start: "when work starts", cutoff: "when the day's orders close" },
 
   // the table
   head: ["Products stand", "Walking now, min a day", "After", "Difference", "Over the days", "Days over 2 %", "Busiest aisle's share now / after"],
@@ -68,11 +85,13 @@ const EN = {
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (give width= to change it).`,
     perShelfAssumed: (w, n, unit) => `Each shelf of ${w.len(1.2, unit)} is taken to hold ${n.n} different products (give per-shelf= to change it).`,
+    listShelves: (w, n) => `Your list has ${n.list} shelves one above the other and the room ${n.room}; the count uses ${n.room}.`,
+    bayLength: (w, n, unit) => `The aisles are ${n.bays} bays of ${w.len(n.bay, unit)}: ${w.len(n.m, unit)}.`,
     lengthBays: (w, n, unit) => `An aisle of ${w.len(n.m, unit)} is counted as ${n.bays} shelf bays of ${w.len(1.2, unit)}: ${w.len(n.as, unit)}.`,
   },
   products: (w, d) => `Every product of the file has a place: ${num(d.kept ?? d.products)} products${d.kept ? ` (you keep ${num(d.kept)}; the file has ${num(d.products)})` : ""}.`,
   days: (w, n, all) => (all === 1 ? "Days: the file's one day." : `Days: ${n} of the file's ${all}${n < all ? " (every day but the first and the last, evenly spaced)" : ""}; the answer is over them.`),
-  rules: (w, rules) => `Where products stand: ${rules.map((r) => w.rule[r]).join("; ")}.${rules.some((r) => r !== "scattered") ? " Best sellers by the sales of the file's other days." : ""}${rules.includes("scattered") ? " Products in no order on three maps, each product keeping its place along the walk in the room after the change." : ""}`,
+  rules: (w, rules) => `Where products stand: ${rules.map((r) => w.rule[r]).join("; ")}${rules.includes("given") ? ", from your list" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " Best sellers by the sales of the file's other days." : ""}${rules.includes("scattered") ? " Products in no order on three maps, each product keeping its place along the walk in the room after the change." : ""}`,
   tote: "People carry a tote of 4 shoe boxes and walk at 1.2 m/s; every trip starts and ends at packing; orders go into totes in time order.",
   notCounted: "Not counted: picking time, waiting for each other, the steps from the cross aisle to the packing table.",
 
@@ -103,6 +122,18 @@ const EN = {
   refusedBuilding: (w, which, f, change, unit) => `The shelves ${which === "now" ? "as you gave them" : "after the change"} do not fit your building: they need ${w.len(f.floor.widthM, unit)} across and ${w.len(f.floor.depthM, unit)} in depth with packing, the building is ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}.${change ? ` The smallest change that fits: ${w.fix(w, change, unit)}.` : " No single change of aisles, length or width makes them fit and still hold your products: change two at once, or measure the building again."}`,
   fix: (w, c, unit) => ({ aisleLengthM: `aisles of ${w.len(c.to, unit)}`, aisleWidthM: `aisles ${w.len(c.to, unit)} wide`, levels: `${c.to} shelves one above the other`, aisles: `${c.to} aisles` }[c.key]) + ` (${num(c.places)} places)`,
   error: {
+    noAisle: () => "No part of your list's codes is the aisle, so its places cannot be put in aisles: say which part is the aisle with --parts.",
+    aisleCount: (w, v) => `Your list has ${v.n} aisles; the count takes one block of ${v.lo} to ${v.hi} aisles, so it cannot put your list in a room.`,
+    crossAisle: (w, v) => `Your list's bays skip ${v.from} to ${v.to} in every aisle, between bays that are used: that looks like a cross aisle in the middle, and the count has one block without one. If those bays only stand empty, the count cannot tell them from a cross aisle; leave them out of the numbering to go on.`,
+    listAisles: (w, v) => `Your list has ${v.list} aisles and --now says ${v.room}: give the same number, or leave aisles out of --now.`,
+    listFull: () => "The room cannot hold your list's products on its shelves: give more shelves or products on a shelf (per-shelf=).",
+    listUnread: (w, v) => `Your list cannot be read yet: ${v.errors[0]}`,
+    notParts: (w, v) => `--parts ${v.value}: write which part is which, like "aisle=1 bay=2 shelf=3" (the parts counted from 1; none where there is none).`,
+    notNumbering: (w, v) => `--numbering ${v.value}: write bay1=packing or bay1=back, and sides=odd-even or sides=along.`,
+    bayNeedsList: () => "bay= is the length of one bay, counted with the bays of your list: give --where as well, or length= for a whole aisle.",
+    lengthAndBay: () => "Give either length= (an aisle) or bay= (one bay), not both.",
+    listFew: (w, v) => `Your list has a place for ${v.placed} of the ${v.ordered} products ordered (fewer than half): the products' names may be written another way in the list. Check the product column of both files.`,
+    whereNeedsRoom: () => "--then needs --now as well; with --where, --now needs only the length and width of an aisle.",
     notLength: (w, v) => `${v.key}=${v.value} is not a length: write metres (12 or 12m) or feet (40ft).`,
     notWhole: (w, v) => `${v.key}=${v.value} must be a whole number from ${v.lo} to ${v.hi}.`,
     outOfRange: (w, v) => `${v.key}=${v.value}: the count takes ${v.lo} to ${v.hi}.`,
@@ -137,10 +168,16 @@ function changeWords(w, changes, unit) {
 
 /** The first line from the rules' verdicts. */
 function answerLine(w, d) {
-  const C = changeWords(w, d.changes, d.unit), onlyProducts = d.changes.every((c) => c.code === "products"), noShelf = onlyProducts;
+  const C = d.where ? w.withList(w, changeWords(w, d.changes, d.unit)) : changeWords(w, d.changes, d.unit), onlyProducts = d.changes.every((c) => c.code === "products"), noShelf = onlyProducts;
   const rs = d.rules, means = rs.map((r) => r.pct.mean), mins = rs.map((r) => r.minutes.mean);
   const lo = (x) => x.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)), hi = (x) => x.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a));
   if (d.verdict === "same") return w.same(w, C, onlyProducts); // the number is in the table
+  if (d.verdict === "numbering") {
+    // The ways that differ from the one taken only in a point that changes the verdict, and the one taken.
+    const x = d.where, base = x.ways[0], keys = Object.keys(x.matters).filter((k) => x.matters[k]);
+    const ways = x.ways.filter((v, i) => i === 0 || keys.some((k) => (v[k] ?? "nearest") !== (base[k] ?? "nearest") && Object.keys(base).concat("several").every((q) => q === k || (v[q] ?? "nearest") === (base[q] ?? "nearest"))));
+    return w.numbering(w, C, ways.map((v) => w.wayGroup(w, v, v.verdict, w.pct(Math.abs(v.pct)))));
+  }
   // A range in the first line is over the rules (where products may stand), not over the days: said so.
   const over = rs.length > 1 && w.pct(lo(means)) !== w.pct(hi(means)) ? " " + w.byWhere : "";
   if (d.verdict === "less") return w.less(w, C, w.pctRange(w, lo(means), hi(means)), w.minRange(w, lo(mins), hi(mins)), noShelf) + over;
@@ -159,6 +196,8 @@ function answerLine(w, d) {
  */
 function render(d, ctx = {}, lang = "en") {
   const w = words(lang), unit = d.unit ?? "m";
+  if (d.ask) return { answer: w.listAsk(w, d.ask), limit: [w.listAskHow(w, partsText(d.ask))], table: null, assumptions: [], also: [] };
+  if (d.listRoom) return { answer: w.listRoom(w, d.listRoom), limit: [w.listRoomSides(w, d.listRoom)], table: null, assumptions: [], also: [] };
   if (d.need) return { answer: w.measure(w, d.need), limit: [...w.drawing, "", ...w.fiveNumbers, "", w.places, w.tryIt(w, ctx.cmd ?? "node lab/cli.js", ctx.file ?? "orders.csv")], table: null, assumptions: [] };
   const limit = [w.counted], assumptions = [w.room(w, d.then?.form ?? d.now.form, unit)];
   // The day of work, in people's own sentence (crewWords.js), when it is not the calendar day (docs/design/workday.md).
@@ -184,9 +223,19 @@ function render(d, ctx = {}, lang = "en") {
   const f = d.then.fit;
   if (f.leftM) limit.push(f.fitsBuilding ? w.fits(w, "then", f, unit) : w.turned(w, f, unit));
   limit.push(w.spare(w, f));
-  const sc = d.rules.find((r) => r.rule === "scattered");
+  if (d.where) {
+    const x = d.where;
+    limit.push(w.listPlaced(w, x));
+    if (x.notFollowing) limit.push(w.listNotFollowing(w, x));
+    if (x.several) limit.push(w.listSeveral(w, x.several));
+    if (x.moved) limit.push(w.listMoved(w, x.moved, d.now.form.perShelf));
+    if (x.given) limit.push(w.listWay(w, x.way));
+    else if (d.verdict !== "numbering") { const p = x.ways.map((v) => v.pct); limit.push(w.listWays(w, x, w.signed(w, Math.min(...p)), w.signed(w, Math.max(...p)))); }
+    if (x.how === "labels" && x.example) assumptions.push(w.listLabels(w, x.example));
+  }
+  const sc = d.rules.find((r) => r.rule === "scattered" || r.rule === "given");
   if (d.then.fit.places !== d.now.fit.places) for (const r of d.rules) if (r.parts && r.verdict !== "same" && d.changes.some((c) => c.code !== "products")) { limit.push(w.parts(w, r.parts, d.rules.length > 1 ? r.rule : null)); break; } // the split of a change that is about nothing is noise
-  if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp));
+  if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp, sc.rule));
   if (d.pass === false) for (const r of d.rules) limit.push(w.passNo(w, r.rule, r.busiest));
   assumptions.push(w.days(w, n, d.allDays ?? n), w.rules(w, d.rules.map((r) => r.rule)), w.tote, w.notCounted);
   return { answer, limit, table: { head: w.head, rows: d.rules.map((r) => w.row(w, r, n)), note: w.tableNote(n) }, assumptions, also: alsoOf(d) };
@@ -195,11 +244,17 @@ function render(d, ctx = {}, lang = "en") {
 /** What the visitor can also say, as data ({ option, example }); the terminal prints it last, the page has its own fields. */
 function alsoOf(d) {
   const out = [];
-  if (d.rules.length > 1) out.push({ option: "where", example: "products=fronts in --now" });
+  if (d.rules.length > 1) out.push({ option: "where", example: "products=fronts in --now" }, { option: "list", example: "--where stock.csv" });
+  if (d.verdict === "numbering") out.push({ option: "numbering", example: '--numbering "bay1=back sides=along"' });
   if (d.pass === null) out.push({ option: "pass", example: "--pass no" });
   if (d.workday?.assumed.start) out.push({ option: "start", example: "--start 08:00" });
   if (d.workday?.assumed.cutoff) out.push({ option: "cutoff", example: "--cutoff 15:00" });
   return out;
+}
+/** The --parts text that says the reader's guess back (parts counted from 1). */
+function partsText(a) {
+  const b = a.best ?? {}, n = (k) => (k === null || k === undefined ? "none" : k + 1);
+  return `${b.cut ? `cut=${b.cut.join(",")} ` : ""}aisle=${n(b.aisle)} bay=${n(b.bay)} shelf=${n(b.level)}`;
 }
 const hhmm = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
