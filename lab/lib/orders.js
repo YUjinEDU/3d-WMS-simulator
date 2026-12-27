@@ -51,6 +51,34 @@ function looksLikeOrders(cells) {
 }
 
 /**
+ * The table of a text file: the header (the first line, or one a few lines below a notice, or one found by its shape under a title in words nobody knows),
+ * the rows under it, the separator, and the columns `columnsOf(header)` finds in it. `need` names the fields the header must give for it to be the header.
+ * Shared by the reader of orders and the reader of places. `deeper(first, rest)` says whether the lines below the first may be the header (default: yes).
+ */
+function findTable(text, columnsOf, need, deeper = () => true) {
+  const isHeader = (a) => need.every((f) => a[f] !== undefined);
+  const { header: first, rows: rest, sep } = parse(text);
+  let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
+  try { at = columnsOf(first); } catch (e) { firstError = e; }
+  if (!isHeader(at) && deeper(first, rest)) {
+    // Smart Store puts a notice above the header, and eBay a summary: look a few lines further for a header that names both.
+    for (let k = 0; k < Math.min(4, rest.length); k++) {
+      let found; try { found = columnsOf(rest[k].cells); } catch { continue; }
+      if (isHeader(found)) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
+    }
+  }
+  if (!isHeader(at) && headerLine === 1) { // no header whose names say order and product: a title above a header in words nobody knows is found by its shape
+    const all = [{ line: 1, cells: first }, ...rest].slice(0, 40), width = (r) => r.cells.filter((c) => c !== "").length, count = new Map();
+    for (const r of all) count.set(width(r), (count.get(width(r)) ?? 0) + 1);
+    const modal = [...count.entries()].filter(([w]) => w >= 3).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+    const k = all.findIndex((r) => width(r) >= Math.max(3, 0.8 * modal) && !r.cells.some((c) => /^[+-]?\d+([.,]\d+)?$/.test(c)));
+    if (modal && k > 0 && width(all[0]) < 0.6 * modal) { header = all[k].cells; rows = all.slice(k + 1).concat(rest.slice(all.length - 1)); headerLine = all[k].line; try { at = columnsOf(header); firstError = null; } catch (e) { firstError = e; } }
+  }
+  if (firstError) throw firstError;
+  return { header, rows, sep, at, headerLine };
+}
+
+/**
  * The first half of reading: the file as typed rows, whatever the warehouse. Finds the header, skips a repeated one, decides the date
  * order of the whole time column, carries an empty order number down (Odoo), leaves returns and empty lines out (counted), and makes
  * each other row an item { line, row, w, order, sku, qty, time, day, wave } (w: the time cell as csv.when() read it). A quantity above
@@ -60,25 +88,9 @@ function looksLikeOrders(cells) {
  */
 function readTable(text, options = {}) {
   const { columns, dateOrder: forcedOrder, keepBig } = options;
-  const { header: first, rows: rest, sep } = parse(text);
   const columnsOf = (hdr) => columnsIn(hdr, columns);
-  let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
-  try { at = columnsOf(first); } catch (e) { firstError = e; }
-  if (at.order === undefined || at.sku === undefined) {
-    // Smart Store puts a notice above the header, and eBay a summary: look a few lines further for a header that names both.
-    for (let k = 0; k < Math.min(4, rest.length); k++) {
-      let found; try { found = columnsOf(rest[k].cells); } catch { continue; }
-      if (found.order !== undefined && found.sku !== undefined) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
-    }
-  }
-  if ((at.order === undefined || at.sku === undefined) && headerLine === 1) { // no header whose names say order and product: a title above a header in words nobody knows is found by its shape
-    const all = [{ line: 1, cells: first }, ...rest].slice(0, 40), width = (r) => r.cells.filter((c) => c !== "").length, count = new Map();
-    for (const r of all) count.set(width(r), (count.get(width(r)) ?? 0) + 1);
-    const modal = [...count.entries()].filter(([w]) => w >= 3).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
-    const k = all.findIndex((r) => width(r) >= Math.max(3, 0.8 * modal) && !r.cells.some((c) => /^[+-]?\d+([.,]\d+)?$/.test(c)));
-    if (modal && k > 0 && width(all[0]) < 0.6 * modal) { header = all[k].cells; rows = all.slice(k + 1).concat(rest.slice(all.length - 1)); headerLine = all[k].line; try { at = columnsOf(header); firstError = null; } catch (e) { firstError = e; } }
-  }
-  if (firstError) throw firstError;
+  const { header: header0, rows: rows0, sep, at: at0, headerLine } = findTable(text, columnsOf, ["order", "sku"]);
+  let header = header0, rows = rows0, at = at0;
   const errors = [], warnings = [], items = [];
   // Now that the rows are known, the columns again: by the cells as well as the names, and date and time in two columns made one.
   const compact = compactDates(header, rows); // "20260907" in a column named as a date: rewritten as a date, and said
@@ -282,4 +294,4 @@ function engineWaves(waves) {
   const at = (sku) => { if (!index.has(sku)) { index.set(sku, skus.length); skus.push(sku); } return index.get(sku); };
   return { skus, waves: waves.map((w) => [w.id, "", w.orders.flatMap((o) => o.lines.map(at)), w.orders.map((o) => [o.id, o.lines.length])]) };
 }
-module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
+module.exports = { findTable, readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
