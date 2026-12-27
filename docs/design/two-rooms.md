@@ -907,7 +907,7 @@ Opt-in. When nothing is said the table stands in the middle as before: the block
 | left on their shelves | 11 % (scattered) to 95 % (best sellers) more |
 | best sellers placed again beside the table | about the same |
 
-**`people --room … packing-from=…`.** People count one room, so they cannot carry the products over from a room before it (unless given the room now and `--then`, which does the same: `packing=` alone in `--then` keeps the products, and the seconds a pick are the room now's, `docs/design/pace.md` section 3). `packing-from=` (`packingFrom` in the object form) says where the table stood: the products are placed with the table there and the room is counted with them on the same shelves (rule given), and the answer says "They stand where they stood with the packing table in the middle of the front wall: only the table moved." The page's form sends it with the changed room when the table is its change and `products=` is not. `test_people_room.js` checks that the example's and `webshop.csv`'s products stand on the same places before and after.
+**A changed room in people (2026-12-27).** The room the form counts is the room people play, with every product on the same shelf. People are given the room now with the change: `people --room … --then …` (only what changes, as `rooms --then`), or, from the page, the changed room with the room now in it as `roomNow` (an object). They place the products in the room now, by its rule or the shop's list, and carry them into the changed room with the rooms tool's own function (`roomCount.js carryInto`, which `compareRooms` and `rooms.js compare` use too): a moved table keeps them on their shelves ("They stand where they stood with the packing table in the middle of the front wall: only the table moved."), a list and a map in no order keep their order along the walk, best sellers are ranked the same, `products=` in the change places them by that rule, and `closed-up` closes the room now's products up. The seconds a pick are found in the room now (`docs/design/pace.md` section 3). When the shop's list describes another room than the changed one the answer says so in one sentence. `test_people_room.js` checks 58 of 58 products where `compareRooms` puts them with `webshop_places.csv` (3 aisles, one bay more, the table moved), and the example's and `webshop.csv`'s moved table; `test_ask_room.js` checks every ready change of the form on the example and on `webshop.csv` (in no order, best sellers, with its list), product by product. "I don't know" on a file of several days is left out: the form draws it in no order, people take best sellers. Without a changed room nothing changes (the engine cases, the saved answers, the goldens).
 
 **One aisle that takes most trips.** When the aisle the most trips go into takes more than half of them, `rooms` and `people --room` say so: "Aisle 4 is entered on 100 % of the trips. People pass each other freely here; where two cannot pass in an aisle they would wait for each other there, and the count does not show it." This is true with the table in the middle too: `webshop.csv`'s 58 products fit in one aisle beside packing.
 
@@ -1182,10 +1182,8 @@ spreads the list's bays in proportion over the room's own 1.2 m bays, as people 
   `list` (listForm's `where`, as `ask()` takes it) and `guessed: false`. Not used, or removed (`setList(null)`), nothing of it
   is sent. The list is not in the address.
 - **The changed room** is counted as the rooms tool counts it: the products go over in their order along the walk (a moved
-  table keeps them on their shelves). `payload().thenList` is true when the list also places on the changed room and the
-  change does not place the products by another rule; people then place the changed room by the list. That is people's own
-  rule for a list and differs from the line's carried order when the bays change; both are guesses for a room that is not
-  built yet.
+  table keeps them on their shelves). The list goes with the changed room too, and people carry its products from the room
+  now the same way (`then.roomNow`, "A changed room in people" above).
 
 ## Order of work
 
