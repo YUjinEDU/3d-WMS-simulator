@@ -28,9 +28,10 @@ function bayNumber(v) {
 
 /**
  * The list against the orders. items: readTable(orderText).items. -> { ok, refused, ask, codes, room, places, unplaced, several,
- * notFollowing, listOnly, matchedBy } (places: Map order product -> [{ aisle, bay, level }], aisle the rank from 1).
+ * notFollowing, listOnly, matchedBy } (places: Map order product -> [{ aisle, bay, level }], aisle the rank from 1). gapsEmpty: bay
+ * numbers that no aisle uses are empty bays, not a cross aisle (the visitor said so; a stock list cannot tell them apart).
  */
-function whereOf(locs, items) {
+function whereOf(locs, items, { gapsEmpty = false } = {}) {
   const out = { ok: false, refused: null, ask: null, question: null, codes: locs.codes ?? null, room: null, places: new Map(), unplaced: [], several: 0, notFollowing: [], listOnly: 0, matchedBy: null, gap: null };
   if (locs.errors?.length) { out.refused = { code: "listUnread", errors: locs.errors, ask: locs.ask }; return out; }
   if (locs.codes?.how === "unknown") { out.ask = locs.ask.find((a) => a.field === "places") ?? null; out.question = locs.question; return out; }
@@ -67,6 +68,8 @@ function whereOf(locs, items) {
     out.places.set(p, at);
   }
   out.listOnly = [...listed.keys()].filter((k) => !usedKeys.has(k)).length;
+  // Under half the ordered products found in the list: the names are likely written another way, not the shop's places.
+  if (out.places.size < ordered.length / 2) { out.refused = { code: "listFew", placed: out.places.size, ordered: ordered.length }; return out; }
   // The room as the list says it: aisles, bays along an aisle (numbered across both sides, or along each), shelves.
   const bays = [...out.places.values()].flat().map((x) => x.bay).concat(Object.keys(parts).map(placeOf).filter(Boolean).map((x) => x.bay));
   const maxBay = bays.length ? Math.max(...bays) : 0;
@@ -77,7 +80,7 @@ function whereOf(locs, items) {
   const runs = [];
   for (const b of missing) { const r = runs.at(-1); if (r && r[1] === b - 1) r[1] = b; else runs.push([b, b]); }
   const middle = runs.filter(([a, b]) => a > 1 && b < maxBay && b - a + 1 >= 2);
-  if (middle.length) { out.refused = { code: "crossAisle", from: middle[0][0], to: middle[0][1], max: maxBay }; return out; }
+  if (middle.length && !gapsEmpty) { out.refused = { code: "crossAisle", from: middle[0][0], to: middle[0][1], max: maxBay }; return out; }
   out.ok = true;
   return out;
 }

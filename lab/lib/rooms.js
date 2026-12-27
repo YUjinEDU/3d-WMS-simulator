@@ -16,7 +16,8 @@ const { placeList } = require("./roomWhere");
 // The ways a shop's codes may run that its list does not say: the first is assumed (the guides' usual rule), the others counted.
 const WAYS = Object.freeze([{ bay1: "packing", sides: "odd-even" }, { bay1: "back", sides: "odd-even" }, { bay1: "packing", sides: "along" }, { bay1: "back", sides: "along" }]);
 
-const FT = 0.3048, MARGIN = 0.02, SMALL = 0.05, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
+// SIMULATED: the largest difference in walking of the 18 simulated pairs (docs/design/two-rooms.md "The first result", 1 to 8 %).
+const FT = 0.3048, MARGIN = 0.02, SMALL = 0.05, SIMULATED = 0.08, DAYS = 20, SEEDS = [1, 2, 3], WIDTH = 1.5, PER_SHELF = rc.PILOT.productsPerShelf;
 const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
@@ -73,7 +74,7 @@ function fieldsOf(spec) {
  * saying back), notes (codes: a length counted as whole bays, a default used) }. base: the room now, for --then (only what
  * changes is typed).
  */
-function readRoom(spec, base = null, { defaults = {}, bays = null } = {}) {
+function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = {}) {
   const f = fieldsOf(spec), notes = [];
   if (base && !Object.keys(f).length) throw new RoomError("thenEmpty", {});
   const unitGiven = f.unit === undefined ? null : String(f.unit).toLowerCase() === "ft" || String(f.unit).toLowerCase() === "feet" ? "ft" : String(f.unit).toLowerCase() === "m" ? "m" : (() => { throw new RoomError("notUnit", { value: String(f.unit) }); })();
@@ -89,10 +90,10 @@ function readRoom(spec, base = null, { defaults = {}, bays = null } = {}) {
   for (const k of Object.keys(len)) v[k] = len[k].m;
   // bay=: one bay's length, times the bays along an aisle in the shop's list.
   if (v.bayLength !== undefined) {
-    if (!bays) throw new RoomError("bayNeedsList", {});
+    if (!listBays) throw new RoomError("bayNeedsList", {});
     if (f.length !== undefined) throw new RoomError("lengthAndBay", {});
-    notes.push({ code: "bayLength", bays, bay: v.bayLength, m: v.bayLength * bays, unit: unit ?? "m" });
-    v.length = v.bayLength * bays;
+    notes.push({ code: "bayLength", bays: listBays, bay: v.bayLength, m: v.bayLength * listBays, unit: unit ?? "m" });
+    v.length = v.bayLength * listBays;
     v.bayLength = undefined;
   }
   if (f.products !== undefined) {
@@ -227,6 +228,8 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   // Only while no map of any rule walks more than SMALL either way: a map at 20 % less is worth knowing about.
   const small = out.rules.every((r) => (r.bySeed ?? [r.pct.mean]).every((x) => Math.abs(x) <= SMALL));
   out.verdict = kinds.size === 1 ? [...kinds][0] : small && [...kinds].every((k) => k === "same" || k === "unclear") ? "notWorth" : "depends";
+  // Within what the simulation measured, for a change of shelves: the finish and the crew did not move there.
+  out.simulated = out.verdict !== "numbering" && out.changes.some((c) => c.code !== "products") && out.rules.every((r) => (r.bySeed ?? [r.pct.mean]).every((x) => Math.abs(x) <= SIMULATED));
   if (out.where && Object.values(out.where.matters).some(Boolean)) out.verdict = "numbering"; // the answer turns on how the codes run: asked
   return out;
 }
@@ -242,4 +245,4 @@ function need(inputs, productsKept = null) {
   return { products: inputs.products.length, productsKept, places: Math.max(inputs.products.length, productsKept ?? 0), days: inputs.days.length, chosenDays: chosen.length };
 }
 
-module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, WAYS, MARGIN, SMALL, FT, DAYS, SEEDS };
+module.exports = { readRoom, compare, need, changesOf, RoomError, RULES, WAYS, MARGIN, SMALL, SIMULATED, FT, DAYS, SEEDS };

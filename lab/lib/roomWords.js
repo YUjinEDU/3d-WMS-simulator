@@ -27,7 +27,7 @@ const EN = {
   withList: (w, C) => `${C}, with your products where they stand today`,
   numbering: (w, C, groups) => `${C}: it turns on how the bays of your list are numbered. ${w.cap(groups.join("; "))}. Say which to settle it.`,
   wayGroup: (w, way, v, pct) => `${w.wayName(w, way)}: ${v === "same" ? "about the same" : v === "unclear" ? "cannot tell" : `${pct} ${v}`}`,
-  wayName: (w, way) => [way.bay1 === "packing" ? "bay 1 at packing" : "bay 1 at the back", way.sides === "odd-even" ? "odd and even bays facing each other" : "each side numbered on its own", way.several === "farthest" ? "each product picked from its farthest place" : ""].filter(Boolean).join(", "),
+  wayName: (w, way) => [way.bay1 === undefined ? "" : way.bay1 === "packing" ? "bay 1 at packing" : "bay 1 at the back", way.sides === undefined ? "" : way.sides === "odd-even" ? "odd and even bays facing each other" : "each side numbered on its own", way.several === "farthest" ? "each product picked from its farthest place" : ""].filter(Boolean).join(", "),
   listPlaced: (w, x) => `Your list gives a place to ${num(x.placed)} of the ${num(x.placed + x.unplaced)} products ordered${x.unplaced ? `; the other ${num(x.unplaced)} have none and stand on the free shelves in no order` : ""}.`,
   listNotFollowing: (w, x) => `${num(x.notFollowing)} ${x.notFollowing === 1 ? "code does" : "codes do"} not look like the others (${x.notFollowingFirst.map((c) => `"${c}"`).join(", ")}${x.notFollowing > 3 ? ", ..." : ""}); ${x.notFollowing === 1 ? "its products count" : "their products count"} as without a place.`,
   listSeveral: (w, n) => `${num(n)} ${n === 1 ? "product stands" : "products stand"} in more than one place; each is taken as picked from the one nearest packing.`,
@@ -60,6 +60,8 @@ const EN = {
 
   // always near the answer
   counted: "This counts steps; it does not play the day. It was never checked against a real move.",
+  // docs/design/two-rooms.md "The first result": 18 pairs of rooms, 1 to 8 % of walking, finish within 1.1 min at the same crew.
+  simulated: "On the days we simulated, a difference of this size changed neither the finish nor the number of people.",
   oneDay: "Your file has one day, so the room is filled only with that day's products and walking comes out too short; give --products with how many different products you keep.",
   bestOneDay: "Best sellers cannot be told from one day without hindsight, so only products in no order are counted.",
   keptFewer: (w, kept, n) => `You keep ${num(kept)} products, but the file already has ${num(n)}: the count uses ${num(n)}.`,
@@ -123,21 +125,22 @@ const EN = {
   fix: (w, c, unit) => ({ aisleLengthM: `aisles of ${w.len(c.to, unit)}`, aisleWidthM: `aisles ${w.len(c.to, unit)} wide`, levels: `${c.to} shelves one above the other`, aisles: `${c.to} aisles` }[c.key]) + ` (${num(c.places)} places)`,
   error: {
     noAisle: () => "No part of your list's codes is the aisle, so its places cannot be put in aisles: say which part is the aisle with --parts.",
-    aisleCount: (w, v) => `Your list has ${v.n} aisles; the count takes one block of ${v.lo} to ${v.hi} aisles, so it cannot put your list in a room.`,
-    crossAisle: (w, v) => `Your list's bays skip ${v.from} to ${v.to} in every aisle, between bays that are used: that looks like a cross aisle in the middle, and the count has one block without one. If those bays only stand empty, the count cannot tell them from a cross aisle; leave them out of the numbering to go on.`,
+    aisleCount: (w, v) => `Your list has ${v.n} ${v.n === 1 ? "aisle" : "aisles"}; the count takes one block of ${v.lo} to ${v.hi} aisles, so it cannot put your list in a room.${v.n < v.lo ? " If that part of the code is not the aisle, say which is with --parts." : ""}`,
+    crossAisle: (w, v) => `Your list's bays skip ${v.from} to ${v.to} in every aisle, between bays that are used: that looks like a cross aisle in the middle, and the count has one block without one. A list of what stands where cannot tell empty bays from a cross aisle: if those bays only stand empty, say so with --numbering gaps=empty.`,
     listAisles: (w, v) => `Your list has ${v.list} aisles and --now says ${v.room}: give the same number, or leave aisles out of --now.`,
     listFull: () => "The room cannot hold your list's products on its shelves: give more shelves or products on a shelf (per-shelf=).",
     listUnread: (w, v) => `Your list cannot be read yet: ${v.errors[0]}`,
     notParts: (w, v) => `--parts ${v.value}: write which part is which, like "aisle=1 bay=2 shelf=3" (the parts counted from 1; none where there is none).`,
-    notNumbering: (w, v) => `--numbering ${v.value}: write bay1=packing or bay1=back, and sides=odd-even or sides=along.`,
+    notNumbering: (w, v) => `--numbering ${v.value}: write bay1=packing or bay1=back, sides=odd-even or sides=along, and gaps=empty when bays that no aisle uses only stand empty.`,
     bayNeedsList: () => "bay= is the length of one bay, counted with the bays of your list: give --where as well, or length= for a whole aisle.",
+    needsWhere: (w, v) => `--${v.key} is about your list of where products stand: give --where stock.csv as well.`,
     lengthAndBay: () => "Give either length= (an aisle) or bay= (one bay), not both.",
     listFew: (w, v) => `Your list has a place for ${v.placed} of the ${v.ordered} products ordered (fewer than half): the products' names may be written another way in the list. Check the product column of both files.`,
     whereNeedsRoom: () => "--then needs --now as well; with --where, --now needs only the length and width of an aisle.",
     notLength: (w, v) => `${v.key}=${v.value} is not a length: write metres (12 or 12m) or feet (40ft).`,
     notWhole: (w, v) => `${v.key}=${v.value} must be a whole number from ${v.lo} to ${v.hi}.`,
     outOfRange: (w, v) => `${v.key}=${v.value}: the count takes ${v.lo} to ${v.hi}.`,
-    unknownKey: (w, v) => `"${v.key}" is not part of a room. A room is: aisles, length, width, shelves, per-shelf, building (width x depth), products.`,
+    unknownKey: (w, v) => `"${v.key}" is not part of a room. A room is: aisles, length, width, shelves, per-shelf, building (width x depth), products; with --where also bay (one bay's length).`,
     notPair: (w, v) => `"${v.token}" is not a pair like aisles=8; write the room as --now "aisles=8 length=12 shelves=3".`,
     notBuilding: (w, v) => `building=${v.value}: write width x depth, like building=30x20 or building=100x65ft.`,
     notUnit: (w, v) => `unit=${v.value}: the unit is m or ft.`,
@@ -175,8 +178,11 @@ function answerLine(w, d) {
   if (d.verdict === "numbering") {
     // The ways that differ from the one taken only in a point that changes the verdict, and the one taken.
     const x = d.where, base = x.ways[0], keys = Object.keys(x.matters).filter((k) => x.matters[k]);
-    const ways = x.ways.filter((v, i) => i === 0 || keys.some((k) => (v[k] ?? "nearest") !== (base[k] ?? "nearest") && Object.keys(base).concat("several").every((q) => q === k || (v[q] ?? "nearest") === (base[q] ?? "nearest"))));
-    return w.numbering(w, C, ways.map((v) => w.wayGroup(w, v, v.verdict, w.pct(Math.abs(v.pct)))));
+    const point = (v, q) => v[q] ?? (q === "several" ? "nearest" : undefined), POINTS = ["bay1", "sides", "several"];
+    const ways = x.ways.filter((v, i) => i === 0 || keys.some((k) => point(v, k) !== point(base, k) && POINTS.every((q) => q === k || point(v, q) === point(base, q))));
+    // Named by the points that change the answer only.
+    const named = (v) => Object.fromEntries(keys.map((k) => [k, point(v, k)]).filter(([k, p]) => k !== "several" || p === "farthest"));
+    return w.numbering(w, C, ways.map((v) => w.wayGroup(w, named(v), v.verdict, w.pct(Math.abs(v.pct)))));
   }
   // A range in the first line is over the rules (where products may stand), not over the days: said so.
   const over = rs.length > 1 && w.pct(lo(means)) !== w.pct(hi(means)) ? " " + w.byWhere : "";
@@ -220,6 +226,7 @@ function render(d, ctx = {}, lang = "en") {
     return { answer: w.alone(w, f, ex), limit, table: null, assumptions };
   }
   const answer = answerLine(w, d), n = d.days.length;
+  if (d.simulated && d.verdict !== "numbering") limit.unshift(w.simulated);
   const f = d.then.fit;
   if (f.leftM) limit.push(f.fitsBuilding ? w.fits(w, "then", f, unit) : w.turned(w, f, unit));
   limit.push(w.spare(w, f));
@@ -245,7 +252,12 @@ function render(d, ctx = {}, lang = "en") {
 function alsoOf(d) {
   const out = [];
   if (d.rules.length > 1) out.push({ option: "where", example: "products=fronts in --now" }, { option: "list", example: "--where stock.csv" });
-  if (d.verdict === "numbering") out.push({ option: "numbering", example: '--numbering "bay1=back sides=along"' });
+  if (d.verdict === "numbering") {
+    // The example names the points that change the answer, set the other way than the one taken.
+    const m = d.where.matters, other = { bay1: d.where.way.bay1 === "packing" ? "back" : "packing", sides: d.where.way.sides === "odd-even" ? "along" : "odd-even", several: "farthest" };
+    const said = Object.keys(m).filter((k) => m[k]).map((k) => `${k}=${other[k]}`).join(" ");
+    out.push({ option: "numbering", example: said.includes(" ") ? `--numbering "${said}"` : `--numbering ${said}` });
+  }
   if (d.pass === null) out.push({ option: "pass", example: "--pass no" });
   if (d.workday?.assumed.start) out.push({ option: "start", example: "--start 08:00" });
   if (d.workday?.assumed.cutoff) out.push({ option: "cutoff", example: "--cutoff 15:00" });
