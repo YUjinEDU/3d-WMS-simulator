@@ -45,7 +45,7 @@ function switchButton({ confirmText } = {}) {
 function signFonts(ms = 4000) {
   if (typeof document === "undefined" || !document.fonts || !document.fonts.load) return Promise.resolve();
   const text = Object.keys(tables[getLang()] || {}).filter((k) => k.startsWith("sign.")).map((k) => t(k)).join(" ");
-  const load = Promise.all([document.fonts.load('bold 76px "Pretendard"', text), document.fonts.load('700 20px "Pretendard"', text)]).catch(() => {});
+  const load = Promise.all([document.fonts.load('bold 76px "Pretendard Variable"', text), document.fonts.load('700 20px "Pretendard Variable"', text)]).catch(() => {});
   return Promise.race([load, new Promise((resolve) => setTimeout(resolve, ms))]);
 }
 
