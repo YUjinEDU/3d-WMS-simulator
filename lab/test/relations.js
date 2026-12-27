@@ -89,8 +89,9 @@ const R = [];
 const rel = (name, group, applies, check, note) => R.push({ name, group, applies, check, note });
 
 // Same day, same answer (exactly).
-const identity = (name, transform, applies = () => true, compare = same, note = "") =>
+const identity = (name, transform, applies = () => true, compare = same, note = "", naIf = () => false) =>
   rel(name, "same answer", applies, async (t, c, base) => {
+    if (naIf(base)) return { ok: true, na: true, detail: "not comparable", worst: 0 };
     const changed = await transform(t, c);
     const a = changed.answer ?? (await people(changed.table, changed.extra || {}, name));
     const ok = !a.error && compare(base, a, changed);
@@ -126,7 +127,10 @@ identity("the same file as xlsx", async (t) => {
 });
 // The clock an hour later: every clock time an hour later, the times after the start the same.
 identity("clock an hour later", (t, c) => ({ table: clone(t, t.rows.map((r) => Object.assign(r.slice(), { [c.time]: shiftTime(r[c.time], 60) }))) }), (c) => c.time >= 0,
-  (a, b) => same(a, b) && shiftTime("2000-01-01 " + a.decision.originClock, 60).slice(11) === b.decision.originClock.padStart(5, "0"));
+  (a, b) => same(a, b) && shiftTime("2000-01-01 " + a.decision.originClock, 60).slice(11) === b.decision.originClock.padStart(5, "0"),
+  // A file of orders round the clock gets an assumed working day (start and cutoff 08:00, docs/design/workday.md): an
+  // hour later moves orders across the cutoff into another day, so the answer may change, rightly.
+  "", (base) => (base.ask || []).some((x) => x.assumed));
 
 // More work never needs fewer people, and never finishes much earlier on a crew both answers tried.
 const tolerance = (r) => Math.max(1, r.packed.max - r.packed.min);
