@@ -85,7 +85,7 @@
   round: (n, orders, len) => `The line is one real round of your file: ${n === 1 ? "one order" : `${orders} orders`}, ${len} walked.`,
   roundThen: (len) => `The same round in the changed room: ${len}.`,
   roundNone: "Every order of this day is more than one person carries, so no single round is drawn.",
-  key: { packing: "Packing", metre: "1 m", seldom: "Products ordered seldom", often: "often", empty: "empty" },
+  key: { packing: "Packing", metre: "1 m", feet: (n) => `${n} ft`, seldom: "Products ordered seldom", often: "often", empty: "empty" },
   thenHead: "What if I change it?",
   ready: { aisle: "One aisle more, each shorter", wider: "Wider aisles", sellers: "Best sellers next to packing", closedUp: "Products closed up towards packing" },
   asNow: "As your room",

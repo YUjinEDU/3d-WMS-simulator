@@ -209,8 +209,9 @@
   /**
    * The plan from above, to scale, in metres: thick walls, the shelf runs with their bays (each face shaded by how often its
    * products are ordered) and a shadow for their height, the aisles numbered, the measures written as on a plan, packing in
-   * front with somebody at the table, the picker in an aisle with what they carry, a 1 m bar, and one round of the file as a
-   * line. view: the scale both drawings share (viewOf) with len(m) for the measures. All geometry is the count's own
+   * front with somebody at the table, the picker in an aisle with what they carry, a bar of 1 m (5 or 3 ft in feet) in the
+   * margin left of packing, and one round of the file as a line. view: the scale both drawings share (viewOf) with len(m) for
+   * the measures, the unit, and the width of the word "Packing" in letters (em: it is written only where it fits the walls). All geometry is the count's own
    * (roomCount geometryOf, placesOf, tripPath): the picture is the room that is counted.
    */
   function drawingOf(rc, form, count, file, view, round) {
@@ -235,7 +236,13 @@
     // The round: from the table to the front cross aisle, through the aisles, and back (its metres are the count's, legs at packing included).
     const route = round && round.points.length ? [[io, table.y], ...round.points.map(at), [io, table.y]] : null;
     const stand = route && round.at.length ? at(round.at[0]) : [ox + g.rows[Math.max(0, g.ioRow)], y0 + len * 0.45];
-    const m = view.m, wall = Math.max(0.15, fs * 0.35), dims = [
+    const m = view.m, wall = Math.max(0.15, fs * 0.35), in0 = ox + wall / 2 + 0.1, in1 = ox + g.widthM - wall / 2 - 0.1, lw = fs * (view.em || 4);
+    // "Packing" beside the table, else above it on either side of the way in, where it stays inside the walls; else left out.
+    const label = [[table.x - 0.4, table.y + 0.4 + fs * 0.35, "end"], [table.x + table.w + 0.4, table.y + 0.4 + fs * 0.35, "start"], [io - 0.25, table.y - 0.35, "end"], [io + 0.25, table.y - 0.35, "start"]]
+      .map(([x, y, anchor]) => ({ x, y, anchor })).find((l) => l.y - fs >= front && (l.anchor === "end" ? l.x - lw >= in0 : l.x + lw <= in1)) || null;
+    // The bar in the margin left of packing (the measure of the aisles stands higher up), its end at the wall: 5 ft where it fits, else 3.
+    const left = ox - wall / 2 - 0.25, ft = view.unit === "ft" ? (5 * FT <= left - 0.1 ? 5 : 3) : 0, bar = { x: left - (ft ? ft * FT : 1), y: oy + g.depthM - 0.35, len: ft ? ft * FT : 1, ft };
+    const dims = [
       { x1: ox, y1: oy - 0.2 - 1.9 * fs, x2: ox + g.widthM, y2: oy - 0.2 - 1.9 * fs, text: view.len(g.widthM) },
       { x1: ox - m * 0.45, y1: y0, x2: ox - m * 0.45, y2: y0 + len, text: view.len(len) },
       { x1: ox + g.widthM + m * 0.45, y1: oy, x2: ox + g.widthM + m * 0.45, y2: oy + g.depthM, text: view.len(g.depthM) },
@@ -246,8 +253,7 @@
       person: { x: stand[0], y: stand[1], carry: view.carry || rc.TOTE_UNITS }, route, stops: route ? round.at.map(at) : [],
       // The aisle numbers outside the back wall, over each aisle: no round passes there.
       nums: g.rows.map((z, i) => ({ x: ox + z, y: oy - wall - 0.12, text: String(i + 1) })), dims,
-      bar: { x: ox + 0.5, y: front + B.packDepth - 0.5, len: 1 },
-      label: { x: io - tableW / 2 - 0.4, y: table.y + 0.4 + fs * 0.35 }, font: fs,
+      bar, label, font: fs,
     };
   }
   /** The shared view of both drawings: one scale, the larger of the two rooms, with room around it for the measures. */
@@ -403,7 +409,9 @@
    */
   function modelOf(lab, W, lang, st, file) {
     const rc = lab.rc, w = lab.roomWords.words(lang), unit = st.unit, ok = file && !file.error ? file : null, both = countBoth(lab, st, ok);
-    const view = { ...viewOf(rc, [both.now.room, both.then.room]), carry: st.now.carry, len: (m) => w.len(m, unit) };
+    // the width of "Packing" in em, roughly (a Hangul letter one em, a space 0.3, the rest 0.58: on the wide side)
+    const em = [...W.key.packing].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 1 : c === " " ? 0.3 : 0.58), 0);
+    const view = { ...viewOf(rc, [both.now.room, both.then.room]), carry: st.now.carry, len: (m) => w.len(m, unit), unit, em };
     // One real round of the file, the same trip in both rooms.
     const carry = carryOf(rc, st.now), rNow = ok ? roundOf(lab, both.now.count, ok, carry) : null;
     const rThen = !rNow ? null : changed(st) ? roundOf(lab, both.then.count, ok, carry, rNow.trip) : rNow;
@@ -498,11 +506,11 @@
       s("g", { class: "rm-rack" }, ...dr.runs.map((r) => rect("", r, { "stroke-width": fs * 0.06 }))),
       s("g", { class: "rm-num" }, ...dr.nums.map((n) => s("text", { x: n.x, y: n.y, "font-size": fs * 0.85, "text-anchor": "middle" }, n.text))),
       rect("rm-table", dr.table, { rx: 0.08 }),
-      s("text", { class: "rm-label", x: dr.label.x, y: dr.label.y, "font-size": fs, "text-anchor": "end" }, W.key.packing),
+      ...(dr.label ? [s("text", { class: "rm-label rm-pack", x: dr.label.x, y: dr.label.y, "font-size": fs, "text-anchor": dr.label.anchor }, W.key.packing)] : []),
       ...(dr.route ? [s("polyline", { class: "rm-route", points: dr.route.map(([x, y]) => `${fix(x)},${fix(y)}`).join(" "), "stroke-width": fs * 0.16 }),
         s("g", { class: "rm-stop" }, ...dr.stops.map(([x, y]) => s("circle", { cx: x, cy: y, r: fs * 0.2 })))] : []),
       personOf(s, dr.packer, "rm-person rm-packer"), personOf(s, p, "rm-person rm-picker"),
-      s("g", { class: "rm-bar" }, s("rect", { x: b.x, y: b.y - 0.06, width: b.len, height: 0.12 }), s("text", { class: "rm-label", x: b.x + b.len + 0.25, y: b.y + fs * 0.35, "font-size": fs }, W.key.metre)),
+      s("g", { class: "rm-bar" }, s("rect", { x: b.x, y: b.y - 0.06, width: b.len, height: 0.12 }), s("text", { class: "rm-label", x: b.x + b.len, y: b.y - 0.25, "font-size": fs, "text-anchor": "end" }, b.ft ? W.key.feet(b.ft) : W.key.metre)),
       rect("rm-wall", { x: dr.walls.x - dr.wall / 2, y: dr.walls.y - dr.wall / 2, w: dr.walls.w + dr.wall, h: dr.walls.h + dr.wall }, { "stroke-width": dr.wall }),
       ...dr.dims.map(dim));
   }
@@ -654,18 +662,17 @@
     const stage = el("div", { class: "rm-stage" }, el("div", { class: "rm-stage-bar" }, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, unitButtons)), el("div", { class: "rm-drawings" }, fig.now.node, fig.then.node));
     const stepOf = (n, head, ...kids) => el("section", { class: "rm-stepbox", "aria-labelledby": `rm-step${n}` }, el("h3", { id: `rm-step${n}` }, head), ...kids);
 
-    // The drawing first, and it stays: on a phone at the top of the screen while the numbers go by below it; where the part
-    // is wide (a container query in room.css) at the right, beside the three steps.
+    // The drawing first, and it stays: on a phone at the top of the screen while the numbers go by below it (its notes after
+    // the steps); where the part is wide (a container query in room.css) at the right, beside the three steps, its notes under it.
     element.replaceChildren(el("section", { class: "rm", "aria-labelledby": "rm-head" },
       el("h2", { id: "rm-head" }, W.head), intro, note,
-      el("div", { class: "rm-body" }, stage,
+      el("div", { class: "rm-body" }, el("div", { class: "rm-side" }, stage, el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)),
         el("div", { class: "rm-steps" },
           stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay),
           stepOf(2, W.steps.carry, carrySet, paceBox),
           // Step 3 is the answer: what the room holds and walks in two lines, then the question of the people it needs.
           stepOf(3, W.steps.answer, fitP, makeRoom, roundP, people && peopleShort, people && o.beforePeople, people),
-          el("section", { class: "rm-stepbox rm-whatif-box" }, toggle, panel),
-          el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)))));
+          el("section", { class: "rm-stepbox rm-whatif-box" }, toggle, panel)))));
 
     function typed(which, k, raw, final) {
       const v = readValue(rc, k, raw, st.unit), input = inputs[which][k];

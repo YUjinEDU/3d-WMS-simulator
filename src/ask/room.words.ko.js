@@ -82,7 +82,7 @@
   round: (n, orders, len) => `선은 파일에 실제로 있는 한 바퀴입니다: 주문 ${orders}건, ${len} 걷습니다.`,
   roundThen: (len) => `바꾼 창고에서 같은 바퀴: ${len}.`,
   roundNone: "이날 주문은 모두 한 사람이 한 번에 나르는 양보다 커서, 한 바퀴를 그리지 않습니다.",
-  key: { packing: "포장대", metre: "1m", seldom: "주문이 드문 상품", often: "잦은 상품", empty: "빈 자리" },
+  key: { packing: "포장대", metre: "1m", feet: (n) => `${n}ft`, seldom: "주문이 드문 상품", often: "잦은 상품", empty: "빈 자리" },
   thenHead: "바꾸면 어떻게 될까?",
   ready: { aisle: "통로 하나 더, 대신 짧게", wider: "더 넓은 통로", sellers: "잘 팔리는 상품을 포장대 옆으로", closedUp: "상품을 포장대 쪽으로 모으기" },
   asNow: "지금 창고대로",

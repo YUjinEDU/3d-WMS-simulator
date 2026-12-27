@@ -322,6 +322,22 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
 }
 for (const [loc, unit] of [["en-US", "ft"], ["en-GB", "m"], ["es-419", "m"], ["my-MM", "ft"], ["en-Latn-US", "ft"], ["en-LR", "ft"], ["", "m"], [null, "m"], ["en-USA", "m"], ["usa", "m"]]) ok(Room.unitOf(loc, "en") === unit, `unit of ${loc}`);
 
+// ---------- the words in the drawing, narrowest room to widest ----------
+// "Packing" is written only inside the walls (its width from its letters, measured on the screen by scripts/e2e/room.js), and
+// the scale bar stands in the margin left of packing: 1 m, or 5 ft (3 ft where 5 does not fit) with its words, never beyond
+// the drawing's edge. The narrowest rooms of the range are one aisle of 1.2 and of 1.5 m (2.2 and 2.5 m, 7.2 and 8.2 ft, wide).
+for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) for (const unit of ["m", "ft"]) {
+  const em = [...W.key.packing].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 1 : c === " " ? 0.3 : 0.58), 0), kept = [];
+  for (const r of [[L.aisles[0], L.bays[0], L.aisleWidthM[0]], [1, 10, 1.5], [2, 8, 1.5], [6, 8, 1.5], [L.aisles[1], L.bays[1], L.aisleWidthM[1]]]) {
+    const st = { unit, now: { aisles: r[0], bays: r[1], widthM: r[2], levels: 4, perShelf: 6, carry: null, pace: null }, where: "unknown", change: {} };
+    const d = Room.modelOf(lab, W, lang, st, null).now.drawing, fs = d.font, x0 = d.walls.x + d.wall / 2, x1 = d.walls.x + d.walls.w - d.wall / 2, l = d.label, b = d.bar;
+    ok(!l || (l.anchor === "end" ? l.x - em * fs >= x0 && l.x <= x1 : l.x >= x0 && l.x + em * fs <= x1) && l.y - fs >= d.strip.y, `${lang} ${unit} ${r.join("x")}: "${W.key.packing}" beyond the walls`);
+    kept.push(!!l);
+    ok(b.x + b.len <= x0 - d.wall && b.x - 0.05 >= 0 && b.len === (unit === "ft" ? b.ft * 0.3048 : 1) && (unit === "m" || [3, 5].includes(b.ft)), `${lang} ${unit} ${r.join("x")}: the bar ${b.x} + ${b.len} (${b.ft} ft) not in the margin left of the walls at ${x0}`);
+  }
+  ok(!kept[0] && kept[2] && kept[3] && kept[4], `${lang} ${unit}: "${W.key.packing}" left out or kept where it should not be: ${kept}`);
+}
+
 // ---------- one round ----------
 {
   // On every trip of the example and of two days, in rooms of each size: the drawn way is as long as the count's.
@@ -442,8 +458,9 @@ function timing() {
   // What the form adds to a visit when it is plugged in, before compression (roomlab.js, the count, comes on top: about 105 KB built).
   // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps;
   // 69,000 for the button that makes room for the file's products and the people button that waits for it; 70,000 (2026-12-27)
-  // for "Try a change" (whatIf) and the changed room's people button; 74,000 (2026-12-27) for the question how fast people pick.
-  ok(bytes[0] + bytes[1] < 74000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 74,000`);
+  // for "Try a change" (whatIf) and the changed room's people button; 74,000 (2026-12-27) for the question how fast people pick; 76,000
+  // (2026-12-27) for "Packing" written only inside the walls, the bar in feet and the notes under the drawing.
+  ok(bytes[0] + bytes[1] < 76000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 76,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
   console.log(`test_ask_room: ${checks} checks passed`);
 }

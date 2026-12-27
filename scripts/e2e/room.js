@@ -76,6 +76,7 @@ const STATES = [
   ["feet", "?file=example", "unit:ft", "some"],
   ["widest", "?file=week&room=LIMITS-MAX", null, "some"],
   ["smallest", "?room=LIMITS-MIN", null, "some"],
+  ["narrowest-ft", "?file=example&room=1-12-1.5-4-6-ft-u", null, "some"],
   ["ko-example", "?file=example&lang=ko", "ready:0", "some"],
   ["ko-week", "?file=week&lang=ko", "where:beside-packing ready:1", "some"],
   ["candles", "?file=candles&room=4-3.6-1.2-3-6-m-u", null, "all"],
@@ -160,6 +161,12 @@ else (async () => {
       if (small) wrong.push(`${label}: ${small} buttons smaller than 44 px`);
       const touch = await ev(touching);
       if (touch) wrong.push(`${label}: ${touch}`);
+      // "Packing" inside the walls, the scale bar's words inside the drawing.
+      const outside = await ev(`[...document.querySelectorAll('svg.rm-plan')].filter((s) => s.closest('figure').offsetParent !== null).map((s) => {
+        const p = s.querySelector('.rm-pack'), f = s.querySelector('.rm-floor').getBoundingClientRect(), b = s.querySelector('.rm-bar text').getBoundingClientRect(), r = p && p.getBoundingClientRect(), e = s.getBoundingClientRect();
+        return (r && r.width > 0 && (r.left < f.left - 0.5 || r.right > f.right + 0.5) ? 'Packing beyond the walls ' : '') + (b.width > 0 && b.left < e.left - 0.5 ? 'the bar words beyond the drawing' : '');
+      }).filter(Boolean).join('; ')`);
+      if (outside) wrong.push(`${label}: ${outside}`);
       const plans = await ev("document.querySelectorAll('svg.rm-plan').length");
       assert.equal(plans, 2, `${label}: ${plans} drawings`);
       assert.deepEqual(errors, [], `${label}: console or CSP errors`);
@@ -205,6 +212,13 @@ else (async () => {
       const s = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(dir, `sticky-${w}-${scheme}.png`), Buffer.from(s.data, "base64"));
       shots++;
+    }
+    // The notes of the drawing (the floor, the shades, what cannot be drawn): under it from 840 px of the part, after the steps on a phone.
+    for (const w of [360, 1440]) {
+      await open("?file=example", w, "light");
+      const at = await ev("(() => { const r = (c) => document.querySelector(c).getBoundingClientRect(), s = r('.rm-stage'), n = r('.rm-small'), t = r('.rm-steps'); return [n.top - s.bottom, Math.abs(n.left - s.left), n.top - t.bottom].map(Math.round).join(' '); })()");
+      const [below, across, afterSteps] = at.split(" ").map(Number);
+      if (w === 1440 ? !(below >= 0 && across <= 2) : !(afterSteps >= 0)) wrong.push(`notes ${w}: ${below} px under the drawing, ${across} px across, ${afterSteps} px after the steps`);
     }
     // en-US: feet; the address in metres decides over it.
     await open("?file=example&locale=en-US", 360, "light");
