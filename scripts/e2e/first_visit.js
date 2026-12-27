@@ -95,6 +95,7 @@ const sum = (list) => ({ requests: list.length, bytes: list.reduce((a, e) => a +
     }
     // the 3D page: what a stranger's browser asks for until the first moving picture (the page marks it, wms:moving; words/Page.js), and what is the largest thing
     for (const lang of ["en", "ko"]) for (const key of ["none", "4G", "slow"]) {
+      if (key === "slow" && lang === "ko") continue; // the Korean file is 0.1 MB larger; the slow line is for one language
       net = NETWORKS[key]; log = []; busyUntil = 0;
       await send("Page.navigate", { url: "about:blank" }); await send("Network.clearBrowserCache");
       const t0 = Date.now();

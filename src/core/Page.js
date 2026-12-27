@@ -90,6 +90,8 @@ export default class Page {
     narrow();
     const { named, list: wantList } = depotFromAddress(location.search);
     if (wantList) { byId("FirstLoad")?.remove(); this.listScene.style.display = "flex"; return; }
+    // One way in. The welcome plays the dataset's first day in the default warehouse (class-based, the one a visitor's own day needs too);
+    // "Watch this day in 3D" (docs/design/see-your-day.md) will take the same way in and swap the welcome for the visitor's day at this one place.
     this.open(named || DEFAULT_DEPOT, { welcome: !named });
   }
 
@@ -239,6 +241,7 @@ export default class Page {
     const sim = this.simulator, timeline = sim.timeline, panel = timeline.panel;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     sim.goWelcome();
+    mark("built"); // the scene is there; what follows until "warm" is the ten minutes of the day
     panel.querySelector("[data-play]").click(); // Play, as the visitor's own press (a recording holds it as that)
     timeline.update(WARM_SECONDS);
     this.startedAt = timeline.sim.simTime;

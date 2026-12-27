@@ -595,6 +595,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .footwear .fw_welcome .line { font-weight:650; font-size:15px; }
 .footwear .fw_welcome .note { margin-top:4px; font-size:12.5px; color:#565752; }
 .footwear .fw_welcome .go { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:10px; }
+.footwear .fw_welcome .primary, .footwear .fw_bigplay { font-family:inherit; }
 .footwear .fw_welcome .primary { background:#ba410f; border-color:#ba410f; color:#fff; font-weight:600; padding:6px 12px; border-radius:4px; }
 .footwear .fw_welcome .primary:hover { background:#a13509; color:#fff; }
 .footwear .fw_welcome a { color:#a93a0c; font-weight:600; font-size:13px; text-underline-offset:3px; }
