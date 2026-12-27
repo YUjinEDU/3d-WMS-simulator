@@ -431,7 +431,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
-  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|times|times\.words\.(en|ko)|take|take\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|watch|times|times\.words\.(en|ko)|take|take\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -532,6 +532,12 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     win.localStorage = { setItem() { throw new Error("QuotaExceededError"); } }; went.length = 0;
     watch.listeners.click[0](); await settle();
     ok(doc.getElementById("ask-watch-note").textContent === EN.watchBlocked && !went.length, "page: storage refused or full is said, and the page stays");
+    // "Show me in 3D" under the why answer: days/why.json under the key, then the 3D page; the moment is in the payload
+    const show = find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.whyShow);
+    ok(!!show && JSON.parse(fs.readFileSync(path.join(ASK, "days/why.json"), "utf8")).moment.kind === "start", "page: the why answer offers Show me in 3D, and its day has a moment");
+    kept[key] = undefined; went.length = 0; win.localStorage = { setItem(k, v) { kept[k] = v; } };
+    show.listeners.click[0](); await settle();
+    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/why.json"), "utf8") && went.join() === "http://site.test/3d/?lang=en", `page: Show me in 3D leaves days/why.json under the key and opens the 3D page (${went})`);
     ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
     ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });

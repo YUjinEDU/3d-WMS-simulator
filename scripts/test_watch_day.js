@@ -78,8 +78,8 @@ const store = (init = {}) => { const m = new Map(Object.entries(init)); return {
   });
 
   check("the answer page's own copy of the key is the key (page.js is a plain script and cannot require it)", () => {
-    const page = fs.readFileSync(path.join(__dirname, "../src/ask/page.js"), "utf8"), engine = fs.readFileSync(path.join(__dirname, "../src/ask/engine/index.js"), "utf8");
-    assert.ok(page.includes(`const DAY_KEY = ${JSON.stringify(KEY)};`), "src/ask/page.js DAY_KEY is not " + KEY);
+    const page = fs.readFileSync(path.join(__dirname, "../src/ask/watch.js"), "utf8"), engine = fs.readFileSync(path.join(__dirname, "../src/ask/engine/index.js"), "utf8");
+    assert.ok(page.includes(`const DAY_KEY = ${JSON.stringify(KEY)};`), "src/ask/watch.js DAY_KEY is not " + KEY);
     assert.ok(/AskEngine = \{[^}]*\bcanWatch\b[^}]*\bwatch\b/.test(engine), "AskEngine has no canWatch and watch");
   });
 
@@ -121,6 +121,54 @@ const store = (init = {}) => { const m = new Map(Object.entries(init)); return {
       assert.equal(card.element.dataset.end, "matched"); assert.match(line.textContent, /12:22/); assert.match(note.textContent, /12:24/);
       card.finish({ matched: false, clock: "12:30", minute: 293, said: null });
       assert.equal(card.element.dataset.end, "mismatch"); assert.doesNotMatch(line.textContent, /12:30/, "no claim when it did not match"); assert.equal(note.textContent, "");
+    });
+  }
+  // ---- the third answer, "Why are we late?": "Show me in 3D" opens the same kind of day from a moment
+  const whyText = fs.readFileSync(path.join(ROOT, "src/ask/days/why.json"), "utf8"), whyCli = JSON.parse(fs.readFileSync(path.join(ROOT, "src/ask/answers/cli/why.json"), "utf8"));
+  const whySeen = readDay(whyText, versions), peak = whyCli.decision.stretch.peak;
+  check("days/why.json is the why answer's try made again, with the moment inside its stretch", () => {
+    const { buildWhy } = require("../src/ask/make/whyday");
+    assert.equal(buildWhy({ file: "src/ask/examples/footwear-2023-01-12.csv", answer: whyCli, deadline: "12:30" }) + "\n", whyText.replace(/\r\n/g, "\n"));
+    assert.ok(whySeen.ok, whySeen.sentence);
+    assert.deepEqual(whySeen.crew, { pickers: whyCli.ctx.question.pickers, packers: whyCli.ctx.question.packers });
+    assert.deepEqual([whySeen.moment.kind, whySeen.moment.place, whySeen.moment.tick, whySeen.moment.deadline], ["start", null, peak.tick, whyCli.ctx.question.deadlineMin]);
+    const s = whyCli.decision.stretch;
+    assert.ok(peak.sec >= s.fromSec && peak.sec <= s.toSec, "the moment is inside the stretch");
+    assert.equal(seen.moment, null, "an old payload has no moment and opens as before");
+  });
+  check("at the moment the sim counts what waits, and the day goes on to the try's end as the answer's try", () => {
+    const sim = create(whySeen.initial, whySeen.day), rec = new Recording(sim, whySeen.initial.strategy);
+    const t0 = process.hrtime.bigint();
+    rec.commands = playTo(sim, whySeen.file, whySeen.moment.tick).commands;
+    const sec = Number(process.hrtime.bigint() - t0) / 1e9;
+    assert.equal(sim.tickCount, whySeen.moment.tick);
+    const now = own.momentNow(sim, whySeen.moment, null);
+    // the lab counted the late orders that wait at once; the sim counts every order that waits, which are at least those
+    assert.ok(now.count >= peak.count, `${now.count} orders wait in the sim, the lab's late ones were ${peak.count}`);
+    assert.equal(now.out, now.of, "both pickers are out when orders wait for a picker");
+    for (const lang of ["en", "ko"]) { setLang(lang); const line = own.momentSentence(whySeen, now); assert.ok(line.includes(String(now.count)) && /\d\d:\d\d/.test(line) && !/day\./.test(line), line); console.log(`     ${lang}: ${line}`); }
+    setLang("en");
+    console.log(`     played to the moment (tick ${whySeen.moment.tick} of ${whySeen.file.endTick}) in ${sec.toFixed(1)} s of this Node`);
+    rec.stopAt = whySeen.file.endTick;
+    while (sim.tickCount < whySeen.file.endTick) rec.advance(sim, 0.25 * 40, false);
+    assert.equal(endOf(sim, whySeen).matched, true, "the day shown from the moment ends where the answer's try ended");
+  });
+  check("a moment that is not inside the try is not opened", () => {
+    const bad = (m) => readDay(JSON.stringify({ ...JSON.parse(whyText), moment: m }), versions);
+    assert.equal(bad({ tick: whySeen.file.endTick, kind: "start", place: null, deadline: null }).ok, false);
+    assert.equal(bad({ tick: 5, kind: "roof", place: null, deadline: null }).ok, false);
+    assert.equal(bad({ tick: 5, kind: "aisle", place: 7, deadline: null }).ok, false);
+    assert.equal(bad({ tick: 5, kind: "aisle", place: "A-12", deadline: null }).ok, true);
+  });
+  for (const lang of ["en", "ko"]) {
+    check(`the card of a day with a moment says from when, what the answer found, how far it is and what waits (${lang})`, () => {
+      setLang(lang);
+      const card = own.dayCard(whySeen, { again() {} }), [, line, note, see] = card.element.children;
+      assert.match(line.textContent, /\d\d:\d\d/); assert.match(note.textContent, /12:30/);
+      assert.doesNotMatch(line.textContent + note.textContent, /day\./, "a key name where a sentence should be");
+      card.seeking(0.43); assert.equal(see.hidden, false); assert.match(see.textContent, /43/);
+      card.seen({ kind: "start", count: 31, out: 2, of: 2, busy: 0, place: null }); assert.match(see.textContent, /31/);
+      card.finish({ matched: true, clock: "14:54", minute: 440, said: null }); assert.equal(see.hidden, true);
     });
   }
   setLang("en");

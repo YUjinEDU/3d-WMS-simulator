@@ -148,6 +148,8 @@
 
   whyHead: (n) => `And if you stay at ${n} picker${n === 1 ? "" : "s"}?`,
   whyIntro: (n, deadline) => `The same day with ${n} picker${n === 1 ? "" : "s"}, every order due by ${deadline}: which orders are late, and where their time went.`,
+  whyShow: "Show me in 3D",
+  whyShowHint: "Opens the 3D warehouse at the minute most of these orders wait.",
   whyAssumed: "What this answer assumed",
 
   shelvesHead: "What if I move my shelves?",
