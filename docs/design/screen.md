@@ -14,7 +14,7 @@ below. The 3D view comes last: it makes the answer believable, it is not the rea
 ## Layout (one column on a phone, two from 900 px)
 
 The visitor's own file is on the first screen: at 1440x900 the answer, its chart and the drop zone are all in view
-(`scripts/e2e/ask.js` checks it, and that on a phone the drop zone comes right after the chart).
+(`scripts/e2e/ask.js` checks it, and that on a phone the example's day played through comes right after the chart, and the drop zone right after it).
 
 1. **Answer** (left column; top on a phone). A label says whose orders these are ("Example: one day of a shoe
    warehouse"). Small, above the headline: "Your file was read as: order number = …, product = …", with a closed
@@ -29,14 +29,14 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What both days assume is said
    once; what differs (the day sentence) under the day's title. A table per day is under "About this answer". The day
    select and the buttons come after the charts and offer "a normal day and the busiest day" (chosen) and each day. At 1440x900 the headline, the first day's chart and the drop zone are in view.
-2. **Your own orders** (right column; after the chart on a phone). The heading and the line that the file is read on
+2. **Your own orders** (right column; after the day played through on a phone). The heading and the line that the file is read on
    this computer and sent nowhere, the drop zone (also a button that opens the file picker), then what a file needs,
    an optional deadline and a "paste rows" box. Without the engine (`engine.js` not built or not loaded), the stand-in
    answers and a line before the drop says that own files cannot be played through yet.
-3. **The day played through** (`#ask-race`, under the answer; after the drop zone on a phone). Three small plans of the
+3. **The day played through** (`#ask-race`, under the answer; on a phone too, before your own orders: the three plans stay side by side at 360 px, the comparison at one glance). Three small plans of the
    warehouse side by side under one clock: one picker fewer than the answer, the answer, one more, each with the answer's
    packers. Pickers move as dots, a ring when they wait, a grey dot when they have nothing to do; a bar under each plan fills
-   with the orders packed, and a plan stops with a check and its finish beside the answer's. The three plans show one try (the
+   with the orders packed, and a plan stops with a check and its finish beside the answer's, on a plate over the faded plan (below 600 px only "+79 min"). The three plans show one try (the
    same day drawn for the three crews); the answer above is the mean of three, so the caption says which try it is (the one
    whose finishes lie nearest to the means, the answer's crew counted twice) and gives both times when the try and the mean
    differ by 3 min or more; a crew the answer tried on another try only is said to be played on this one. Play, pause, a

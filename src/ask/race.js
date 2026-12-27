@@ -39,7 +39,7 @@
     const finish = (c) => (data.origin === null ? W.duration(c.packedAt) : clock(o + c.packedAt));
     const rooms = data.crews.map((c) => {
       const d = Math.round(c.packedAt) - Math.round(a.packedAt);
-      return { pickers: c.pickers, answer: c === a, finish: finish(c), versus: c === a ? null : d > 0 ? W.raceLater(d, a.pickers) : d < 0 ? W.raceEarlier(-d, a.pickers) : W.raceSame(a.pickers) };
+      return { pickers: c.pickers, answer: c === a, finish: finish(c), versus: c === a ? null : d > 0 ? W.raceLater(d, a.pickers) : d < 0 ? W.raceEarlier(-d, a.pickers) : W.raceSame(a.pickers), short: c === a ? null : W.raceShort(d) };
     });
     const mean = a.mean === null ? null : data.origin === null ? W.duration(a.mean) : clock(o + a.mean), off = a.mean === null ? 0 : Math.abs(a.packedAt - a.mean);
     const extra = data.crews.filter((c) => !c.tried).map((c) => c.pickers);
@@ -60,13 +60,14 @@
 
     const clockEl = el("p", { class: "raceclock", "aria-hidden": "true" }, show(start));
     const views = rooms.map((r, k) => {
-      const canvas = el("canvas", { "aria-hidden": "true" }), at_ = el("b", { class: "at" }), vs = el("span", { class: "vs" });
-      const done = el("div", { class: "done", hidden: "" }, el("span", { class: "check", "aria-hidden": "true" }), at_, vs);
+      const canvas = el("canvas", { "aria-hidden": "true" }), at_ = el("b", { class: "at" }), vs = el("span", { class: "vs" }), vsShort = el("span", { class: "vs short" });
+      const done = el("div", { class: "done", hidden: "" }, el("span", { class: "check", "aria-hidden": "true" }), el("span", { class: "plate" }, at_, vs, vsShort)); // a plate: the words stay readable over the plan
       const count = el("span", { class: "count" }), packed = el("span", { class: "packed" }), came = el("span", { class: "came" });
       const node = el("div", { class: `room${r.pickers === data.answer ? " chosen" : ""}` }, el("div", { class: "map" }, canvas, done),
         el("p", { class: "crew" }, el("b", null, W.pickers(r.pickers)), count), el("div", { class: "bar", "aria-hidden": "true" }, came, packed));
       at_.textContent = said.rooms[k].finish;
       vs.textContent = said.rooms[k].versus || "";
+      vsShort.textContent = said.rooms[k].short || ""; // narrow screens: "+79 min"
       return { r, canvas, done, count, packed, came, node };
     });
     const range = el("input", { type: "range", min: String(start), max: String(end), step: "30", value: String(start), "aria-label": W.raceTime });
@@ -109,7 +110,7 @@
         else if (p.state === "wait") { g.strokeStyle = C.wait; g.lineWidth = 2 * dpr; g.arc(X(p.x), Z(p.z), 4.5 * dpr, 0, 7); g.stroke(); g.beginPath(); g.fillStyle = C.wait; g.arc(X(p.x), Z(p.z), 1.8 * dpr, 0, 7); g.fill(); }
         else { g.fillStyle = C.trip; g.arc(X(p.x), Z(p.z), 4 * dpr, 0, 7); g.fill(); }
       }
-      if (s.done) { g.globalAlpha = 0.78; g.fillStyle = C.veil; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; }
+      if (s.done) { g.globalAlpha = 0.9; g.fillStyle = C.veil; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; }
     }
     function drawAt(time) {
       t = Math.max(start, Math.min(end, time));

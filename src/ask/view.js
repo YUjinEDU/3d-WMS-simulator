@@ -161,16 +161,15 @@
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
       el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline)), lang),
       el("main", null,
-        // The answer, then the visitor's own file (beside it from 900 px, right after the chart on a phone), then the rest.
+        // The answer, the day played through (race.js, mounted by page.js), then the visitor's own file (beside them from 900 px), then the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),
+        el("div", { id: "ask-race", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
           el("h2", { id: "ask-yours" }, W.yoursHead), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
           el("p", null, W.yoursIntro),
           el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
           el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun),
           el("p", null, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),
-        // the day played through (race.js, mounted by page.js): under the answer from 900 px, after the drop zone on a phone
-        el("div", { id: "ask-race", class: "answerslot" }),
         el("div", { id: "ask-more", class: "answerslot" }),
         el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.comingHead),

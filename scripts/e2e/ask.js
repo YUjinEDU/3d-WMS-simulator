@@ -119,8 +119,9 @@ else (async () => {
     }
     assert.deepEqual(wrong, [], "layout");
     // The visitor's own file is on the first screen: at 1440x900 the answer, the chart and the drop zone are all in view;
-    // on a phone the drop zone comes right after the chart (only the end of the answer box between them).
-    const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
+    // on a phone the example's day played through comes right after the chart (only the end of the answer box between them),
+    // and the drop zone right after it.
+    const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['race', '#ask-race'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
     for (const lang of ["en", "ko"]) {
       await open(`?lang=${lang}`, 1440, "light");
       const at = JSON.parse(await ev(where));
@@ -128,8 +129,9 @@ else (async () => {
       for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
       await open(`?lang=${lang}`, 360, "light");
       const phone = JSON.parse(await ev(where));
-      console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, drop zone starts at ${phone.drop.top} px`);
-      assert.ok(phone.drop.top > phone.chart.bottom && phone.drop.top - phone.chart.bottom < 320, `360 px ${lang}: the drop zone is not right after the chart (chart ends ${phone.chart.bottom}, drop at ${phone.drop.top})`);
+      console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, the race ${phone.race.top}-${phone.race.bottom}, drop zone starts at ${phone.drop.top} px`);
+      assert.ok(phone.race.bottom - phone.race.top > 200 && phone.race.top > phone.chart.bottom && phone.race.top - phone.chart.bottom < 320, `360 px ${lang}: the day played through is not right after the chart (chart ends ${phone.chart.bottom}, race ${phone.race.top}-${phone.race.bottom})`);
+      assert.ok(phone.drop.top > phone.race.bottom && phone.drop.top - phone.race.bottom < 320, `360 px ${lang}: the drop zone is not right after the day played through (race ends ${phone.race.bottom}, drop at ${phone.drop.top})`);
     }
     // A file of several days (a real week of the dataset): the headline, the first day's chart and the drop zone on the first
     // screen at 1440x900; where the second day's chart ends is reported.

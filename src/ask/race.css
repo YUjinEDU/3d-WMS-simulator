@@ -13,7 +13,10 @@
 .room.chosen .check { background: var(--series); }
 .room .check::after { content: ""; position: absolute; left: 0.55rem; top: 0.3rem; width: 0.35rem; height: 0.7rem; border: solid var(--bg); border-width: 0 0.18rem 0.18rem 0; transform: rotate(45deg); }
 .room .at { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-.room .vs { font-size: 0.75rem; color: var(--muted); line-height: 1.2; }
+.room .plate { display: flex; flex-direction: column; align-items: center; background: var(--panel); border-radius: 6px; padding: 0.1rem 0.4rem; }
+.room .vs { font-size: 0.75rem; color: var(--muted); line-height: 1.2; word-break: keep-all; }
+.room .vs:empty { display: none; }
+.room .vs:not(.short) { display: none; }
 .room .crew { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.4rem; margin: 0.35rem 0 0.2rem; font-size: 0.85rem; }
 .room .count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .room .bar { position: relative; height: 0.4rem; border-radius: 0.2rem; background: var(--line); overflow: hidden; }
@@ -29,4 +32,4 @@
 .racekey .packedKey::before, .racekey .cameKey::before { border-radius: 0.2rem; width: 1rem; height: 0.4rem; }
 .racekey .cameKey::before { background: var(--muted); opacity: 0.45; }
 @media (prefers-color-scheme: dark) { .race { --race-rack: #3e4756; --race-bench: #5a6472; } }
-@media (min-width: 600px) { .raceclock { font-size: 2.6rem; } .room .at { font-size: 1.5rem; } .room .vs { font-size: 0.85rem; } .room .crew { font-size: 0.95rem; } }
+@media (min-width: 600px) { .room .vs:not(.short):not(:empty) { display: block; } .room .vs.short { display: none; } .raceclock { font-size: 2.6rem; } .room .at { font-size: 1.5rem; } .room .vs { font-size: 0.85rem; } .room .crew { font-size: 0.95rem; } }

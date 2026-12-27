@@ -13,6 +13,7 @@
   raceLater: (d, n) => `${d} min later than ${n}`,
   raceEarlier: (d, n) => `${d} min earlier than ${n}`,
   raceSame: (n) => `the same minute as ${n}`,
+  raceShort: (d) => (d === 0 ? "±0 min" : `${d > 0 ? "+" : "−"}${Math.abs(d)} min`),
   raceCaption: (tries, off) => `One of the ${tries} tries, the one nearest to the answer above, which is the mean of all ${tries}${off ? ` (this try ${off.shown}, the mean ${off.mean})` : ""}.`,
   raceExtra: (list) => `The answer tried ${list.join(" and ")} picker${list.length === 1 && list[0] === 1 ? "" : "s"} on another try only; here ${list.length === 1 ? "that crew is" : "they are"} played on this one.`,
   raceSummary: (rows) => `A plan of the warehouse for each crew, played through the day under one clock: ${rows.map(([n, at]) => `with ${n} picker${n === 1 ? "" : "s"} the last order is packed at ${at}`).join(", ")}.`,
