@@ -18,7 +18,8 @@ const { errorWords: roomErrors } = require("../lib/roomWords");
 const { RoomError } = require("../lib/rooms");
 
 // The visitor's room in words, or a refusal of it in words (the rooms tool's words for what readRoom refuses).
-const roomSaid = (e, lang) => { const out = Error(roomPeopleErrors(e, lang) ?? roomErrors(e, lang)); out.usage = e.usage; return out; };
+// out.room: the refusal itself, so the page can say it again in its own words and both languages (src/ask/engine).
+const roomSaid = (e, lang) => { const out = Error(roomPeopleErrors(e, lang) ?? roomErrors(e, lang)); out.usage = e.usage; out.room = e; return out; };
 
 // The day of work assumed, as a question the page can ask (the reader's ask shape, docs/design/workday.md): one entry per option assumed.
 const askOf = (wd) => [["start", "when work starts"], ["cutoff", "when the day's orders close"]].filter(([k]) => wd.assumed[k])
@@ -41,7 +42,7 @@ const PEOPLE = {
     perShoeBox: { enum: PER_SHOE_BOX, description: "How many of your typical item fit in a shoe box (33 x 20 x 12 cm)? 0.5 when it takes two, or 1 to 24 (1 when not given); parcels and cartons hold as many times more" },
     unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
-    room: { type: ["string", "object"], description: 'Your own room instead of the dataset\'s warehouse, typed as the rooms tool\'s --now: "aisles=8 length=12 shelves=5 carry=24" (lengths in m, or 40ft; width=, per-shelf=, products= where products stand, carry= the shoe boxes one person carries on a trip), or an object { aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf, products, carry }' },
+    room: { type: ["string", "object"], description: 'Your own room instead of the dataset\'s warehouse, typed as the rooms tool\'s --now: "aisles=8 length=12 shelves=5 carry=24" (lengths in m, or 40ft; width=, per-shelf=, products= where products stand, carry= the shoe boxes one person carries on a trip, pace= the order lines one person picks in an hour of picking), or an object { aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf, products, carry, pace }' },
     products: { type: "integer", minimum: 1, maximum: 100000, description: "With room: how many different products you keep, if more than the file shows (they stand in between)" },
     lang: { enum: ["en", "ko"], description: "Language of the answer (en, or ko for Korean)" } } },
   async run(input, ctx) {

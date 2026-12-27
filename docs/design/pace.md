@@ -75,3 +75,27 @@ visitor's lines an hour. The engine then adds its own waiting (for orders, for a
 pick it is given is slower than his people's really is, by the share of his hour that was not picking, and the crew comes
 out larger: the error is on the side of too many people, not too few. Breaks are left out on both sides: the form asks for
 the hours of picking, and the engine's breaks (`breakRule`) are not in the hour it is checked on.
+
+## 3. The option `pace=` (2026-12-27)
+
+`pace=` in a room (`people --room`, `why --room`, `rooms --now`, the MCP tools; `pace` in the object form): the order lines
+one person picks in an hour of picking, a number from 1 to 1000. `question.js` (`paceIn`) turns it into `settings.pickSec`
+by section 2 on the day's count, in the room and with the carrier given, and the job carries it; without it the job has no
+`pickSec` and the engine draws as before. Either way `ctx.room.pace` says what was used: the lines an hour given and the
+seconds a pick they give, or the engine's own lines an hour in that room, and the most and least the room allows.
+
+- **Said back.** Given: the lines an hour, the seconds a pick they leave at the shelf in this room with this carrier, and
+  that waiting in the visitor's hour makes the crew err on the side of one too many. Not given: about how many lines an hour
+  the engine's own pace makes here, that it is a guess, and which way the crew moves (more lines an hour, fewer people), with
+  the usual 50 to 100 from shelves. English and Korean; the page's form without the option to type. On the page the
+  sentence is open when it is a guess, as what people carry is.
+- **Refused in words** when the room does not allow it (`paceHigh`, `paceLow`, section 2's bounds): by people, why and rooms,
+  and on the page in both languages (`src/ask/engine` says a refusal found while the day is read in the form's words).
+- **Two days.** A file answered for a normal and a busiest day is the same people: the seconds a pick found on the first day
+  answered (the normal one) are kept for the second, and the sentence says how many lines an hour they make there when it
+  differs by one or more. The bounds are checked on the first day only.
+- **rooms.** The walk does not move with the pace. What does is the time an aisle is in use, in the sentence about one person
+  in an aisle (`--pass no`): at the visitor's seconds a visit (the pace on the first day in the room now, products in no
+  order) instead of the engine's 15.1 s, the same people after the change. `pace=` in `--then` is refused: it is the people's,
+  not the room's.
+- **The page's room object** gets `pace` with the form's question (section 4).

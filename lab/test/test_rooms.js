@@ -224,7 +224,15 @@ test("feet: typed in feet, said back in feet, counted as the same room in metres
   const object = await call("rooms", { file: SHOP, now: { aisles: 4, length: "20 ft", shelves: 3, products: "beside-packing" }, then: { length: "16ft" } }, { baseDir: home });
   assert.deepEqual(object.data, ft.data, "the same room as an object");
   const pass = await ask({ now: `${NOW} products=scattered`, then: "aisles=5 length=4.8", pass: "no" });
-  assert.ok(pass.limit.some((l) => /busiest aisle alone is in use about \d+ minutes a day now and \d+ after/.test(l)));
+  assert.ok(pass.limit.some((l) => /busiest aisle alone is in use about \d+ minutes a day now and \d+ after the change, at 15\.1 s a visit\./.test(l)));
+  // pace=: the visitor's lines an hour as seconds a visit (lab/lib/pace.js), the same people after the change; the walking does not move.
+  const slow = await ask({ now: `${NOW} products=scattered pace=40`, then: "aisles=5 length=4.8", pass: "no" });
+  const at = (r) => Number(/at (\d+\.\d) s a visit/.exec(r.limit.find((l) => /busiest aisle/.test(l)))[1]);
+  assert.ok(at(slow) > 15.1 && slow.limit.some((l) => /s a visit \(your 40 lines an hour\)/.test(l)), slow.limit.join("\n"));
+  assert.deepEqual(slow.data.rules.map((r) => r.pct), pass.data.rules.map((r) => r.pct), "pace= moves no walking");
+  assert.ok(slow.data.rules[0].busiest.now.mean > pass.data.rules[0].busiest.now.mean, "slower people: the busiest aisle in use longer");
+  await assert.rejects(ask({ now: `${NOW} pace=900`, then: "aisles=5" }), /900 order lines an hour cannot be picked in this room/);
+  await assert.rejects(ask({ now: NOW, then: "aisles=5 pace=60" }), /How fast people pick is the same before and after/);
 });
 
 test("the command line --json and the MCP server give the same JSON", async () => {

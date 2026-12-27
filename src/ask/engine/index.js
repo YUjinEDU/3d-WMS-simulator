@@ -99,7 +99,10 @@ async function ask(file, options, onProgress) {
   const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };
   // A sentence about the file or the question (the reader's, the day's, the deadline's) is a refusal: a plain Error before any trial.
   // Anything else, or anything once trials run, is a fault of the engine, shown as one.
-  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) } : null);
+  // A refusal of the room found while the day is read (people.js roomSaid keeps it as e.room: a pace the room does not allow,
+  // a building it does not fit) is said in the form's words, as one found before (roomRefusal).
+  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds
+    ? (e.room instanceof RoomError ? { ...roomRefusal(e.room), header: headerOf(), ask: [] } : { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) }) : null);
   // The count found the room short of places for the file (roomFill.js "room: ..."): said in both languages, with the way out.
   const tooSmall = (e) => {
     if (!options.room || !/^room: /.test(e.message)) return null;

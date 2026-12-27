@@ -41,7 +41,7 @@ function numberingOf(v) {
   return { way: way ? out : null, gaps };
 }
 
-const ROOM = (what) => ({ type: ["string", "object"], description: `${what}: "aisles=8 length=12 shelves=3 per-shelf=6" (lengths in m, or 40ft), or the same as an object; width= and building=WxD optional, carry= the shoe boxes one person carries on a trip (4), products= says where products stand` });
+const ROOM = (what) => ({ type: ["string", "object"], description: `${what}: "aisles=8 length=12 shelves=3 per-shelf=6" (lengths in m, or 40ft), or the same as an object; width= and building=WxD optional, carry= the shoe boxes one person carries on a trip (4), pace= the order lines one person picks in an hour, products= says where products stand` });
 const ROOMS = {
   name: "rooms", readOnly: true,
   description: "Does changing my room make people walk less? Give an order file, the room as it is and one change (shelves moved, or products moved); counts walking on the file's own days, no simulation. Answers in plain words with the assumptions.",
