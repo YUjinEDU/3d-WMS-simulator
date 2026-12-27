@@ -824,6 +824,33 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
         ok(keep.o.afterThen.textContent === "", `both rooms: another deadline is not compared ("${keep.o.afterThen.textContent}")`);
         win.AskEngine = undefined;
       }, eng);
+      // the visitor's list of where products stand (room.js payload list, thenList): asked beside the room, for a later file too;
+      // for the changed room only when it places there; an answer asked with a list is marked when the list goes
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] }, list = { text: "sku,location\nA,A-01-1", parts: "aisle-bay-level" };
+        stub(win, keep);
+        choose(find, csv("orders.csv")); await settle();
+        id("ask-room-open").listeners.click[0](); await settle();
+        asks.length = 0;
+        const withList = { room: cart, unit: "m", guessed: false, list, then: { ...cart, aisles: 9 } };
+        keep.o.onPeople(withList, "now"); await settle();
+        ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list) && asks.at(-1).options.room.aisles === 7, `list: the people button asks with the list beside the room (${JSON.stringify(asks.at(-1).options.where)})`);
+        keep.o.onPeople(withList, "then"); await settle();
+        ok(asks.at(-1).options.where === undefined && asks.at(-1).options.room.aisles === 9, "list: the changed room without thenList is asked without it");
+        keep.o.onPeople({ ...withList, thenList: true }, "then"); await settle();
+        ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list), "list: the changed room with thenList is asked with it");
+        keep.o.onPeople(withList, "now"); await settle();
+        choose(find, csv("later.csv")); await settle();
+        ok(JSON.stringify(asks.at(-1).options.where) === JSON.stringify(list) && asks.at(-1).f.file.name === "later.csv", "list: a later file is asked with the list too");
+        const mark = () => find((n) => n.attributes && n.attributes.id === "ask-stale");
+        keep.o.onRoom(withList); // the stub's form, mounted again for the new file, said the room without the list
+        ok(!mark(), "list: no mark while the list is the one asked");
+        keep.o.onRoom({ room: cart, unit: "m", guessed: false });
+        ok(!!mark(), "list: the answer is marked when the list goes");
+        keep.o.onRoom({ room: cart, unit: "m", guessed: false, list });
+        ok(!mark(), "list: the mark goes when the list is back");
+        win.AskEngine = undefined;
+      }, eng);
       // 5. the size limit before any reading: a file over it is not read (no text(), no ask()); pasted text too
       await pageRun("?lang=en", async ({ head, find, settle }) => {
         asks.length = 0; texts.length = 0;

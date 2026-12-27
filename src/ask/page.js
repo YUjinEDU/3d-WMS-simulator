@@ -153,7 +153,7 @@
     const due = req.options ? req.options.deadline : deadline();
     if (due === undefined) return;
     // a new file: in the visitor's room once there is one (not in a guess: the form guesses again)
-    request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
+    request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? stepNow.options() : {})), deadline: due } };
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
     // after a newer request (or Back) no step of this one touches the page; resolves to { state, request }

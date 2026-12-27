@@ -57,6 +57,14 @@
       const then = which === "then" && room.then, { carry, pace, ...r } = then || room.room, where = (then && room.thenWhere) || room.where;
       return { ...r, ...(carry && { carry }), ...(pace && { pace }), ...(where && where !== "unknown" && { products: where }) };
     }
+    /** The visitor's list of where products stand, as people takes it (room.js payload list: { text, parts?, numbering?,
+     * columns? }), or null: while the form uses it, and for the changed room only when it places there too (thenList). */
+    function list(which) {
+      const r = page.room();
+      return (r && r.list && (which !== "then" || r.thenList) && r.list) || null;
+    }
+    /** What a later file is asked with in the visitor's room (page.js run). */
+    const options = () => ({ room: people("now"), unit: page.room().unit, ...(list("now") && { where: list("now") }) });
     // the answer's own crew (not a chart row: those may be at other packers) and when its last order is packed, in the form's words
     function crewOf(d) {
       const w = RMW(page.lang()), c = d.crew;
@@ -68,7 +76,7 @@
     // What an answer was asked with besides the room: the same File (or text), deadline, day, columns, day of work.
     const keyOf = (r) => { const { room, unit, where, ...o } = r.options || {}; return { file: r.file, text: r.text, o: JSON.stringify(o) }; };
     const sameAsk = (a, b) => a.file === b.file && a.text === b.text && a.o === b.o;
-    const now = (x) => !!x && JSON.stringify(x.room) === JSON.stringify(people(x.which));
+    const now = (x) => !!x && JSON.stringify(x.room) === JSON.stringify(people(x.which)) && JSON.stringify(x.where || null) === JSON.stringify(list(x.which));
     function sayBoth() {
       const n = asked.now, t = asked.then, w = RMW(page.lang());
       if (both) both.textContent = n && t && w && sameAsk(n.key, t.key) && now(n) && now(t) ? w.bothRooms(n.crew, t.crew) : "";
@@ -81,7 +89,7 @@
       if (old && old.getAttribute && old.getAttribute("id") === "ask-stale") sec.removeChild(old);
       if (!sec || !w || !w.stale || !s.inRoom || !/^(final|running)$/.test(s.kind) || !r || !r.options || !r.options.room) return;
       const which = r.changed ? "then" : "now";
-      if (now({ room: r.options.room, which })) return;
+      if (now({ room: r.options.room, where: r.options.where, which })) return;
       const el = window.AskView.maker(document), again = el("button", { type: "button", class: "secondary" }, w.staleAgain);
       again.addEventListener("click", () => ask(which));
       sec.insertBefore(el("p", { id: "ask-stale", class: "notice", role: "status" }, w.stale, " ", again), sec.firstChild);
@@ -98,12 +106,12 @@
         return;
       }
       if (field) { field.setAttribute("aria-invalid", "false"); hint.textContent = W().roomStep.deadlineHint; }
-      const unit = page.room().unit, room = people(which), changed = which === "then";
+      const unit = page.room().unit, room = people(which), changed = which === "then", where = list(which), w = where ? { where } : {};
       // the answer kept for the line on both rooms, once it is final and for one day
       // the answer run() gives for this request (none when a newer one took over), kept once it is final and for one day
-      const kept = (got) => { const s = got && got.state; if (s && s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, key: keyOf(got.request), room, crew: crewOf(s.answer.decision) }; sayBoth(); };
-      if (own) return void page.run({ ...request, changed, options: { ...request.options, deadline: due, room, unit } }).then(kept);
-      fetch(page.exampleFile).then((r) => r.text()).then((text) => page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit } }).then(kept),
+      const kept = (got) => { const s = got && got.state; if (s && s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, key: keyOf(got.request), room, where, crew: crewOf(s.answer.decision) }; sayBoth(); };
+      if (own) return void page.run({ ...request, changed, options: { ...request.options, where: undefined, deadline: due, room, unit, ...w } }).then(kept);
+      fetch(page.exampleFile).then((r) => r.text()).then((text) => page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit, ...w } }).then(kept),
         (e) => page.show({ label: "yours", inRoom: true, exampleOrders: true, kind: "error", error: e.message }));
     }
     /** A room in the address (?room=, the visitor's own, from a link or a reload): said in step 2 before the form opens. */
@@ -113,6 +121,6 @@
         if (d && !page.room()) page.setRoom({ room: { ...window.AskRoom.formOfRoom(rc, d.room), carry: d.room.carry, pace: d.room.pace }, unit: d.unit || "m", where: d.products });
       }, () => {});
     }
-    return { form, people, ofAddress, mark };
+    return { form, people, list, options, ofAddress, mark };
   };
 })();
