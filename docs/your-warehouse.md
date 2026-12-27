@@ -2,6 +2,9 @@
 
 [한국어](your-warehouse.ko.md)
 
+<!-- Film: npm run film:page (scripts/e2e/film_page.js, CI job film-page, [film:page]); its room and answer are in img/film/page.json. -->
+<img src="img/film/page-room-light-en.webp" alt="The people page with a made-up candle shop: its order file dropped on the page, the room drawn with its people, one aisle more, longer aisles and a cart, then the crews counted, the answer, and the button that plays the day in 3D" width="100%">
+
 You run a small shop or warehouse and have never heard of this tool. You want to know how many people you need, or whether moving
 a shelf would help, and you want the answer to be about **your** room, not about the shoe warehouse of the example.
 This page says what to measure, where to click, what you will see, and what does not fit. The commands are folded away under each

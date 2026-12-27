@@ -74,7 +74,7 @@ const STATES = [
   ["ko-week", "?file=week&lang=ko", "where:beside-packing ready:1", "some"],
   ["candles", "?file=candles&room=4-3.6-1.2-3-6-m-u", null, "all"],
   ["candles-whatif", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:1", "some"],
-  ["candles-sellers", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:2", "all"], // the README's third question (its film: docs/img/film/page-whatif-*)
+  ["candles-sellers", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:2", "all"], // the README's third question
   ["candles-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", null, "all"], // the Korean README's room picture
   ["candles-sellers-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", "ready:2", "all"], // and its changed room
   ["candles-guess", "?file=candles", "carry:basket", "some"],
