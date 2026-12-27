@@ -38,10 +38,10 @@ The e2e scripts, the stale-bundle guard and `scripts/verify.sh` work as before t
 The owner's decision: main is merged once the answer page, the people answer and the README are in, and the page goes on GitHub Pages right after, by hand (`pages.yml`).
 
 - **Every page has a title, a description and a picture for link previews** (Open Graph and `twitter:card summary_large_image`): `scripts/lib/pagesMeta.js` adds them to `/` and `/3d/` when `webpack.config.js` writes `dist/`.
-  The title is the page's own; the description is English (a static tag cannot follow the visitor's language). The picture is `src/static/og.jpg`, 1200 x 630, 126 KB, a crop of the CI appearance picture of the opened warehouse
-  (run 52023960094 of the appearance job, as the answer pictures were); it must stay under 300 KB.
+  The title is the page's own; the description is English (a static tag cannot follow the visitor's language). The picture is `src/static/og.jpg`, 1200 x 630, 126 KB, a crop of a picture the CI appearance job took of the opened warehouse
+  (`en-1440-scene.png`, an earlier run of this branch); it must stay under 300 KB.
 - **Addresses.** A program that reads a preview does not run the page and wants the picture's address in full, which a folder that works under any sub-path cannot know. So the build has two forms:
-  with no `PAGES_BASE_URL` everything is relative (`og.jpg`, `../og.jpg` from `3d/`) and works from any folder; with `PAGES_BASE_URL` (`pages.yml` sets it from `actions/configure-pages`,
+  with no `PAGES_BASE_URL` everything is relative (`og.jpg`, and one folder up from the `3d/` page) and works from any folder; with `PAGES_BASE_URL` (`pages.yml` sets it from `actions/configure-pages`,
   `https://<owner>.github.io/<repository>`) the picture, `og:url`, the canonical link and the links of `404.html` are absolute under it. The build refuses a value that is not an http(s) address.
 - **`404.html`** is served by Pages for any address that is not a file, at that address, so it is self-contained (one inline style, no script) and its two links (the answer page and the 3D page) are the site's address, or `/` when unknown.
   It is English only: nothing under `src/` outside `ko.js` may hold Korean text. `serve.js` still answers a missing file with its own plain 404.
