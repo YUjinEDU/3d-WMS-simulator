@@ -45,8 +45,8 @@ The file is CSV or Excel, one row per order line. Options:
   --deadline 11:30, --start 08:00, --maxPickers 6, ...
                               any field of the tool (people --help lists them)
   --json                      the whole answer as JSON
-  --out answer.txt            the answer into a file (JSON if it ends in .json);
-                              in Windows PowerShell use it, not >, which garbles letters
+  --out answer.txt            the answer into a file (JSON if it ends in .json)
+                              (in Windows PowerShell use this, not >)
   --jobs N                    trials at once, 1 to 5 (3)
 
   ${CMD} --version
