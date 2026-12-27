@@ -67,6 +67,8 @@ differences. It is pure and imports nothing: a key press with 2,000 order rows i
 
 - **Geometry:** the pilot's block (branch `YUjinEDU/product-layout-study`, `floorPlan.js` `BLOCK` and `buildBlockFloor`), its few
   numbers written down once in `PILOT`. A test compares them with the pilot's own as soon as both are in one tree; until then it prints that it skipped.
+  It was run once against that branch's files (`ROOM_COUNT_PILOT=<a copy of its src/core>`): `BLOCK`, the aisle lines, I/O, rack
+  ends, the depth and the order in which products take places agree in all 45 rooms of the test.
 - **Trips** as the engine makes them (`routing.js` `batchStops`, the pilot's tote of 4 units): orders in time order, an order
   larger than a tote cut into totes, next fit. Two differences, both said in the file: a large order is cut along the walk
   (nearest packing first), not in file order; and the day is one wave.
@@ -75,9 +77,10 @@ differences. It is pure and imports nothing: a key press with 2,000 order rows i
   3,600 random trips of 1 to 4 places it is the shortest in 85 %, and 2.2 % longer over all walking (40 % at most on one trip),
   because it visits the aisles in order across the block and never enters one aisle from both ends.
 - **Where products stand:** best sellers by the sales of the file's *other* days, ranked as the pilot ranks places
-  (`blockLayout.js`: distance from I/O, waist-high shelves first); scattered over the whole room by a seed; or a list. In the
-  changed room a listed product keeps its number along the walk (the 40th place from packing stays the 40th). A file of one
-  day cannot say who sells best without hindsight, so best sellers is refused there.
+  (`blockLayout.js`: distance from I/O, waist-high shelves first; ties by units, rows and first sale, the name last); scattered
+  over the whole room by a seed; or a list. In the changed room a listed or scattered product keeps its number along the walk
+  (the 40th place from packing stays the 40th); in a smaller room the last ones close up at its end in the same order. A file
+  of one day cannot say who sells best without hindsight, so best sellers is refused there.
 
 ### How the count was checked
 
@@ -87,8 +90,10 @@ differences. It is pure and imports nothing: a key press with 2,000 order rows i
 - **Published formulas.** Read first-hand: Roodbergen and Vis (2006), *A model for warehouse layout*, IIE Transactions 38,
   799-811: expected aisles visited (eq. 1), S-shape with its turn correction (eqs. 2-3), largest gap (p. 803 and Table 1),
   cross-aisle travel (eqs. 6-7), the middle of the front as the best depot (Theorem 1). Coded in
-  `lab/test/room_count_formulas.js`, they give RV06's printed formula column (Table 2) to 0.1 m in all 22 rows, and the
-  walks coded here give their simulated column (Tables 2 and 3) to 3 %. Hall (1993) was **not** read: only the "Hall" column
+  `lab/test/room_count_formulas.js`, they give RV06's printed S-shape formula column (Table 2) to 0.1 m in all 22 rows and
+  the 11 largest-gap values with the depot at the left that could be read from Table 3 (its formula column came out of the
+  PDF's text out of order), and the walks coded here give their simulated columns (Tables 2 and 3) to 3 %. The papers were
+  found and read by a helper agent; its transcription was checked against the PDF's text (the table rows) and by these numbers. Hall (1993) was **not** read: only the "Hall" column
   RV06 prints is quoted (for 10 m, 7 aisles, 10 places: Hall 103.7 m, their formula 97.7, their simulation 97.4).
   Bartholdi and Hackman, *Warehouse & Distribution Science* (version 0.98.1, chapter 10), was searched in full: it routes by
   the Ratliff-Rosenthal programme and gives no closed form. No published form for the return policy or for midpoint was
@@ -114,10 +119,10 @@ differences. It is pure and imports nothing: a key press with 2,000 order rows i
   full in-and-out there (RV06 p. 802, so second-hand for Hall). The pilot puts I/O on the south one of the two middle aisles
   when there is an even number of aisles; RV06's best depot, and `packingAt: "middle"`, is the middle of the front.
 - **Relations:** equal rooms give exactly 0 under every rule; with the same places, longer aisles and wider aisles never walk
-  less; shuffled rows and renamed products (names that keep their order) change nothing. Two residues are printed, not
-  hidden: product names in another order move best sellers' ties (on a made-up file where 231 of 238 products tie on the
-  other days' sales, by 2.6 %), and with the pilot's I/O a room and its mirror image walk 0.04 % and 0.6 % apart for 6 and
-  8 aisles (equal for odd numbers and for packing in the middle).
+  less; shuffled rows and renamed products whose names keep their order change nothing. The relation fails in two places,
+  printed by the test: names in another order move products that sold exactly alike (on a made-up file 32 of 238 products on
+  the other days: best sellers walks 0.9 % less, scattered 0.2 % more); and with the pilot's I/O a room and its mirror image
+  walk 0.24 % and 0.13 % apart for 6 and 8 aisles (equal for odd numbers and for packing in the middle).
 - **A test that can fail:** three planted errors, each a string in `roomCount.js` changed as it loads
   (`lab/test/mutate_room_count.js`): the front cross aisle left out, one way into an aisle instead of there and back, and
   products placed by the day answered. The cases catch each one.
