@@ -810,6 +810,101 @@ One more of both at 30 min is not taken in any of the 40.
 This measurement was moved behind `people` in the visitor's room (2026-12-27). It is to be run again with
 `people --room` as its tool, on larger days.
 
+### The 18 pairs again (plan fixed 2026-12-27, before the run)
+
+The same 6 days, rooms, 18 pairs, seeds 11001 to 11010, verdicts, margins, classes and budget as the plan above, once for
+both faults: the crew search as it is now (`crew.js` in selkie since 55edbfcf: "little" 15 min, one more of both taken at
+30 min, the chart's packers found on the mean) on the floor with the waiting places fixed. Script:
+`scripts/room_decisions.js --people-count`, `--people --jobs=2`, `--people-report`.
+
+What changes is that each room is asked as a visitor asks `people --room`:
+- **The day is people's.** The room is given as text (`aisles=6 length=7.2 width=1.5 shelves=1 per-shelf=5`, with
+  `products=scattered` where the plan has scattered). So the shop's start and cutoff cut the day, a person carries a tote of
+  4, the products are the file's own, and the question is people's: "little" its default, no deadline, and on a day whose
+  orders are all there at the start people climbs (`crew.js` `climbOf`). That is webshop and single_lines: on people's day
+  their last order arrives at minute 0, where the first run's calendar day had the webshop's orders arrive over the day.
+- **The crew is the one the answer names first**: `decision.shown` pickers and `decision.packers` (on a day that climbs, the
+  first crew named, done within the 480-min workday).
+- **The search is people's loop, run in the script**, not the tool itself. The tool draws a new scattered map in every room
+  it is given (the map is a seeded order of the room's own places), while the plan carries the room now's map over; a first
+  try through the tool mixed the shape of the room with a new draw (on webshop, scattered, one aisle more came out −3.2 % in
+  walking against +2.8 % carried, two fewer −9.4 % against −2.9 %). So the room now is filled as `people` fills it, and the
+  script stops unless its layout is byte for byte the one `people` runs; a changed room is filled from the room now's map
+  carried (`compareRooms` moves, a given list) on the same day, and under best sellers it is checked against `people`'s
+  layout too.
+- **The count's verdict** is `compareRooms` on people's day with a tote of 4. Measured before the run (`--people-count`): every
+  share is the plan's to 0.1 %, so the count's table above stands. *Corrected after the run:* "the plan's" there was the
+  script's own calendar day on today's code, not the table above. Against that table two verdicts differ (below).
+
+Not in this run: the slow case (`companySec` 6), the larger days (footwear, UCI), and a deadline. A day that is not reached
+within the budget is reported as not run.
+
+### The 18 pairs again: the result (2026-12-27)
+
+Run as planned (`scripts/room_decisions.js --people --jobs=2`, at `f6905707`). All 6 days and 18 pairs finished, with no
+run stuck or short: 1,273 trials, 10.1 CPU minutes. Columns as in the first result; the room now's mean finish at its crew
+is in the day's first row.
+
+| Day | Pair | Count | Crew now → changed | At the room now's crew | Simulation | Class |
+|---|---|---|---|---|---|---|
+| webshop, best sellers (climbs; 123.7 min) | one aisle more | +2.0 % now | 1+1 → 1+1 | +1.9 min [+1.4, +2.3], margin 5 | same | count names, simulation none |
+| | wider | +4.9 % now | 1+1 → 1+1 | +1.4 min [+1.2, +1.7] | same | count names, simulation none |
+| | two fewer | −1.0 % same | 1+1 → 1+1 | +0.2 min [−0.3, +0.8] | same | agrees |
+| webshop, scattered (climbs; 127.7 min) | one aisle more | +2.8 % now | 1+1 → 1+1 | −0.3 min [−1.4, +0.8] | same | count names, simulation none |
+| | wider | +7.8 % now | 1+1 → 1+1 | +1.7 min [+1.1, +2.3] | same | count names, simulation none |
+| | two fewer | −2.9 % changed | 1+1 → 1+1 | −0.8 min [−1.6, +0.1] | same | count names, simulation none |
+| morning_peak (241.3 min) | one aisle more | +2.7 % now | 5+2 → 5+2 | +0.3 min [−0.2, +0.7] | same | count names, simulation none |
+| | wider | +6.5 % now | 5+2 → 5+2 | 0.0 min [−0.2, +0.1] | same | count names, simulation none |
+| | two fewer | +2.8 % now | 5+2 → 5+2 | −0.1 min [−0.5, +0.4] | same | count names, simulation none |
+| long_orders (103.2 min) | one aisle more | +2.4 % now | 7+2 → 7+2 | +1.0 min [+0.1, +1.9] | same | count names, simulation none |
+| | wider | +7.3 % now | 7+2 → 7+2 | +0.6 min [−0.3, +1.5] | same | count names, simulation none |
+| | two fewer | −1.2 % same | 7+2 → 7+2 | −0.7 min [−1.9, +0.6] | same | agrees |
+| single_lines (climbs; 399.9 min) | one aisle more | −2.6 % changed | 1+1 → 1+1 | −4.2 min [−7.7, −0.7], margin 8 | same | count names, simulation none |
+| | wider | +7.6 % now | 1+1 → 1+1 | +6.0 min [+5.3, +6.8], margin 8 | same | count names, simulation none |
+| | two fewer | −0.9 % same | 1+1 → 1+1 | −1.9 min [−5.4, +1.6], margin 8 | same | agrees |
+| orders (89.1 min) | one aisle more | +5.6 % now | 3+1 → 3+1 | −0.3 min [−1.0, +0.3], margin 5 | same | count names, simulation none |
+| | wider | +8.3 % now | 3+1 → 3+1 | −0.2 min [−0.7, +0.4] | same | count names, simulation none |
+| | two fewer | −4.1 % changed | 3+1 → 3+1 | −0.4 min [−0.9, +0.1] | same | count names, simulation none |
+
+**Classes:** agrees 3, the count names a winner and the simulation none 15, adds a decision 0, contradicts 0, cannot tell 0.
+
+**The count moved too, not only the simulation** (found in review after the run). The count above is not the first plan's
+table: `--count` at `adc5c82` gives that table exactly, today's code gives the shares of this one. The calendar day and
+people's day agree today to 0.1 %, so the change is in the day itself: a bisection of the count between `adc5c82` and now
+ends in the commits that made one definition of a working day (`27b3483d` "One day of work", `5255d7b2` fillRoom callers
+pass people's start and cutoff; the commits between them do not run, so it cannot split them). webshop's room now walks
+1,628 m where the first plan had 1,240. Two verdicts changed with it:
+
+| Pair | First plan | Now |
+|---|---|---|
+| webshop, best sellers, one aisle more | +1.9 % same | +2.0 % now |
+| webshop, scattered, two fewer | −1.2 % same | −2.9 % changed |
+
+The other 16 move by 0.1 to 1.1 points and keep their verdict. So of the classes: "agrees" went from 4 to 3 because the
+count moved on those two webshop pairs (both are now "count names, simulation none"), and the simulation's one change is
+long_orders, two fewer, from "adds a decision" to "agrees".
+
+**What it says.**
+- **The one added decision of the first run is gone.** On long_orders, two fewer, both rooms now need 7+2, and every room of
+  every day needs the same crew as its room now. With the crew search fixed, the simulation never names a different crew for
+  a different shape of these rooms.
+- **The finish follows the walking in its direction where the walking is long, but stays inside the margin.** The clearest
+  are single_lines (one picker for the whole day): one aisle more, 2.6 % less walking, finishes 4.2 min earlier, and wider,
+  7.6 % more walking, 6.0 min later, both with intervals clear of zero and inside the margin of 8 min (2 % of 400 min). On
+  the days bound by their arrivals (morning_peak, orders) nothing moves more than 0.4 min.
+- **So the first result stands, now on people's own day and search:** the page counts, answers at once, and offers the
+  simulation as the second step. What walking says does not reach the crew on these days; it reaches the finish by a few
+  minutes, and only for one person working the day alone.
+- **People's day is not the calendar day.** On webshop and single_lines every order is there at the start, so people climbs
+  and names the fewest crew that is done within 480 min (1+1), where the first run named the knee (single_lines 7+7). That
+  is a different question with a different answer, not a change of the rooms. orders went from 5+2 to 3+1 without climbing
+  (the knee, bound by its arrivals); whether people's day, the tote of 4 or the 15-min rule did that, this run does not
+  separate.
+
+**Weak.** As the first run: small days, people pass freely (`companySec` 0), one map a scattered day, no deadline; the slow
+case and the larger days are still not run. single_lines' wider pair is 6.0 min against a margin of 8: on a longer day of one
+person, walking of 8 % would cross it.
+
 ## Decided at the merge of the count (2026-12-27)
 
 - **Packing point:** where the engine has it (`packingAt: "pilot"`), so that the count and the simulation of step 5 are about the same room. The price, 0.1 to 0.2 % between a room and its mirror image with an even number of aisles, is far below the margin.
@@ -1255,6 +1350,61 @@ move it. `test_people_where.js` checks one code of each of the three lists by ha
 
 The list it gives `ask()` places every product where the command line's input places it (checked on the three lists).
 `src/ask/room.js` is not touched: the field is built there from this shape.
+
+### Does the list move the crew? (measured 2026-12-27, before any promise on the page)
+
+`node scripts/room_lists.js --week week.csv` (its header has the method, fixed before the first run). `people --room` runs
+as it comes: crews 1 to 8, 3 tries, packers found, no deadline. The files are webshop's busiest day, single_lines' one day
+and the page's example week (its normal and its busiest day). Each file has one room of about twice the places its
+products need:
+- webshop: 3 aisles of 6 m, 2 shelves, 2 products a shelf;
+- single_lines: 4 aisles of 7.2 m, 3 shelves, 3 a shelf;
+- week: 6 aisles of 12 m, 3 shelves, 3 a shelf.
+
+Our rule (no list) is best sellers by the other days beside packing, or scattered for a file of one day. It is compared with
+three lists written by the script, each filling the room in one order:
+- **by sales**: the file's own units, most first, on the places nearest packing. It knows the day answered, so this is its
+  best case.
+- **scattered**: a seeded draw over the whole room.
+- **grouped**: by family, as small shops shelve. Footwear keeps a style's sizes together; webshop goes by SKU number. The
+  families run in the shop's order of places with the free places spread between them.
+
+Each cell: the crew people names (pickers + packers), when the last order is packed at that crew (mean of its 3 tries), and
+the count's walking that day. In brackets, where the crew differs from our rule's: the finish at our rule's pickers, at the
+packers named (a row of the search, whose packers are its chart's).
+
+| File, day | Our rule | By sales | Scattered | Grouped |
+|---|---|---|---|---|
+| webshop, busiest | 1+1, 10:03, 1.0 km | 1+1, 10:03, 1.0 km | 1+1, 10:08, 1.3 km | 1+1, 10:07, 1.3 km |
+| single_lines | 2+1, 341 min, 4.4 km | **1+1**, 395 min (2+1: 341 min), 3.5 km | 2+1, 341 min, 4.6 km | 2+1, 341 min, 4.6 km |
+| week, normal | 3+2, 13:54, 11.9 km | 3+2, 13:54, 7.3 km | 3+2, 13:55, 12.6 km | 3+2, 13:54, 10.2 km |
+| week, busiest | 4+2, 12:26, 12.6 km | 4+2, 12:24, 10.4 km | **5+2**, 12:14 (4+3: 12:44), 18.1 km | **5+2**, 12:13 (4+3: 12:32), 17.3 km |
+
+**What it says.**
+- **Walking moves a lot.** Against our rule it runs from 38 % less to 44 % more.
+- **The crew mostly does not move.** In 9 of the 12 lists the crew is our rule's, and the finish moves by at most 5 min. Nothing moves on webshop or the week's normal day.
+- **On the week's busiest day it moves by one picker.** people searches the pickers at its chart's 3 packers. There a fifth
+  picker saves 36 min with the products scattered and 22 min grouped, more than the 15 min below which one more saves little,
+  so people names 5 (then 2 packers). Under our rule the fifth saves 9 min, and people names 4+2 (by sales too). With the person
+  more, the two lists finish about 12 min before our rule's 4+2 (12:14 and 12:13 against 12:26).
+- **On single_lines the list decides whether one picker manages the day, by a few minutes.** Under our rule, one of the three
+  tries with a single picker does not finish within the 8-hour day. With the products by sales all three finish (348 to
+  475 min), so people names 1 picker; its slowest try is 5 min inside the 480. The crew stays 2+1 for the other two lists.
+
+**So this is mostly about trust and about walking, not about the crew.** The page should say it that way: where the products
+stand changes the walking a lot, the crew only on a busy day and then by one picker. A visitor whose shelves are not as our
+rule guesses should give the list before trusting a crew of a busy day.
+
+**Weak.**
+- One room per file and one draw for scattered.
+- By sales knows the day answered.
+- The crew moves at thresholds: the 15 min "little", and whether a try finishes in the run's hours. A walking difference
+  that crosses one of them moves a whole person; one that does not moves nothing. single_lines' 1+1 by sales hangs on one try
+  5 min inside the day; with other seeds it may not hold.
+- 3 tries, as the page runs.
+
+Found on the way: filled from aisle 1, the grouped list left webshop's third aisle empty. people refuses a list with fewer
+aisles than the room (as `rooms --where` does), so a shop with an empty aisle has to leave it out of the room.
 Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
 
 **The list in the form (2026-12-27, the data; its questions follow).** `api.setList(text, { parts, numbering, columns })`
