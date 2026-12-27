@@ -163,14 +163,19 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
   // is, so the camera never falls behind at any speed; only the turn round eases, over half a second of the screen's time.
   const FOLLOW = { tilt: 0.66, sides: [0.45, -0.45, 0.95, -0.95, 1.6, -1.6, Math.PI], at: 1.0, cut: 1.5 };
   const inside = (x, z) => x > W.west + 0.3 && x < W.east - 0.3 && z > W.north + 0.3 && z < W.south - 0.3;
+  /** Metres from (x, z) to the walls going (dx, dz). */
+  const beyond = (x, z, dx, dz) => Math.min(dx > 1e-6 ? (W.east - x) / dx : dx < -1e-6 ? (W.west - x) / dx : Infinity, dz > 1e-6 ? (W.south - z) / dz : dz < -1e-6 ? (W.north - z) / dz : Infinity);
   function placeFollow(snap, dt = 0) {
     const p = people.poseOf(state.who);
     if (!p) return;
     const d = camera.aspect < 1 ? 4.4 : 3.6, reach = Math.cos(FOLLOW.tilt) * d, behind = p.h + Math.PI;
-    // the side that was used, while it still fits, so the camera does not swap sides at every turn of the person
+    // the side that was used, while it still fits and the room (not a near wall) lies behind the person, so the camera does not swap
+    // sides at every turn; else the first that fits with 3.5 m of room behind the person, else the one with the most
     const order = state.side === null ? FOLLOW.sides : [state.side, ...FOLLOW.sides];
-    let goal = order.find((s) => inside(p.x + Math.cos(behind + s) * reach, p.z - Math.sin(behind + s) * reach));
-    if (goal === undefined) goal = order[0];
+    const fits = order.filter((s) => inside(p.x + Math.cos(behind + s) * reach, p.z - Math.sin(behind + s) * reach));
+    const space = (s) => beyond(p.x, p.z, -Math.cos(behind + s), Math.sin(behind + s));
+    let goal = fits.find((s) => space(s) >= 3.5);
+    if (goal === undefined) goal = fits.length ? fits.reduce((a, b) => (space(b) > space(a) ? b : a)) : order[0];
     state.side = goal;
     const target = behind + goal;
     if (snap || state.az === null) state.az = target;
@@ -298,10 +303,12 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = ans
     const m = player.minute, c = clockOf(m, seen.origin);
     clock.textContent = player.ended ? t("room.done") + " · " + (c || t("room.minute", { min: Math.round(m) })) : c ? t("room.clock", { clock: c }) : t("room.minute", { min: Math.floor(m) });
   }
-  /** Where a picker is: at the packing tables, in the cross way in front of the shelves, or inside an aisle (the follow view's pictures). */
+  /** Where a picker is: at a packing table (within 0.9 m of a staffed one), in the cross way in front of the shelves (or by the waiting
+   *  places), or inside an aisle (the follow view's pictures). */
+  const staffed = f.tables.slice(0, f.staffed);
   function zoneOf(p) {
     if (!p) return null;
-    if (p.x >= f.packing.x0 - 0.3) return "table";
+    if (staffed.some((tb) => Math.hypot(Math.max(tb.x0 - p.x, 0, p.x - tb.x1), Math.max(tb.z0 - p.z, 0, p.z - tb.z1)) < 0.9)) return "table";
     return f.aisles.some((a) => p.x >= a.x0 && p.x <= a.x1 && p.z >= a.z0 && p.z <= a.z1) ? "aisle" : "cross";
   }
   function draw(dt, daySeconds = 0) {
