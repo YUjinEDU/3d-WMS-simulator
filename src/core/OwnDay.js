@@ -91,7 +91,11 @@ const LOCKED = ["[data-pickers]", "[data-packers]", "[data-step]", "[data-releas
 // The comparison, the repeat and the disruption windows read waves.json themselves (a worker): they would compare the dataset's day, not this one.
 const HIDDEN = [".wh_session [data-pane-tab='lab']", ".wh_session [data-pane-tab='fresh']", ".wh_session [data-pane='lab']", ".wh_session [data-pane='fresh']", "[data-disruptions]"];
 
+// Stock accuracy 100 % and no short pick lines say nothing on a day where every product is on its shelf (the tile's own display wins over `hidden`).
+const GONE = [".fw_stats [data-tile='short']", ".fw_stats [data-tile='ira']"];
+
 function lockDay(root = document) {
+  for (const sel of GONE) for (const el of root.querySelectorAll(sel)) el.style.display = "none";
   for (const sel of LOCKED) for (const el of root.querySelectorAll(sel)) { el.disabled = true; el.title = t("day.locked"); }
   for (const sel of HIDDEN) for (const el of root.querySelectorAll(sel)) el.hidden = true;
 }
@@ -100,7 +104,7 @@ function lockDay(root = document) {
  * The card: whose day it is and what the answer said, and after the end how it ended. Returns { element, finish(end) }.
  * home: where the answer page is (the page's base: "./"); again: start the day again.
  */
-function dayCard(seen, { home = "./", again, reduced = false } = {}) {
+function dayCard(seen, { home = "./", again, reduced = false, follows = false } = {}) {
   const card = document.createElement("aside"), close = document.createElement("button"), line = document.createElement("p"), note = document.createElement("p"), go = document.createElement("p");
   card.className = "fw_welcome fw_day";
   card.setAttribute("aria-label", t("day.label"));
@@ -116,7 +120,7 @@ function dayCard(seen, { home = "./", again, reduced = false } = {}) {
   const saidText = () => (s ? " " + t("day.said", { tries: s.tries, mean: finishText(s.mean, s.meanMin), lo: finishText(s.lo, s.loMin), hi: finishText(s.hi, s.hiMin) }) : "");
   const finish = finishText(clock, seen.minute);
   const late = m && m.deadline !== null ? " " + t("day.moment.late", { deadline: finishText(clockOf(m.deadline, seen.origin), m.deadline) }) : "";
-  const openNote = () => (m ? t("day.moment." + m.kind, { place: m.place }) + late : t("day.note", { finish }) + saidText());
+  const openNote = () => (m ? t("day.moment." + m.kind, { place: m.place }) + late : t("day.note", { finish }) + saidText()) + (follows ? " " + t("day.camera") : "");
   note.textContent = openNote() + (reduced ? " " + t("welcome.still") : "");
   const see = document.createElement("p");
   see.className = "see"; see.hidden = true;

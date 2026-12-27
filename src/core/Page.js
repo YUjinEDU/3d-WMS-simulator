@@ -272,10 +272,11 @@ export default class Page {
   ownDay(seen) {
     const sim = this.simulator, timeline = sim.timeline, panel = timeline.panel, moment = seen.moment;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const follows = !reduced && (!moment || moment.kind === "start"); // the camera follows a picker: the day always has somebody moving in the picture
     if (moment) sim.goMoment(moment); else sim.goWelcome();
     mark("built");
     timeline.day = seen;
-    const card = dayCard(seen, { reduced, again: () => timeline.startDay(true) });
+    const card = dayCard(seen, { reduced, follows, again: () => timeline.startDay(true) });
     timeline.onDayEnd = (end) => { card.finish(end); sim.hoverDirty = true; };
     timeline.onDayStart = () => card.reopen();
     if (moment) {
@@ -289,6 +290,7 @@ export default class Page {
     lockDay(document);
     this.simScene.append(card.element);
     timeline.startDay(!reduced);
+    if (follows && !moment) sim.followFirstPicker();
     this.startedAt = timeline.sim.simTime;
     mark("warm");
     if (reduced) this.bigPlay(timeline);
