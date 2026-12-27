@@ -1,0 +1,169 @@
+"use strict";
+// The race film, part 1: the built-in example day (the order file behind src/ask/answers/example.json) run for three crew
+// sizes by the same engine with the same job as the `people` answer (lab/tools/people.js: question.js base(), spec.js freeze,
+// engine.js runJob), and written down as it happens: where each picker is every second, what they are doing, how many orders
+// have come in and how many are packed. race_draw.py turns one try of it into the film.
+//
+//   node scripts/film/race_trace.js [--out DIR] [--numbers FILE] [--crews 2,3,4] [--table 2,3,4,8] [--jobs 2]
+//
+// The crews: one fewer than the answer recommends, the answer, one more (or --crews), each on every seed the answer tried,
+// one process per run, at most --jobs (never more than 2: CLAUDE.md) at a time. DIR (default scripts/film/out, ignored by
+// git) gets race.json, the numbers the film shows, and trace-<crew>.json of the try it shows: the seed whose ends lie
+// closest to the answer's means (the typical try, not the best one). --numbers FILE gets the small table the README quotes:
+// for the shown seed and each --table crew its finish, the minutes the last picker saved (one smaller crew on the same seed is
+// run for it) and the share of time waiting; for the film's crews also the earliest and latest finish over the seeds.
+// Exit 1 when a run is stuck or unfinished, or when the runs do not give the answer's own numbers: a crew's mean, earliest
+// and latest end over the seeds must equal its row of example.json to the tenth of a minute. The film would then show
+// something the answer does not say: make the answer again first (src/ask/make/answers.js), then the film.
+const fs = require("node:fs");
+const path = require("node:path");
+const { fork } = require("node:child_process");
+
+const ROOT = path.resolve(__dirname, "../..");
+const FILE = "src/ask/examples/footwear-2023-01-12.csv";          // the example of the answer page, as example.json's "source" runs it
+const ANSWER = path.join(ROOT, "src/ask/answers/example.json");
+const PACKERS = 4;                                                  // people.js default, as the example was asked
+const EVERY = 4;                                                    // ticks between samples: 1 s of the day
+
+const args = process.argv.slice(2), opt = (name, d) => { const i = args.indexOf(`--${name}`); return i < 0 ? d : args[i + 1]; };
+const OUT = path.resolve(opt("out", path.join(__dirname, "out")));
+const runFile = (crew, seed) => path.join(OUT, "runs", `trace-${crew}-s${seed}.json`);
+
+// The job of one crew, built the way people.js builds it (input: just the file, as example.json's source).
+function jobFor(pickers, seed) {
+  const { freeze, readTextInfo } = require("../../lab/lib/spec");
+  const { floor } = require("../../lab/lib/engine");
+  const { open } = require("../../lab/lib/question");
+  const { warehouse } = floor({ strategy: "CLASS-BASED", layout: null }, {});
+  const q = open(readTextInfo(FILE, ROOT), { file: FILE }, warehouse);
+  if (q.asks.length !== 1 || q.asks[0] !== null) throw Error("the example file is no longer one day; this film shows one day");
+  const day = q.forDay(q.asks[0]);
+  const base = q.base(FILE, day, { packers: PACKERS });
+  return { frozen: freeze({ ...base, pickers, packers: PACKERS, seed }, ROOT), day };
+}
+
+// One run: the engine's own runJob, with its step watched every EVERY ticks; the record is read as people.js reads it.
+function one(pickers, seed, bare) {
+  const { World, runJob } = require("../../lab/lib/engine");
+  const { racksForGrid } = require("../../src/core/sim/movement/rackClearance");
+  const { summarize } = require("../../lab/lib/crew");
+  const cpu = process.cpuUsage(), { frozen, day } = jobFor(pickers, seed);
+  const phases = [], code = (p) => { let i = phases.indexOf(p); if (i < 0) i = phases.push(p) - 1; return i; };
+  const orders = (waves) => waves.reduce((n, w) => n + w[3].length, 0);
+  const samples = [];
+  let world = null, totalOrders = 0;
+  const step = World.prototype.step;
+  World.prototype.step = function traced() { // reads the state after each step and changes nothing
+    step.call(this);
+    const s = this.sim;
+    if (world !== this) { world = this; totalOrders = orders(this.toCome) + orders(s.waves); }
+    if (bare || s.tickCount % EVERY) return;
+    samples.push([
+      Math.round(s.simTime), totalOrders - orders(this.toCome), s.wms.metrics.ordersPacked,
+      s.pickers.slice(0, s.pickerCount).map((p) => [Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100, code(p.phase), this.log.current.has(p.id) ? 1 : 0]),
+      s.packStations.filter((k) => k.enabled).map((k) => (k.activeJob ? 1 : 0)),
+    ]);
+  };
+  let floorPlan = null;
+  const record = runJob(frozen.job, frozen.inputs, (w) => {
+    const s = w.sim, r2 = (v) => Math.round(v * 100) / 100;
+    floorPlan = {
+      racks: racksForGrid(s.traffic).map((r) => [r2(r.x0), r2(r.z0), r2(r.x1), r2(r.z1)]),
+      tables: s.anchors.packTables.slice(0, s.packStationCount).map((t) => [r2(t.x), r2(t.z)]),
+    };
+  });
+  World.prototype.step = step;
+  const sum = summarize(record, day.arrivals, day.pairsOf), used = process.cpuUsage(cpu);
+  const out = { pickers, seed, packers: PACKERS, origin: day.origin, totalOrders, phases, floor: floorPlan, everySec: EVERY / 4,
+    status: record.status, finished: sum.finished, packedAt: sum.packedAt, pickedAt: sum.pickedAt, waitPct: sum.waitPct, unpacked: sum.unpacked,
+    cpuSec: +((used.user + used.system) / 1e6).toFixed(1), samples };
+  fs.mkdirSync(path.dirname(runFile(pickers, seed)), { recursive: true });
+  fs.writeFileSync(runFile(pickers, seed), JSON.stringify(out));
+}
+
+const clock = (min) => { const m = Math.round(min); return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+
+async function main() {
+  const { round, mean } = require("../../lab/lib/stats");
+  const answer = JSON.parse(fs.readFileSync(ANSWER, "utf8")), d = answer.decision, rec = d.recommended;
+  if (!Number.isInteger(rec)) throw Error("the example answer recommends no crew; there is nothing to race");
+  const crews = opt("crews", null)?.split(",").map(Number) ?? [rec - 1, rec, rec + 1];
+  const seedsOf = (c) => answer.trials.filter((t) => t.pickers === c && t.packers === PACKERS).map((t) => t.seed);
+  const seeds = [...new Set(crews.flatMap(seedsOf))].sort((a, b) => a - b);
+  const problems = [];
+  for (const c of crews) if (seedsOf(c).length !== seeds.length) problems.push(`${c} pickers: the answer tried seeds ${seedsOf(c).join(", ") || "none"}, not all of ${seeds.join(", ")}`);
+  if (problems.length) { console.error("race_trace: " + problems.join("; ")); process.exit(1); }
+
+  const jobs = Math.max(1, Math.min(2, Number(opt("jobs", 2)))), started = process.cpuUsage();
+  const queue = crews.flatMap((c) => seeds.map((s) => [c, s]));
+  const runOne = ([c, s, bare]) => new Promise((resolve, reject) => {
+    const child = fork(__filename, ["--one", String(c), String(s), "--out", OUT, ...(bare ? ["--bare"] : [])], { stdio: "inherit" });
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(Error(`${c} pickers, seed ${s}: the run ended with code ${code}`))));
+  });
+  const runAll = () => Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { for (let x; (x = queue.shift());) await runOne(x); }));
+  await runAll();
+
+  const read = (c, s) => JSON.parse(fs.readFileSync(runFile(c, s), "utf8"));
+  const ends = {}, cpu = [];
+  for (const c of crews) {
+    ends[c] = {};
+    for (const s of seeds) {
+      const t = read(c, s);
+      cpu.push(t.cpuSec);
+      if (t.status !== "ok" || !t.finished) problems.push(`${c} pickers, seed ${s}: the run is ${t.status}${t.finished ? "" : ", not finished"}`);
+      ends[c][s] = t.packedAt;
+    }
+    // The answer's own reading of the same tries: crew.js spread(), mean, earliest and latest to the tenth of a minute.
+    const xs = seeds.map((s) => ends[c][s]), got = { mean: round(mean(xs), 1), min: round(Math.min(...xs), 1), max: round(Math.max(...xs), 1) };
+    const row = d.rows.find((r) => r.pickers === c && r.packers === PACKERS);
+    if (!row) problems.push(`${c} pickers: no row in the answer`);
+    else for (const k of ["mean", "min", "max"]) if (got[k] !== row.packed[k]) problems.push(`${c} pickers: the answer's ${k} is minute ${row.packed[k]}, these runs give ${got[k]}`);
+  }
+  // The try shown: the seed whose ends lie closest to the answer's means, over all crews shown.
+  const meanOf = (c) => mean(seeds.map((s) => ends[c][s]));
+  const off = (s) => crews.reduce((n, c) => n + Math.abs(ends[c][s] - meanOf(c)), 0);
+  const shown = Number(opt("seed", seeds.reduce((a, b) => (off(b) < off(a) ? b : a))));
+  // The README's table: more crews on the shown seed only, and the crew one smaller for each, for the minutes it saves.
+  const table = opt("table", null)?.split(",").map(Number) ?? [...crews, 8];
+  const need = [...new Set(table.flatMap((c) => [c - 1, c]))].filter((c) => c >= 1 && c <= 8 && !(crews.includes(c) && seeds.includes(shown)));
+  queue.push(...need.map((c) => [c, shown, true]));
+  const counted = new Set();
+  await runAll();
+  const endAt = (c) => { const t = read(c, shown); if (need.includes(c) && !counted.has(c)) { counted.add(c); cpu.push(t.cpuSec); } if (t.status !== "ok" || !t.finished) problems.push(`${c} pickers, seed ${shown}: the run is ${t.status}`); return t; };
+  const first = read(crews[0], shown), origin = first.origin;
+  for (const c of crews) fs.copyFileSync(runFile(c, shown), path.join(OUT, `trace-${c}.json`));
+  const { user, system } = process.cpuUsage(started);
+  const race = {
+    file: FILE, packers: PACKERS, seeds, seed: shown, origin, originClock: clock(origin), totalOrders: first.totalOrders, recommended: rec, answer: answer.answer,
+    crews: crews.map((c) => ({ pickers: c, packedAt: ends[c][shown], packedClock: clock(origin + ends[c][shown]), waitPct: read(c, shown).waitPct,
+      answerMean: clock(origin + round(meanOf(c), 1)), tries: Object.fromEntries(seeds.map((s) => [s, clock(origin + ends[c][s])])) })),
+    problems, cpuSec: { runs: +cpu.reduce((a, b) => a + b, 0).toFixed(1), parent: +((user + system) / 1e6).toFixed(1) },
+  };
+  fs.writeFileSync(path.join(OUT, "race.json"), JSON.stringify(race, null, 1));
+  const shownMin = (x) => Math.round(origin + x); // the minute a clock shows
+  const numbers = {
+    _: "Written by scripts/film/race_trace.js (npm run film:race) beside the race film; never typed. Times are clock times of the try shown (seed). savedMin: minutes between the clocks shown for one picker fewer and this crew, on the same seed; savedByLastMin: the same before the clocks round it. waitPct: share of the pickers' time spent waiting (the answer's \"Waiting in aisles\"). earliest/latest: over the answer's seeds, for the crews in the film.",
+    file: FILE, seed: shown, seeds, start: clock(origin), recommended: rec, film: crews,
+    crews: table.map((c) => {
+      const t = endAt(c), prev = c > 1 ? endAt(c - 1) : null, row = d.rows.find((r) => r.pickers === c && r.packers === PACKERS);
+      return { pickers: c, finish: clock(origin + t.packedAt), finishMin: round(t.packedAt, 1),
+        savedMin: prev ? shownMin(prev.packedAt) - shownMin(t.packedAt) : null, savedByLastMin: prev ? round(prev.packedAt - t.packedAt, 1) : null, waitPct: round(t.waitPct, 1),
+        ...(crews.includes(c) ? { earliest: clock(origin + Math.min(...seeds.map((s) => ends[c][s]))), latest: clock(origin + Math.max(...seeds.map((s) => ends[c][s]))) } : {}),
+        answerTried: Boolean(row) && seedsOf(c).includes(shown) };
+    }),
+  };
+  // A table crew the answer tried once on this very seed must give its minute too.
+  for (const n of numbers.crews) {
+    const row = d.rows.find((r) => r.pickers === n.pickers && r.packers === PACKERS);
+    if (n.answerTried && row.tried === 1 && n.finishMin !== row.packed.mean) problems.push(`${n.pickers} pickers: the answer's try ends at minute ${row.packed.mean}, this run at ${n.finishMin}`);
+  }
+  if (opt("numbers", null)) fs.writeFileSync(path.resolve(opt("numbers")), JSON.stringify(numbers, null, 1) + "\n");
+  for (const n of numbers.crews) console.log(`table: ${n.pickers} pickers ${n.finish}, saved ${n.savedMin ?? "-"} min, waiting ${n.waitPct} %${n.earliest ? `, ${n.earliest} to ${n.latest}` : ""}`);
+  for (const r of race.crews) console.log(`${r.pickers} pickers: ${Object.entries(r.tries).map(([s, t]) => `seed ${s} ${t}`).join(", ")}; mean ${r.answerMean}`);
+  console.log(`shown: seed ${shown}; CPU ${cpu.reduce((a, b) => a + b, 0).toFixed(1)} s in ${cpu.length} runs`);
+  if (problems.length) { console.error("race_trace: " + problems.join("; ")); process.exit(1); }
+  console.log("same as the example answer: mean, earliest and latest end of every crew");
+}
+
+if (args[0] === "--one") one(Number(args[1]), Number(args[2]), args.includes("--bare"));
+else main().catch((e) => { console.error(e.message); process.exit(1); });

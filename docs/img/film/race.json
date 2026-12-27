@@ -1,0 +1,61 @@
+{
+ "_": "Written by scripts/film/race_trace.js (npm run film:race) beside the race film; never typed. Times are clock times of the try shown (seed). savedMin: minutes between the clocks shown for one picker fewer and this crew, on the same seed; savedByLastMin: the same before the clocks round it. waitPct: share of the pickers' time spent waiting (the answer's \"Waiting in aisles\"). earliest/latest: over the answer's seeds, for the crews in the film.",
+ "file": "src/ask/examples/footwear-2023-01-12.csv",
+ "seed": 3,
+ "seeds": [
+  1,
+  2,
+  3
+ ],
+ "start": "07:37",
+ "recommended": 3,
+ "film": [
+  2,
+  3,
+  4
+ ],
+ "crews": [
+  {
+   "pickers": 2,
+   "finish": "13:34",
+   "finishMin": 357.3,
+   "savedMin": 355,
+   "savedByLastMin": 354.8,
+   "waitPct": 2.8,
+   "earliest": "13:26",
+   "latest": "14:58",
+   "answerTried": true
+  },
+  {
+   "pickers": 3,
+   "finish": "12:20",
+   "finishMin": 282.5,
+   "savedMin": 74,
+   "savedByLastMin": 74.8,
+   "waitPct": 5.8,
+   "earliest": "12:13",
+   "latest": "12:29",
+   "answerTried": true
+  },
+  {
+   "pickers": 4,
+   "finish": "12:13",
+   "finishMin": 275.7,
+   "savedMin": 7,
+   "savedByLastMin": 6.8,
+   "waitPct": 8.8,
+   "earliest": "12:13",
+   "latest": "12:15",
+   "answerTried": true
+  },
+  {
+   "pickers": 8,
+   "finish": "12:05",
+   "finishMin": 267.5,
+   "savedMin": 0,
+   "savedByLastMin": 0.3,
+   "waitPct": 22.8,
+   "answerTried": false
+  }
+ ]
+}
