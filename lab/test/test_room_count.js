@@ -271,7 +271,7 @@ run("the pilot's geometry, when its branch is in this tree", () => {
   const floorFile = path.join(root, "src/core/sim/floorPlan.js"), layoutFile = path.join(root, "src/core/sim/blockLayout.js");
   const plan = require(floorFile);
   if (!plan.buildBlockFloor || !fs.existsSync(layoutFile)) { console.log("     skipped: src/core/sim/floorPlan.js has no buildBlockFloor yet (branch YUjinEDU/product-layout-study is not merged); PILOT is written from it by hand"); return; }
-  for (const k of ["faceDepth", "bayLen", "backCross", "frontCross", "packDepth", "tableFromWall", "unloadFromTable", "tablePitch", "walkway"]) assert.equal(rc.PILOT[k], plan.BLOCK[k], `BLOCK.${k}`);
+  for (const k of ["faceDepth", "bayLen", "backCross", "frontCross", "packDepth", "tableFromWall", "unloadFromTable", "tablePitch", "walkway", "stagingGap", "stagingFromCross"]) assert.equal(rc.PILOT[k], plan.BLOCK[k], `BLOCK.${k}`);
   const { ToteGrid } = require(path.join(root, "src/core/sim/movement/toteGrid.js"));
   const { polylineLength } = require(path.join(root, "src/core/footwear/routing.js"));
   const legs = [];
