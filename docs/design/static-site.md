@@ -11,7 +11,8 @@ Measured 2026-12-27 on the build of this branch.
 | `src/core/footwearLayout.js` | The one reshaping of `footwear.json` + `cad_layout.json` into the layout object (once the body of `/api/GetLayout`). Used by the browser and the tests. |
 | `webpack.config.js` | Writes `footwear-base.json` (what the four depots share, 216 KB) and one `footwear-<STRATEGY>.json` per strategy (about 420 KB each) next to the whole `footwear.json`, which the comparison worker still reads. |
 | `src/core/Page.js` | Lists the four depots itself. Loads one with relative addresses (`fetch("footwear-HYBRID.json")`), and asks for `waves.json` at the same time. |
-| `serve.js` (`npm start`) | Serves `dist/` and nothing else, with the stale-bundle guard. There is no `/api`: the A-J demo depots of the upstream project were removed on 2026-12-27 (`upstream-inventory.md`). |
+| Addresses | `/` is the answer page (`src/ask/index.html`, written to `dist/index.html` with its relative addresses re-based onto `ask/`; its scripts, data and engine stay in `dist/ask/`). `/3d/` is the 3D page (`src/static/index.html` carries `<base href="../">`, so its scripts, styles and data stay at the root of `dist/`). `/ask/` is a forwarder that keeps the query string and the hash. Every address is relative: the same files work at the root of a host, under a sub-path and in the npm package. The two pages link to each other (the 3D page's `./`, the answer page's link to `3d/` made from its own script address). |
+| `serve.js` (`npm start`) | Serves `dist/` and nothing else, with the stale-bundle guard; a folder asked for without its closing slash (`/3d`) is sent on to `/3d/` with the query kept, as every static host does. There is no `/api`: the A-J demo depots of the upstream project were removed on 2026-12-27 (`upstream-inventory.md`). |
 | `.github/workflows/pages.yml` | Builds, uploads `dist/` and deploys it. Started by hand only; the static-site test fails if another trigger is added. |
 
 The e2e scripts, the stale-bundle guard and `scripts/verify.sh` work as before through `serve.js`.
@@ -32,13 +33,31 @@ The e2e scripts, the stale-bundle guard and `scripts/verify.sh` work as before t
   `--sizes` prints the table below.
   It also fails if `pages.yml` starts from anything but `workflow_dispatch`.
 
+## Titles, previews and 404 (2026-12-27)
+
+The owner's decision: main is merged once the answer page, the people answer and the README are in, and the page goes on GitHub Pages right after, by hand (`pages.yml`).
+
+- **Every page has a title, a description and a picture for link previews** (Open Graph and `twitter:card summary_large_image`): `scripts/lib/pagesMeta.js` adds them to `/` and `/3d/` when `webpack.config.js` writes `dist/`.
+  The title is the page's own; the description is English (a static tag cannot follow the visitor's language). The picture is `src/static/og.jpg`, 1200 x 630, 126 KB, a crop of a picture the CI appearance job took of the opened warehouse
+  (`en-1440-scene.png`, an earlier run of this branch); it must stay under 300 KB.
+- **Addresses.** A program that reads a preview does not run the page and wants the picture's address in full, which a folder that works under any sub-path cannot know. So the build has two forms:
+  with no `PAGES_BASE_URL` everything is relative (`og.jpg`, and one folder up from the `3d/` page) and works from any folder; with `PAGES_BASE_URL` (`pages.yml` sets it from `actions/configure-pages`,
+  `https://<owner>.github.io/<repository>`) the picture, `og:url`, the canonical link and the links of `404.html` are absolute under it. The build refuses a value that is not an http(s) address.
+- **`404.html`** is served by Pages for any address that is not a file, at that address, so it is self-contained (one inline style, no script) and its two links (the answer page and the 3D page) are the site's address, or `/` when unknown.
+  It is English only: nothing under `src/` outside `ko.js` may hold Korean text. `serve.js` still answers a missing file with its own plain 404.
+- **Tested** by `scripts/test_static_site.js`, at `/`, `/some-repo/` and `/a-user/Some_Repo.v2/`: title; description of 60 to 200 characters; `og:title` and `og:description` equal to them; the picture is there, under 300 KB, 1200 x 630, its type as it says, with alt text;
+  `404.html` has a title, loads nothing and has no relative link. The stamped form is tested on its own (the same function with a sub-path address) and the test also runs against a build made with `PAGES_BASE_URL` set (done by hand, not in CI). `pages.yml` must give the build `PAGES_BASE_URL` from `configure-pages`.
+- **Actions in `pages.yml`**, checked 2026-12-27 against the latest releases: `checkout` v7, `setup-node` v7, `configure-pages` v6, `upload-pages-artifact` v5, `deploy-pages` v5 (v3 of the upload action used the retired `upload-artifact` v3 and would fail; v4 and later leave dotfiles out of the artifact, and `dist/` has none).
+  The build job has `pages: write` (configure-pages reads the Pages settings); the other workflow file, `warehouse.yml`, still uses v4 of `checkout`, `setup-node` and `upload-artifact`, which work.
+- **Not done:** a favicon (the browser asks for `/favicon.ico` and gets a 404, which the e2e scripts ignore); a Korean description; `robots.txt` and a sitemap.
+
 ## What a visitor downloads (raw / gzip, bytes)
 
 GitHub Pages compresses text; gzip here is `zlib` level 9, a host may differ by a few per cent.
 
 | File | Raw | gzip | Needed |
 |---|---:|---:|---|
-| `index.html` | 1,958 | 1,032 | at once |
+| `3d/index.html` | 1,958 | 1,032 | at once |
 | `page.css`, `studio.css`, `type/pretendard.css` | 118,812 | 28,113 | at once |
 | `warehouse.jpg` | 215,691 | 211,513 | at once (the picture; a jpg does not compress) |
 | `app.js` (three.js, scene, engine, UI) | 1,419,042 | 433,984 | at once; the depot list is drawn by it |

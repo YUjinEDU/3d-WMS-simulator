@@ -163,7 +163,7 @@ export function makeBuildArea(line, wallH) {
     { text: t("sign.store.p1"), bg: "#8a4a12", fg: "#ffffff" }, { text: t("sign.store.p2"), bg: "#8a4a12", fg: "#ffffff" },
     { text: t("sign.empty") }, { text: t("fv.workstation"), bg: "#1f2933", fg: "#ffffff" },
   ];
-  const atlas = labelAtlas(texts, { cols: 3, font: "bold 46px sans-serif" }), q = new QuadKit();
+  const atlas = labelAtlas(texts, { cols: 3, font: 'bold 46px "Pretendard Variable", sans-serif' }), q = new QuadKit();
   line.places.forEach((p, i) => decal(q, atlas, i, colX + 1.15, p.z, 0.62, 0.23));
   decal(q, atlas, 4, sx - 0.8, sz, 1.0, 0.32);
   // hanging board over the column, both faces
@@ -197,7 +197,7 @@ export function makeLanes(lanes) {
     }
   }
   group.add(k.mesh(undefined, { cast: false }));
-  const atlas = labelAtlas(texts, { cols: 2, font: "bold 52px sans-serif" }), quads = new QuadKit();
+  const atlas = labelAtlas(texts, { cols: 2, font: 'bold 52px "Pretendard Variable", sans-serif' }), quads = new QuadKit();
   q.forEach((p, i) => decal(quads, atlas, i, p.x, p.z, 0.95, 0.36));
   group.add(quads.mesh(atlasMaterial(atlas.texture), { cast: false, receive: false }));
   return group;

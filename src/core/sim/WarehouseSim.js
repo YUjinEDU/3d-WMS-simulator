@@ -28,6 +28,7 @@ const { nominalPlanning } = require("./planning/observe");
 const { resolvePolicy } = require("./planning/dispatchPolicies");
 const { ruled } = require("./planning/workRules");
 const { TrafficGrid } = require("../footwear/TrafficGrid");
+const { ToteGrid, TOTE } = require("./movement/toteGrid");
 const { buildFloor } = require("./floorPlan");
 const { truckLanes } = require("../footwear/layout");
 const { Autonomy } = require("./movement/autonomy");
@@ -131,7 +132,8 @@ class WarehouseSim {
     // The floor model (floorPlan.js): an input like locs and io (sim_clone.js INPUT_FIELDS), the one place that says
     // where corridors, blocks, I/O, packing and doors are.
     this.floor = floor || buildFloor({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs });
-    this.traffic = new TrafficGrid({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs, floor: this.floor });
+    // Setting carrier "tote" (the pilot, block floor only): people walk with a tote, on movement/toteGrid.js.
+    this.traffic = new (this.config.carrier === "tote" ? ToteGrid : TrafficGrid)({ supportPoints, T, io, zone, bounds, doorZs: this.doorZs, floor: this.floor });
     this.planning = this.makePlanning();
     this.bus = new MessageBus({ maxHistory: 350 });
 
@@ -200,6 +202,7 @@ class WarehouseSim {
     ];
 
     if (this.config.packFlow === "line") packTables.splice(0, 8, ...lineTables(z, this.packStationCount)); // one row
+    if (this.floor.profile === "block") packTables.splice(0, 8, ...this.floor.tables.map((t) => ({ ...t }))); // against the front wall
 
     // Battery charger slots in east south-wing charging bay
     const chargerSlots = lanes.slots.map((slotZ) => ({ x: B.east - 8.4, z: slotZ }));
@@ -436,6 +439,11 @@ class WarehouseSim {
     });
 
     for (const p of this.pickers.slice(0, this.pickerCount)) this.traffic.motion.takeTrolley(p);
+    if (this.traffic.carrier === "tote") { // each one's speed factor, and the speed with a tote
+      this.traffic.people = new Map(this.pickers.map((p) => [p.id, p]));
+      this.traffic.walkSpeed = this.config.walkSpeedTote ?? TOTE.speed;
+      this.traffic.companySec = this.config.companySec ?? 0; // seconds a pick with company in its aisle costs (toteGrid.js)
+    }
 
     // de Koster (2007) time breakdown accumulators
     this.timeSplit = {

@@ -9,7 +9,7 @@ const { runJob, versions, floor } = require("../lib/engine");
 const { compare, verdict, GOOD, MEANING } = require("../lib/compare");
 const { patch, runArms, finish, oneSeed, SEEDS } = require("../lib/experiment");
 const { BUILT_IN, STUDY_LEVELS } = require("../lib/policy");
-const { RANGE, CAD, UNSUPPORTED } = require("../lib/layout");
+const { RANGE, CAD, UNSUPPORTED, BLOCK_KEYS, BLOCK_RULES } = require("../lib/layout");
 const { RULES: WORK_RULES } = require("../../src/core/sim/planning/workRules");
 const { KINDS } = require("../../src/core/sim/subsystems/disruptions");
 const store = require("../lib/store");
@@ -24,7 +24,7 @@ module.exports = [{
   schema: { type: "object", additionalProperties: false, properties: {} }, readOnly: true,
   run: () => ({ parameters: PARAMETERS, parametersWithoutEffect: [...NOT_USED], rules: { ...Object.fromEntries(Object.entries(WORK_RULES).map(([k, v]) => [k, Object.keys(v)])),
     facePolicy: ["original", "recorded-first"], packFlow: ["direct", "handled", "line"], other: RULES.filter((k) => !(k in WORK_RULES) && k !== "facePolicy" && k !== "packFlow") },
-    policies: BUILT_IN, policyObservationLevels: STUDY_LEVELS, layout: { range: RANGE, cad: CAD, unsupported: UNSUPPORTED },
+    policies: BUILT_IN, policyObservationLevels: STUDY_LEVELS, layout: { range: RANGE, cad: CAD, unsupported: UNSUPPORTED, block: { keys: BLOCK_KEYS, rules: BLOCK_RULES, forklifts: 0 } },
     disturbances: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { target: v.target ?? null, amount: v.amount ?? null, needsMinutes: !v.instant }])),
     metrics: Object.fromEntries(Object.entries(GOOD).map(([k, v]) => [k, (v > 0 ? "more is better" : "less is better") + (MEANING[k] ? ": " + MEANING[k] : "")])), versions: versions(), limits: LIMITS }),
 }, {

@@ -3,6 +3,7 @@
 import FootwearSimulator, { CLASS_COLORS } from "./FootwearSimulator";
 import { depotIds, loadFootwearLayout, FILES } from "./footwearLayout";
 import { t, shown } from "./words";
+import { signFonts } from "./words/dom";
 
 // label shown in the list, by depot id
 const STORAGE_NAMES = new Map([
@@ -94,6 +95,7 @@ export default class Page {
       layout.meta.replay = await response.json();
       this.setCover(true, t("page.cover.building"));
       await nextFrames(2); // let the browser paint the cover before the scene is built
+      await signFonts(); // the signs are painted once, in the page's font
       this.show(layout);
       this.setCover(true, t("page.cover.loading"));
     } catch (error) {

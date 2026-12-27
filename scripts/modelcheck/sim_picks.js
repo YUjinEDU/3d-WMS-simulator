@@ -4,7 +4,9 @@
 // has (worker, time, order, location) plus what only the model knows: aisle, bay, the physical time the box went into
 // the tote (phys_s; time_s is the WMS confirmation, which can be held back and sent in a burst), and the worker's waiting.
 // Needs no outside data. Usage:
-//   node scripts/modelcheck/sim_picks.js --pickers 6 --seed 1 --hours 4 [--from <first wave>] --out <file.csv>
+//   node scripts/modelcheck/sim_picks.js --pickers 6 --seed 1 --hours 4 [--from <first wave>] [--layout '<json>'] --out <file.csv>
+// --layout: a lab layout (lab/lib/layout.js), e.g. the pilot's block '{"aisles":6,"aisleLengthM":9.6,"aisleWidthM":1.8}';
+// --rules: lab rules, e.g. '{"companySec":6}'.
 // About 1 minute for 4 h with 6 pickers. Runs the lab engine as it is; nothing in lab/ or src/ is changed.
 const fs = require("fs");
 const path = require("path");
@@ -14,6 +16,7 @@ const { runJob, World } = require(path.join(ROOT, "lab/lib/engine"));
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const from = Number(arg("from", 0)), pickers = Number(arg("pickers", 6)), seed = Number(arg("seed", 1)), hours = Number(arg("hours", 4)), out = arg("out");
+const layout = arg("layout") ? JSON.parse(arg("layout")) : undefined, rules = arg("rules") ? JSON.parse(arg("rules")) : undefined;
 if (!out) { console.error("--out <file.csv> is required"); process.exit(2); }
 
 // At each new confirmation, note the worker's waiting so far (the engine's own wait record, RunLog.by.actor).
@@ -46,7 +49,7 @@ World.prototype.step = function () {
 if (seed >= 5001 && seed <= 5200 || seed > 15000) { console.error("seeds 5001-5200 and above 15000 belong to study 1"); process.exit(2); }
 const { DT } = require(path.join(ROOT, "lab/lib/engine"));
 if (DT !== 0.25) throw Error("tick is not 0.25 s");
-const { job, inputs } = freeze({ pickers, seed, hours, ...(from ? { orders: { from } } : {}) });
+const { job, inputs } = freeze({ pickers, seed, hours, ...(from ? { orders: { from } } : {}), ...(layout ? { layout } : {}), ...(rules ? { rules } : {}) });
 const t0 = process.cpuUsage();
 let rows = [];
 const record = runJob(job, inputs, (world) => {

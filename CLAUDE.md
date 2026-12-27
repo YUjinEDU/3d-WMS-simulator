@@ -15,7 +15,7 @@ Node 20, 22 or 24 (`engines`); webpack needs no OpenSSL flag.
 
 ```bash
 npm run build                 # webpack -> dist/
-npm start                     # serve.js: dist/ on http://localhost:3001 (the page needs no server, see docs/design/static-site.md)
+npm start                     # serve.js: dist/ on http://localhost:3001 (the answer page; the 3D page is /3d/; no server needed, see docs/design/static-site.md)
 npm run check                 # fast Windows-safe check: check:types, doc links, clearance, 2 goldens, build
 npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~3 min)
 npm run test:session          # session, recording, roleView, disruptions, workRules, findings, packing, shipment, autonomous, pda

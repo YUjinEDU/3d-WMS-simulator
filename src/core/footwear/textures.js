@@ -168,7 +168,7 @@ export function hazardTexture() {
 }
 
 // text sign
-export function signTexture(text, { bg = "#0d3b66", fg = "#ffffff", w = 512, h = 192, font = "bold 110px Arial" } = {}) {
+export function signTexture(text, { bg = "#0d3b66", fg = "#ffffff", w = 512, h = 192, font = 'bold 110px "Pretendard Variable", Arial' } = {}) {
   return make(`sign:${text}:${bg}:${fg}:${w}x${h}`, w, h, (g) => {
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
