@@ -2,7 +2,7 @@
 // P17: a customer's own order file -> the engine's waves, with every assumption written down.
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, when, number, dateOrder } = require("./csv");
-const { readColumns, readingSentence, askSentence, columnsSetting } = require("./columns");
+const { compactDates, readColumns, readingSentence, askSentence, columnsSetting } = require("./columns");
 
 // Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
 // files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
@@ -81,9 +81,13 @@ function readTable(text, options = {}) {
   if (firstError) throw firstError;
   const errors = [], warnings = [], items = [];
   // Now that the rows are known, the columns again: by the cells as well as the names, and date and time in two columns made one.
+  const compact = compactDates(header, rows); // "20260907" in a column named as a date: rewritten as a date, and said
   const detail = readColumns(header, rows, { chosen: columns ?? {}, known: knownIn(header), when: cellOf });
+  detail.notes = [...compact.map((c) => `"${c.column}" holds dates written without separators (${c.form}, like "${c.sample}"); they are read as dates (${c.as}).`), ...detail.notes];
   at = { ...detail.at };
-  const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask };
+  const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask, notes: detail.notes };
+  const note = (s) => { table.notes.push(s); warnings.push(s); };
+  for (const s of table.notes.slice()) warnings.push(s);
   if (headerLine > 1) warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
   const bad = (line, what) => { errors.push(`line ${line}: ${what}`); };
   for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.label} column found: no column's name says it, and no column's cells look like one. Name it with ${columnsSetting({ [a.field]: "<header>" })}.`);
@@ -158,6 +162,15 @@ function readTable(text, options = {}) {
     items.push({ line, row, w: when_, order: orderId, sku: size ? `${base}|${size}` : base, qty, time: at.time === undefined ? null : when_.t, day: when_.day, wave: get("wave") });
   });
   if (notOrders.length) warnings.push(`Left out as not order lines: ${notOrders.slice(0, 5).map((x) => `line ${x.line} (${x.kind}: ${x.what})`).join(", ")}${notOrders.length > 5 ? `, and ${notOrders.length - 5} more` : ""}.`);
+  { // doubts that are not worth a question, said so that nothing is silent
+    const minutes = items.filter((i) => i.w.kind === "minutes");
+    if (at.time !== undefined && items.length && minutes.length / items.length >= 0.5) {
+      const big = minutes.find((i) => i.w.t > 1440), cell = rows[big?.row ?? minutes[0].row].cells[at.time];
+      note(`"${header[at.time]}" holds plain numbers (like "${cell}"), read as minutes after midnight${big ? ", which is more than a day for some of them" : ""}. If they are dates written some other way, give them as 2026-09-07 09:10 or name another column with ${columnsSetting({ time: "<header>" })}.`);
+    }
+    const perOrder = new Map(); for (const i of items) perOrder.set(i.order, (perOrder.get(i.order) ?? 0) + 1);
+    if (at.qty === undefined && items.length >= 5 && [...perOrder.values()].filter((n) => n === 1).length / perOrder.size >= 0.95) note("Every order has one line, and the file has no quantity column, so each order is one product and one pair. If your orders hold several products, export the list with one row per product.");
+  }
   const shortYear = items.find((i) => i.w.short);
   if (shortYear) warnings.push(`Years written with two digits (like "${rows[shortYear.row].cells[at.time]}") were read as 20xx.`);
   if (inherited) warnings.push(`${inherited} rows had no order number and were counted with the order above them (as Odoo exports write continuation lines).`);
@@ -175,7 +188,7 @@ function readOrders(text, warehouse, options = {}) {
   const { skuMapping, linesPerWave, waveWindowMin } = { ...DEFAULTS, ...options };
   const table = readTable(text, options), { errors, warnings, header, at, rows, items, leftOut, total } = table, order = table.dateOrder;
   const done = (extra = {}) => ({ ok: !errors.length, errors: errors.slice(0, MAX_ERRORS), errorCount: errors.length, warnings, columns:
-    Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), reading: table.reading, seen: table.seen, ask: table.ask, waves: [], ...extra });
+    Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]])), reading: table.reading, seen: table.seen, ask: table.ask, notes: table.notes, waves: [], ...extra });
   if (table.early) return done();
   const orderCount = new Set(items.map((i) => i.order)).size;
   const byVisit = options.countBy === "visits", count = byVisit ? items.length : total, max = byVisit ? MAX_VISITS : MAX_LINES;

@@ -47,7 +47,8 @@ module.exports = [{
     const { waves, ...result } = readOrders(d.text, floor(job, inputs).warehouse, { ...options, countBy: "visits" });
     // The clock of the day read: its first and last order, when the file has clock times.
     const clock = d.origin !== null && result.columns.time && !d.dateOnly ? { first: hhmm(Math.round(d.origin)), last: hhmm(Math.round(d.origin + result.summary.spanMin)) } : null;
-    return { ...result, readingText: readingSentence(result), clock, warnings: [...d.warnings.filter((w) => !result.warnings.includes(w)), ...result.warnings], days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
+    const notes = [...new Set([...(d.readNotes ?? []), ...(result.notes ?? [])])]; // said in the reading line, not again in the warnings
+    return { ...result, notes, readingText: readingSentence({ ...result, notes }), clock, warnings: [...d.warnings.filter((w) => !result.warnings.includes(w)), ...result.warnings].filter((w) => !notes.includes(w)), days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
   },
 }, {
   name: "run", description: "Simulate a shift, on several seeds, optionally against variants. Results are saved; asking again reuses finished trials.",

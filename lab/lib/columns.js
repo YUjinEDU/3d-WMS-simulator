@@ -63,9 +63,14 @@ const LEX = {
 // "Unit Price", "Customer", "Description", "Date", "Number", "Total"; github.com/odoo/odoo, addons/sale/i18n/<language>.po), and the inflected forms of the same
 // words. Written down after the eight files of the first exam half had been seen; the words themselves are the published ones.
 const MORE = {
+  line: W(`line lines row rows zeile zeilen ligne lignes linea lineas riga righe linha linhas radek radky rad sor position positions posizione posicao posicion pos index idx seq sequence 줄 행 行`), // the number of a line of an order: not a product, not an order
+  soft: W(`invoice invoiced billing billed bill rechnungsdatum`), // a date that is the order's only in some files: read, but said
+  notqty: W(`stock inventory available balance remaining returned return refund refunded cancelled canceled damaged backorder backordered reserved onhand pending`), // a quantity of something else than the order line
+  ctx: W(`注文 申込 受注 購入 下单 下單 订购 주문 구매`),
+  second: W(`予定 届け お届け 納期 希望 納品 planned plan plans geplant expected estimated eta wished wish desired preferred wunsch wunschtermin voraussichtlich printed print gedruckt prevu prevista previsto`),
   order: W(`objednavka objednavky objednavku objednavek objednani objednavkou ordre ordrenummer tilaus tilauksen tilaukset narudzba narudzbe narudzbi rendeles rendelesek megrendeles rendelest
     comanda comenzii comenzi comenzilor zamowienie zamowienia narocilo naroci narocila замовлення замовленні поръчка поръчки παραγγελια παραγγελιες donhang dathang คำสั่งซื้อ คำสั่ง siparisi siparisler ordine ordini`),
-  product: W(`produs produse proizvod proizvodi artikl artikli izdelek izdelki termek termekek tuote tuotteet tovar tovary zbozi polozka polozky produkt продукт продукти товар προιον ειδος sanpham hanghoa sanphams สินค้า
+  product: W(`offer offers offerte offre oferta oferty angebot angebote produs produse proizvod proizvodi artikl artikli izdelek izdelki termek termekek tuote tuotteet tovar tovary zbozi polozka polozky produkt продукт продукти товар προιον ειδος sanpham hanghoa sanphams สินค้า
     prodotto prodotti urunu urunler produk`),
   weakp: W(`referenca referenta referinta referentie referens referanse viite hivatkozas odkaz referans referensi referencja референс`),
   qty: W(`mnozstvi mnozstvo pocet kus kusu kusov kolicina maengde mængde antall maara kpl hoeveelheid mennyiseg db cantitate buc ilosc кількість кількості количество ποσοτητα soluong ปริมาณ จำนวน miktari kuantitas`),
@@ -73,9 +78,9 @@ const MORE = {
   id: W(`cislo szam numero numar numara stevilka broj αριθμος номер หมายเลข ma`),
   name: W(`nazev nazov naziv popis opis nimi nimi nev leiras nume denumire descriere denumirea beskrivelse beskrivning omschrijving naam descrizione deskripsi dien giai ten опис описание назва име ονομα περιγραφη คำอธิบาย aciklama`),
   money: W(`cena cijena cenik pris prijs hinta egysegar pret цена ціна τιμη gia dongia harga celkem razem totalt summa yhteensa ukupno osszesen suma vmesni ราคา`),
-  attr: W(`zakaznik klient kund kunde asiakas kupac vevo pelanggan klant musteri khachhang клиент клієнт πελατης ลูกค้า stranka`),
+  attr: W(`image images photo picture url link thumbnail serial serials lot batch zakaznik klient kund kunde asiakas kupac vevo pelanggan klant musteri khachhang клиент клієнт πελατης ลูกค้า stranka`),
 };
-for (const tag of Object.keys(MORE)) LEX[tag].push(...MORE[tag]);
+for (const tag of Object.keys(MORE)) LEX[tag] = [...(LEX[tag] ?? []), ...MORE[tag]];
 const TAGS = Object.keys(LEX);
 const ITEMISH = new Set(W(`item items reference referencia riferimento`));
 const JOIN = [["stock", "code", "stockcode"], ["stok", "kodu", "stockcode"], ["stok", "kod", "stockcode"], ["stock", "kode", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"], ["don", "hang", "donhang"], ["dat", "hang", "dathang"], ["san", "pham", "sanpham"], ["hang", "hoa", "hanghoa"], ["so", "luong", "soluong"], ["khach", "hang", "khachhang"], ["don", "gia", "dongia"]]; // two words that mean one
@@ -105,7 +110,7 @@ function cover(run, partial, memo = new Map()) {
 }
 /** A header as words: split at punctuation and camelCase, then each run covered by known words where it can be. */
 function wordsOf(header) {
-  const camel = String(header).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").replace(/(\d)([A-Za-z])/g, "$1 $2");
+  const camel = String(header).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z]+)/g, (m, a, b) => (/^[A-Z]s$/.test(b) ? m : `${a} ${b}`)).replace(/([A-Za-z])(\d)/g, "$1 $2").replace(/(\d)([A-Za-z])/g, "$1 $2");
   const runs = fold(camel).split(/[^\p{L}\p{N}]+/u).filter(Boolean), out = [];
   for (const run of runs) {
     if (/^\d+$/.test(run)) continue;
@@ -137,6 +142,38 @@ function tagsOf(header) {
   return t;
 }
 
+/**
+ * Dates written without separators ("20260907", "202609071530", "20260907153045") in a column whose name is a date: rewritten in the rows as
+ * "2026-09-07 15:30:45" (the rows are changed). Only when nearly every cell of the column is one, and the name says date: a column of 8-digit
+ * order numbers is not touched. Returns [{ column, form, sample, as }] for the sentence in the reading.
+ */
+function compactDates(header, rows) {
+  const out = [], RE = /^((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?:([01]\d|2[0-3])([0-5]\d)([0-5]\d)?)?$/;
+  header.forEach((h, i) => {
+    const t = tagsOf(h);
+    if (!(t.when || t.ctxt || t.second || t.soft) || t.money || t.qty) return;
+    let n = 0, ok = 0, form = null;
+    for (const r of rows) {
+      const c = (r.cells[i] ?? "").trim();
+      if (c === "") continue;
+      n++;
+      const m = RE.exec(c);
+      if (m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDate() === +m[3]) { ok++; form = form ?? c.length; }
+    }
+    if (n < 2 || ok / n < 0.9) return;
+    let sample = null, as = null;
+    for (const r of rows) {
+      const c = (r.cells[i] ?? "").trim(), m = RE.exec(c);
+      if (!m) continue;
+      const day = `${m[1]}-${m[2]}-${m[3]}`, iso = m[4] === undefined ? day : `${day} ${m[4]}:${m[5]}${m[6] === undefined ? "" : ":" + m[6]}`;
+      if (sample === null) { sample = c; as = iso; }
+      r.cells[i] = iso;
+    }
+    out.push({ column: h, form: form === 8 ? "YYYYMMDD" : form === 12 ? "YYYYMMDDhhmm" : form === 14 ? "YYYYMMDDhhmmss" : "dates without separators", sample, as });
+  });
+  return out;
+}
+
 const CODE_WORDS = new Set(W(`code cod codigo codice kode kodu 코드 コード 编码 代码 key`)), NUMBER_WORDS = new Set(W(`no nr num number numero nummer nomor 번호 番号 编号 号码 号`));
 const ID_ONLY = new Set([...CODE_WORDS, ...NUMBER_WORDS, "id", "ids"]);
 const DATE_WORDS = new Set(W(`date dates datum fecha data tanggal tgl tarih 일자 날짜 日付 日期`)), CLOCK_WORDS = new Set(W(`time times uhrzeit zeit waktu jam saat 시각 시간 時刻 時間 时间`));
@@ -147,12 +184,15 @@ function nameScores(t) {
   const idish = t.id > 0 || (!t.name && t.words.length <= 2);
   if (t.when && !t.money && !(t.moneyw && !t.id)) s.time = 0.8 + (t.ctx ? 0.1 : 0) - (t.second ? 0.4 : 0) - (t.words.length === 1 && t.words[0] === "at" ? 0.3 : 0);
   else if (t.order && !none && !t.qty && !t.when && !t.product && !t.second) s.order = t.name && !t.id ? 0.55 : 0.85;
-  if (t.qty && !t.money && !t.id) s.qty = t.unit || t.uom ? 0.5 : 0.9; // "Quantity Unit" is the unit of measure
+  if (t.qty && !t.money && !t.id) s.qty = t.notqty ? 0.35 : t.unit || t.uom ? 0.5 : 0.9; // "Quantity Available", "Returned Qty": a quantity of something else than what was ordered // "Quantity Unit" is the unit of measure
   else if (t.unit && !t.money && !t.attr && !t.product && !t.order && !t.id && t.words.length <= 2) s.qty = 0.55;
   // "Channel SKU", "Seller SKU": a word like that says whose, the SKU still says what
   if (t.product && !(t.money || (t.moneyw && !t.id) || (t.attr && !t.strong)) && !t.qty && !t.when && !t.size && !t.itemOfOrder) s.sku = t.strong ? 0.98 : t.id ? 0.88 : t.name ? 0.58 : 0.75;
+  if (s.order && t.line) s.order = 0.35; // "OrderRowNumber": the number of a line of the order
+  if (s.time && t.soft) s.time -= 0.25; // "Invoice Date": the order's date in some files and the invoice's in others: read when it is the best there is, and said
   if (s.sku && !t.realProduct) s.sku = Math.min(s.sku, 0.45); // only "reference" or "model" says product ("Expense Reference ID"): a candidate to ask about, never read over a column that names a product
   if (s.sku && t.mixed) s.sku *= 0.8;
+  if (s.sku && t.line && !t.strong) s.sku = Math.min(s.sku, 0.35); // "LineItemId", "Position": the number of a line, not what is on it: a candidate to ask about
   if (s.sku && t.itemOnly) s.sku *= 0.9; // "lineItems.id" is the id of the line; "productId" is the product
   if (!s.sku && t.name && !t.id && !t.money && !t.moneyw && !t.attr && !t.order && !t.when && !t.qty && !t.size) s.sku = 0.4; // a name or a description: a candidate to ask about, never read on its own
   if (!s.time && t.ctxt && !t.when && !t.second && !none && !t.qty && !t.product && !t.order) s.time = 0.6;
@@ -281,9 +321,10 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
       continue;
     }
     if (top.score < 0.5) continue; // too weak to read; said under "seen" below
-    const rival = !top.known && list.some((c) => c !== top && c.score >= 0.5 && top.score - c.score < 0.08 && !sameCells(top.i, c.i)); // names the reader knows go by their order in its list, and the other is named under "seen"
+    const twin = (c) => (f === "order" || f === "sku") && sameCells(top.i, c.i); // a name and its copy: the same answer. Two dates, two quantities or two times with the same cells can still mean different things.
+    const rival = !top.known && list.some((c) => c !== top && c.score >= 0.5 && top.score - c.score < 0.08 && !twin(c)); // names the reader knows go by their order in its list, and the other is named under "seen"
     if (rival) {
-      ask.push({ field: f, label: LABEL[f], candidates: list.filter((c) => c.score >= 0.5 && top.score - c.score < 0.08 && (c === top || !sameCells(top.i, c.i))).map((c) => candOf(c.i, why(c))), best: top.column, option: { [f]: top.column } });
+      ask.push({ field: f, label: LABEL[f], candidates: list.filter((c) => c.score >= 0.5 && top.score - c.score < 0.08 && (c === top || !twin(c))).map((c) => candOf(c.i, why(c))), best: top.column, option: { [f]: top.column } });
       continue;
     }
     at[f] = top.i; taken.add(top.i); how[f] = top.known ? "name" : top.fit >= 0.99 ? "name and cells" : "name";
@@ -297,6 +338,19 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
   if (at.qty === undefined && !ask.some((a) => a.field === "qty")) {
     const weak = best("qty").filter((c) => c.score >= 0.35 && c.score < 0.5);
     if (weak.length) ask.push({ field: "qty", label: LABEL.qty, candidates: weak.slice(0, 3).map((c) => candOf(c.i, "its cells are small whole numbers")), best: weak[0].column, option: { qty: weak[0].column } });
+  }
+  // Notes: what was read on a doubt that is not worth a question. They go into the reading line and the warnings, so that nothing is silent.
+  const notes = [], dateCols = (skip) => header.map((_, j) => j).filter((j) => !skip.has(j) && cells[j].date >= 0.9 && cells[j].n >= 0.5 * sample.length);
+  if (at.time === undefined && !joined && !ask.some((a) => a.field === "time")) {
+    // Only a planned, delivery, due or payment date is there: it is a candidate; one alone is used, with a sentence saying what it is.
+    const only = best("time").filter((c) => c.name >= 0.3 && c.name < 0.5 && c.fit >= 0.9 && cells[c.i].date >= 0.9);
+    if (only.length === 1) { at.time = only[0].i; taken.add(only[0].i); how.time = "name"; notes.push(`No column names the date of the order. "${only[0].column}" (a delivery, planned, due or payment date) is the only date in the file and is used as the time orders come in. If they came in on another date, name that column with ${columnsSetting({ time: "<header>" })}.`); }
+    else if (only.length > 1) ask.push({ field: "time", label: LABEL.time, candidates: only.slice(0, 3).map((c) => candOf(c.i, "it holds dates, but its name says delivery, planned, due or payment")), best: only[0].column, option: { time: only[0].column } });
+  }
+  if (at.time !== undefined && !joined && how.time !== "asked" && !(known.time ?? []).includes(at.time)) {
+    const t = tags[at.time], others = dateCols(new Set([at.time, ...Object.values(at)]));
+    if (t.soft) notes.push(`"${header[at.time]}" is read as the time orders come in, but it is the date of an invoice, which may differ from the date of the order.`);
+    else if (!t.ctx && !t.ctxt && !notes.length && others.length) notes.push(`"${header[at.time]}" is read as the time orders come in; ${others.slice(0, 3).map((j) => `"${header[j]}"`).join(", ")} ${others.length === 1 ? "is" : "are"} also ${others.length === 1 ? "a date" : "dates"} in the file and not used. If orders came in on ${others.length === 1 ? "that date" : "one of them"}, say so with ${columnsSetting({ time: header[others[0]] })}.`);
   }
   // Columns that could be the order number or the product by their cells alone, best first (a question's candidates, never a reading):
   // an order number repeats in neighbouring rows, does not come back after other orders, and is not a name with spaces; a product is a code or a name that
@@ -358,7 +412,7 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
   seen.sort((a, b) => rank(a) - rank(b)); // what would change the answer most comes first
   const sorted = {}; for (const f of Object.keys(LABEL)) if (at[f] !== undefined) sorted[f] = at[f]; // the fields in the one order, whatever order they were decided in
   const reading = Object.keys(LABEL).filter((f) => at[f] !== undefined).map((f) => ({ field: f, label: LABEL[f], column: f === "time" && joined ? `${header[joined.date]} + ${header[joined.clock]}` : header[at[f]], how: how[f] ?? "name" }));
-  return { at: sorted, joined, reading, seen, ask, errors };
+  return { at: sorted, joined, reading, seen, ask, errors, notes };
 }
 const why = (c) => (c.known ? "its name is one this reader knows" : c.fit >= 0.99 ? "its name and its cells fit" : "its name fits");
 
@@ -367,7 +421,7 @@ function readingSentence(r) {
   if (!r?.reading?.length) return "";
   const read = r.reading.map((x) => `${x.label} = "${x.column}"`).join(", ");
   const seen = r.seen?.length ? `; also in the file, not used: ${r.seen.slice(0, 6).map((s) => `"${s.column}" (${s.why})`).join(", ")}${r.seen.length > 6 ? `, and ${r.seen.length - 6} more` : ""}` : "";
-  return `Your file was read as: ${read}${seen}.`;
+  return `Your file was read as: ${read}${seen}.${r.notes?.length ? " " + r.notes.join(" ") : ""}`;
 }
 /** The question for a field that is not clear, in words, with the exact setting that answers it. */
 function askSentence(a, cli = true) {
@@ -383,4 +437,4 @@ function columnsSetting(option, cli = true) {
 /** A sentence of askSentence() without its instruction ("Add --column ... to say so."): for a caller that prints its own instruction under it (check_orders). */
 const questionOf = (sentence) => String(sentence).replace(/ (?:Add|Name it with) --column .*$/, "");
 
-module.exports = { readColumns, readingSentence, askSentence, columnsSetting, questionOf, tagsOf, nameScores, wordsOf };
+module.exports = { compactDates, readColumns, readingSentence, askSentence, columnsSetting, questionOf, tagsOf, nameScores, wordsOf };

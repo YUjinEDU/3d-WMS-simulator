@@ -77,7 +77,7 @@ function open(source, input, warehouse) {
       if (!d.ok) refuse(d);
       const { read, mapping } = readTimes(d.text, warehouse, options), timeColumn = read.columns.time ?? null;
       // The reader's own warnings about the file as it came, then what it said about the day (the day's text no longer holds returns or repeated headers).
-      const warnings = [...d.warnings, ...read.warnings.filter((x) => !d.warnings.includes(x))];
+      const warnings = [...d.warnings, ...read.warnings.filter((x) => !d.warnings.includes(x))], notes = [...new Set([...(d.readNotes ?? []), ...(read.notes ?? [])])]; // notes: what was read on a doubt; in the reading line, not again among the warnings
       // The engine's minute 0 is the first wave going out (engine.js ordersFor), which can be later than the first order.
       const w0 = read.waves[0].atMin, arrivals = read.waves.map((w) => ({ atMin: w.atMin - w0, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) }));
       const pairsOf = new Map(); // order id -> its pairs, from the day's waves (summarize needs it to tell which orders were packed)
@@ -88,7 +88,7 @@ function open(source, input, warehouse) {
       // A day of a two-day answer is named by its role (a normal day, the busiest), not as a day the user chose.
       const used = d.chosen, by = ask && (ask.role === "normal" || ask.role === "busiest") ? ask.role : used && used.by === "largest" && used.day === d.busiest ? "busiest" : used?.by;
       return {
-        role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, pairsOf, lastArrival, hours, warnings,
+        role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen, notes }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, readNotes: notes, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, pairsOf, lastArrival, hours, warnings,
         day: used && { used: used.day, by, all: days.map((x) => ({ day: x.day, lines: x.units })), units: used.units, orders: used.orders },
         notes: d.notes.filter((n) => n !== note && !/^The file has orders on/.test(n)), // the sheet, the days and "stands out" are said elsewhere; what is left is about rows
       };
@@ -118,7 +118,7 @@ function open(source, input, warehouse) {
       return [...(note ? [note] : []), ...(day.day ? [w.day(day.day.used, day.day.by, day.day.all)] : []), ...day.notes,
         day.dateOnly ? w.dateOnly(day.timeColumn) : day.timeColumn ? w.timesFrom(day.timeColumn, clock(0)) : w.noTimes(input.start ?? null),
         ...(day.clamped ? [w.startClamp(input.start, day.clamped)] : noStart && day.timeColumn && k && !input.start ? [w.noStart(clock(0))] : []),
-        ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...day.warnings.filter((x) => !/^No time column|^Orders span/.test(x)),
+        ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...day.warnings.filter((x) => !/^No time column|^Orders span/.test(x) && !(day.readNotes ?? []).includes(x)),
         ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), w.space(size.itemSize, size.unitsPerBox), w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)];
     },
   };
