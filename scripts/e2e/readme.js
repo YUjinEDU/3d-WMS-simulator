@@ -80,11 +80,16 @@ async function render(markdown) {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${server.address().port}`, errors = [], bytes = new Map();
-  const cdp = await launch({ dir, windowSize: "1280,800", onEvent: (d) => {
+  // Chrome sometimes does not start on a runner (no CDP endpoint in 20 s): once more, then fail at once (below, exit).
+  let cdp;
+  for (let attempt = 1; !cdp; attempt++) try { cdp = await launch({ dir, windowSize: "1280,800", onEvent: (d) => {
     if (d.method === "Network.responseReceived") bytes.set(d.params.requestId, { url: d.params.response.url, type: d.params.type, size: 0 });
     if (d.method === "Network.loadingFinished" && bytes.has(d.params.requestId)) bytes.get(d.params.requestId).size = d.params.encodedDataLength;
     if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.text);
-  } });
+  } }); } catch (e) {
+    if (attempt === 2) { server.close(); throw e; }
+    console.log(`readme: ${e.message}; trying once more`);
+  }
   const { send, ev, waitFor } = cdp, weight = {}, wrong = [];
   try {
     await send("Network.enable");
@@ -126,4 +131,4 @@ async function render(markdown) {
     await cdp.close();
     server.close();
   }
-})().catch((e) => { console.error(e); process.exitCode = 1; });
+})().catch((e) => { console.error(e); process.exit(1); }); // exit: a Chrome that never answered would keep Node waiting
