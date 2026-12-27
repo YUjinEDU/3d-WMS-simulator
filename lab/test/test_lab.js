@@ -935,7 +935,7 @@ test("people: small steps add up (2023-01-16 in Chrome): the table's larger crew
   const at = { 1: 760, 2: 460, 3: 362, 4: 353, 5: 339, 6: 337, 7: 329, 8: 327 };
   const { decision, words } = ask(Q(), (p, k, seed) => ({ pickedAt: at[p] - 4 + seed / 10, packedAt: at[p] + seed / 10 }));
   assert.deepEqual([decision.mode, decision.recommended, decision.addsUp.pickers], ["knee", 3, 5]);
-  assert.match(words.answer, /^3 pickers are enough: the last order is packed at 14:02.* A fourth picker would save 9 min, which is little \(under 15 min\)\. But small steps add up: 5 pickers would have it packed 23 min earlier, at 13:39 \(one try\)\.$/);
+  assert.match(words.answer, /^3 pickers are enough: the last order is packed at 14:02.* A fourth picker would save 9 min, which is little \(under 15 min\)\. But small steps add up: 5 pickers would have it packed 23 min earlier, at 13:39 \(one try\)\. The earliest finish tried is at 13:27, 35 min earlier, with 8 pickers \(one try\)\.$/);
 });
 
 test("people: a smaller crew inside the noise of the tries is named beside the pick", () => {
@@ -970,6 +970,7 @@ test("people: without packers the answer finds both numbers, fewest people first
   assert.ok(heavy.words.table.rows.every((r) => /^\d+$/.test(r[1])), "the table has the packers of every crew");
   assert.ok(heavy.seen.length <= 20, `${heavy.seen.length} trials`);
   assert.ok(!/wrong answer/.test(heavy.words.limit));
+  assert.ok(!/8 packers is the most this model has/.test(heavy.words.limit), heavy.words.limit); // one more packer was tried: the packer search
   // A deadline: the fewest packers that still meet it, then the fewest pickers.
   const dl = ask(Q({ packers: null, deadline: 160 }), (p, k, seed) => ({ pickedAt: Math.max(150, 24 + 600 / p) + seed / 10, packedAt: Math.max(Math.max(150, 24 + 600 / p) + 4, 300 / k + 30) + seed / 10, packBusyMin: 300 }));
   assert.deepEqual([dl.decision.mode, dl.decision.recommended, dl.decision.packers], ["deadline", 5, 3]);

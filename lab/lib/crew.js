@@ -258,6 +258,7 @@ function decide(asked, seen) {
   const unpacked = counts.length && counts.every((x) => typeof x === "number") ? { min: Math.min(...counts), max: Math.max(...counts) } : null;
   return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, packers, packersFound: found, chartPackers: question.packers,
     crew: c && c.ok ? { pickers: at, packers, picked: c.picked, packed: c.packed, complete: c.complete } : null, addsUp: c && c.ok && step.mode === "knee" ? addsUp(question, seen, c) : null,
+    earliest: c && c.ok && step.mode === "knee" ? earliestOf(question, seen, c) : null,
     fewerPackers: c && c.ok && found ? fewerPackersSaid(question, seen, c) : null, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
     limit, rows, others, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
 }
@@ -281,6 +282,16 @@ function nearBelow(question, seen, c) {
   if (!s || s.mean === Infinity || !c.packed) return null;
   const noise = Math.max(c.packed.max - c.packed.min, b.packed ? b.packed.max - b.packed.min : 0);
   return s.mean <= noise && Math.round(s.mean) >= 1 ? { pickers: b.pickers, later: s, packed: b.packed, tries: s.seeds, noise: round(noise, 1) } : null;
+}
+// The earliest finish of any crew tried, when it is at least little earlier than the answer (try by try): the table
+// shows it, so the answer says it (whatever its size; usually the most pickers with 8 packers, tried once).
+function earliestOf(question, seen, c) {
+  let best = null;
+  for (const key of new Set(seen.map((r) => `${r.pickers}/${r.packers}`))) {
+    const [p, k] = key.split("/").map(Number), l = crewOf(question, seen, p, k), s = l.ok && (p !== c.pickers || k !== c.packers) ? saving(c, l) : null;
+    if (s && s.mean !== Infinity && (!best || s.mean > best.saving.mean)) best = { pickers: p, packers: k, saving: s, packed: l.packed, tries: s.seeds };
+  }
+  return best && best.saving.mean >= littleFor(c) ? best : null;
 }
 // With packers found: what one packer fewer than the answer does at its pickers, from what was tried (a scout).
 function fewerPackersSaid(question, seen, c) {

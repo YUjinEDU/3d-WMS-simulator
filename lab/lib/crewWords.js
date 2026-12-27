@@ -34,6 +34,8 @@ const EN = {
   addsUp: (w, n, pk, saved, t, one, k) => `But small steps add up: ${w.crew(w, n, pk)} would have it packed ${saved} earlier, ${w.when(t, k)}${one ? " (one try)" : ""}.`,
   // One picker fewer finishes inside the noise of the tries (crew.js nearBelow): a near tie, said beside the pick.
   nearBelow: (w, n, later, noise, one) => `With ${w.pickers(n)} the last order is packed ${later} later${one ? " (one try)" : ""}, within the ${noise} the tries differ by.`,
+  // The earliest finish of the table (crew.js earliestOf), when it is not little: said with its crew.
+  earliestTried: (w, n, pk, saved, t, one, k) => `The earliest finish tried is ${w.when(t, k)}, ${saved} earlier, with ${w.crew(w, n, pk)}${one ? " (one try)" : ""}.`,
   // With packers found (crew.js fewerPackersSaid): one packer fewer at the same pickers.
   fewerPackers: (w, pk, later, t, one, k) => `With ${w.packers(pk)} it would be ${later} later, ${w.when(t, k)}${one ? " (one try)" : ""}.`,
   bothJobs: (w, n, pk) => `In a shop this small one person often picks and packs. The model keeps the two jobs apart, so ${w.crew(w, n, pk)} means ${n + pk} people here, not ${n + pk} jobs one person shares.`,
@@ -141,6 +143,8 @@ function render(decision, ctx, lang = "en") {
       more.savedByLast.notLittle?.length ? { count: more.savedByLast.notLittle.length, of: more.savedByLast.seeds, most: w.minutes(more.savedByLast.max) } : null));
     const up = decision.addsUp;
     if (up) answer.push(w.addsUp(w, up.pickers, pk, w.minutes(up.saving.mean), at(up.packed.mean), up.tries < ctx.seeds, k));
+    const e = decision.earliest;
+    if (e && !(up && up.pickers === e.pickers && packers === e.packers)) answer.push(w.earliestTried(w, e.pickers, pk === null ? null : e.packers, w.minutes(e.saving.mean), at(e.packed.mean), e.tries < ctx.seeds, k));
     const nb = decision.nearBelow;
     if (nb && decision.mode !== "deadline") answer.push(w.nearBelow(w, nb.pickers, w.minutes(nb.later.mean), w.minutes(nb.noise), nb.tries < ctx.seeds));
     const fp = decision.fewerPackers;
@@ -163,7 +167,8 @@ function render(decision, ctx, lang = "en") {
     // Not when packing or the last arrivals set the finish: there more pickers change nothing, crowded or not.
     if (L?.beyond === "aisles" || ((c.waitPct?.mean ?? 0) >= 10 && !["packing", "arrivals"].includes(L?.kind) && L?.beyond !== "packing")) limit.push(w.narrow(L?.beyond === "aisles" ? null : Math.round(c.waitPct?.mean ?? 0))); // after the aisle sentence its share is said
     const tail = L?.packingTail;
-    if (tail && L.beyond !== "packing") limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
+    // Found packers: one fewer and one more were tried already, and the answer says what one fewer does.
+    if (tail && L.beyond !== "packing" && !decision.packersFound) limit.push((tail.morePackers ? w.packingTail : w.packingUntested)(w, at(tail.picked.mean), at(tail.packed.mean), ctx.packers, k));
   }
   const table = { columns: w.head, note: w.tableNote(k), rows: [...decision.rows, ...(decision.others || [])].map((r) => [String(r.pickers), String(r.packers ?? chart), r.picked ? at(r.picked.mean) : w.none, r.packed ? at(r.packed.mean) : w.none,
     r.packed && r.tried > 1 ? `${at(r.packed.min)} to ${at(r.packed.max)}` : w.none, r.savedOnAllTries ? w.minutes(Math.max(0, r.savedByLast.mean)) : w.none,
