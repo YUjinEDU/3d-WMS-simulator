@@ -12,6 +12,7 @@ const { parse } = require("../../../lab/lib/csv");
 const [PEOPLE] = require("../../../lab/tools/people");
 const trials = require("./trials");
 const store = require("../../../lab/lib/store");
+const { wordsOf } = require("../../../lab/lib/answerWords");
 
 /* global __DATA_SHA__ */
 const DATA = __DATA_SHA__; // { "footwear.json": sha256 of the bytes this engine was built with, ... }
@@ -33,7 +34,6 @@ function estimate(rows, jobs) {
   const perTrial = 0.8 + 0.0019 * rows, waves = Math.ceil(8 / jobs) + Math.ceil(6 / jobs), sec = waves * perTrial * 1.3;
   return { rows, jobs, lowSec: Math.max(5, Math.round(sec / 2)), highSec: Math.max(10, Math.round(sec * 2)) };
 }
-const WORDS = ["answer", "limit", "table", "assumptions", "problems"];
 
 let loading = null, asked = 0;
 const cores = () => (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 2;
@@ -65,7 +65,9 @@ async function bytesOf(file) {
  * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, signal, jobs }
  * onProgress(done, partial): trials finished so far; partial is { estimate: { rows, jobs, lowSec, highSec }, rounds: [{ role,
  * day, decision }] }, the decision so far of each day (people.js ctx.onRound).
- * Returns people's answer with words: { en }, or { refused, header } when the file cannot be used.
+ * Returns people's answer with words: { en, ko } (lab/lib/answerWords.js, from the answer's own data) and the file's header (for
+ * the column form), or { refused, header, ask } when the file or the question cannot be used: the reader's or the question's
+ * own sentence, thrown before any trial ran, and ask, what the reader is not sure of ([{ field, label, candidates, best, option }]).
  */
 async function ask(file, options, onProgress) {
   options = options || {};
@@ -75,19 +77,27 @@ async function ask(file, options, onProgress) {
   await load();
   const bytes = await bytesOf(file), where = `/visitor/${++asked}/${String(file.name || "orders.csv").replace(/[^\w.-]+/g, "_").slice(-80) || "orders.csv"}`;
   fs.put(where, bytes);
-  await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
-  if (signal && signal.aborted) throw stopped();
-  const input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }) };
-  check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
+  let done = 0, rounds = 0;
+  const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };
+  // A sentence about the file or the question (the reader's, the day's, the deadline's) is a refusal: a plain Error before any trial.
+  // Anything else, or anything once trials run, is a fault of the engine, shown as one.
+  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [] } : null);
+  let input, jobs, rows;
+  try {
+    await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
+    if (signal && signal.aborted) throw stopped();
+    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }) };
+    check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
+    jobs = jobsFor(options.jobs); rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);
+  } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
   // (a round of a new day starts a second chart), and the number of trials done.
-  const jobs = jobsFor(options.jobs), rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);
   const partial = { estimate: estimate(rows, jobs), rounds: [] };
-  let done = 0;
   const tell = () => { if (onProgress) try { onProgress(done, partial); } catch (_) { /* the page's own fault; the answer goes on */ } };
   tell();
   const ctx = { baseDir: "/", jobs, signal, onProgress: (n) => { done = n; tell(); },
     onRound: (round) => {
+      rounds++;
       const at = partial.rounds.findIndex((r) => r.day === round.day && r.role === round.role);
       if (at < 0) partial.rounds.push(round); else partial.rounds[at] = round;
       tell();
@@ -95,14 +105,11 @@ async function ask(file, options, onProgress) {
   let out;
   try { out = await PEOPLE.run(input, ctx); } catch (e) {
     if (signal && signal.aborted) throw stopped();
-    if (/^this order file cannot be used yet:/.test(e.message)) {
-      let header = [];
-      try { header = parse(readTextInfo(where, "/").text).header; } catch (_) { /* no header to show */ }
-      return { refused: e.message, header };
-    }
+    const r = refusal(e);
+    if (r) return r;
     throw e;
   }
-  return { ...out, words: { en: Object.fromEntries(WORDS.map((k) => [k, out[k]])) } };
+  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en"), ko: wordsOf(out, "ko") } };
 }
 
 const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });

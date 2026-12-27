@@ -864,6 +864,11 @@ test("dataset day: waves come at their own times, unknown before, and wait for a
 
 // ---------------------------------------------------------------- people: the pure parts on made-up shifts
 const crew = require("../lib/crew"), { render, words: crewWordsOf } = require("../lib/crewWords");
+test("crewWords: the Korean table (crewWords.ko.js) has exactly the English keys, each of the same type and arguments", () => {
+  const EN = require("../lib/crewWords").LANGS.en, KO = require("../lib/crewWords.ko");
+  assert.deepEqual(Object.keys(KO).sort(), Object.keys(EN).sort(), "the Korean crew table must have exactly the keys of crewWords.js");
+  for (const k of Object.keys(EN)) assert.ok(typeof KO[k] === typeof EN[k] && (typeof EN[k] !== "function" || KO[k].length === EN[k].length), `crew word ${k}: differs in type or arguments`);
+});
 // model(pickers, packers, seed) -> { pickedAt, packedAt, waitingAtLastArrival, lastArrival }; the planner asks, the model answers.
 function ask(question, model) {
   const seen = [];
