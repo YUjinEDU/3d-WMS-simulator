@@ -38,6 +38,8 @@ the row cap a wave closes at: fixed at 24, or growing with the pieces per box as
   three words (hand, shoebox, bigger) offer nothing there: a folded shirt has no answer to choose.
 - **The recommendation is less steady than the finish.** On 2010-08-06 it goes 2, 4, 3 as items get smaller, while 3 to 8 pickers all finish within 20 min
   of each other, because packing limits that day. One more picker "saves little" or not by a few minutes around a threshold of 15.
+- **Again with packers found and cartons by space** (selkie `82bfb3f`, 2009-12-05, `people online_retail_II.xlsx --day 2009-12-05 --perShoeBox N`): one piece 6 pickers
+  and 5 packers, 17:33; four pieces 3 and 4, 16:44. On the example day of the shoe warehouse 1, 2 and 4 pieces all give 3 pickers and 2 packers (12:24, 12:20, 12:17).
 - So the question becomes **"how many of your typical item fit in a shoe box?"**: it is what the engine uses, a person can answer it without our guess of 6, and
   the page takes the low end of each choice. The recommendation gets a test that a small change of the input does not move it by more than one person.
 
