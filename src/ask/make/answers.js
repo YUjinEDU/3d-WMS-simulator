@@ -36,6 +36,8 @@ const SYNTHETIC = {
   untrusted: { why: "a file whose SKUs often find no stock", shift: (n, seed) => trial(150 + 600 / n + seed, { shortPct: 6.5 }) },
   deadline_free: { why: "a normal day that 3 pickers do", shift: (n, seed) => trial(110 + 520 / Math.min(n, 3) + 2 * seed - n, { waitPct: 6 + 2 * n }) }, // the orders run short beyond 3
   busy: { why: "a busiest day that needs 6 pickers", shift: (n, seed) => trial(160 + 1500 / Math.min(n, 6) + 3 * seed - n, { waitPct: 8 + 2 * n }) }, // and beyond 6
+  // every order there at the start and no deadline (crew.js climbOf): picks end at 30 + 400 / n, packing at 20 + 240 / k
+  climb: { why: "a day with every order there at the start and no deadline", climb: true, packers: null, shift: (n, seed, k) => { const pickedAt = 30 + 400 / n + seed; return trial(Math.max(pickedAt, 20 + 240 / k + seed) + 3, { pickedAt, lastArrival: 0, waitPct: 4 + n }); } },
   stuck: { why: "a try in which pickers got stuck in the aisles", shift: (n, seed) => (n === 6 && seed === 2 ? { ...trial(null), status: "stuck", finished: false, packedAt: null, pickedAt: null } : trial(140 + 700 / Math.min(n, 5) + 2 * seed, { waitPct: 9 + 3 * n })) },
 };
 const SYNTHETIC_CTX = { origin: 7 * 60 + 30, lastArrival: 100, seeds: 3, hi: 8, hours: 10, packers: 4,
@@ -43,17 +45,17 @@ const SYNTHETIC_CTX = { origin: 7 * 60 + 30, lastArrival: 100, seeds: 3, hi: 8, 
 
 /** The search of lab/tools/people.js with `shift` in place of the simulator. Returns the answer and one partial answer per round. */
 function play(spec) {
-  const question = { lo: spec.lo ?? 1, hi: 8, seeds: [1, 2, 3], packers: 4, little: null, deadline: spec.deadline ?? null, deadlineImpossible: spec.deadline !== undefined && spec.deadline <= SYNTHETIC_CTX.lastArrival };
+  const question = { lo: spec.lo ?? 1, hi: 8, seeds: [1, 2, 3], packers: spec.packers === undefined ? 4 : spec.packers, little: null, deadline: spec.deadline ?? null, deadlineImpossible: spec.deadline !== undefined && spec.deadline <= SYNTHETIC_CTX.lastArrival, climb: spec.climb === true };
   const ctx = { ...SYNTHETIC_CTX, deadline: question.deadline, deadlineImpossible: question.deadlineImpossible }, seen = [], rounds = [];
   for (let next = nextTrials(question, seen); next.length; next = nextTrials(question, seen)) {
-    for (const t of next) seen.push({ ...t, summary: spec.shift(t.pickers, t.seed) });
+    for (const t of next) seen.push({ ...t, summary: spec.shift(t.pickers, t.seed, t.packers) });
     rounds.push(seen.length);
   }
   const answerAt = (upTo) => {
     const decision = json({ ...decide(question, seen.slice(0, upTo)), deadlineMin: question.deadline, originClock: "07:30" }), a = { decision, ctx: { ...SYNTHETIC_DATA, deadline: ctx.deadline, deadlineImpossible: ctx.deadlineImpossible } };
     // the command line's sentences (with its settings to type), and the page's words in both languages
     const said = json(answerWords(a, "en")), cliSaid = Object.fromEntries(["answer", "limit", "table", "problems", "assumptions"].map((k) => [k, said[k]]));
-    return { ...cliSaid, ...a, orders: null, trials: seen.slice(0, upTo).map(({ pickers, packers, seed, summary }) => ({ pickers, packers, seed, id: null, status: summary.status })), words: bothWords(a) };
+    return { ...cliSaid, ...a, orders: null, trials: seen.slice(0, upTo).map(({ pickers, packers, seed, summary }) => ({ pickers, packers, seed, id: null, status: summary.status, packedAt: summary.packedAt ?? null })), words: bothWords(a) };
   };
   return { answer: answerAt(seen.length), partial: rounds.slice(0, -1).map((n) => ({ ...answerAt(n), done: n })) };
 }

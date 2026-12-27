@@ -48,6 +48,16 @@
     for (const { decision: d, title } of list) {
       const origin = minuteOf(d.originClock), o = origin === null ? 0 : origin;
       timed = timed || origin !== null;
+      if (d.mode === "climb") { // a row per crew, fewest people first; the crews named marked (lab/lib/crew.js climbOf)
+        const key = (r) => r.pickers + "/" + r.packers, named = ((d.climb && d.climb.named) || []).map(key);
+        const rows = [...d.rows, ...(d.others || [])].sort((a, b) => a.pickers + a.packers - b.pickers - b.packers || a.pickers - b.pickers).map((r) => {
+          const label = W.crewLabel(r.pickers, r.packers), p = r.packed, c = { pickers: r.pickers, packers: r.packers, label, climb: true };
+          return p ? { ...c, kind: !r.ok ? "failed" : r.tried === 1 ? "scout" : "done", mean: o + p.mean, min: o + p.min, max: o + p.max, chosen: named.includes(key(r)) } : { ...c, kind: "not", note: W.failed, title: label };
+        }), drawn = rows.filter((r) => r.mean !== undefined);
+        drawn.forEach((r) => values.push(r.min, r.max));
+        charts.push(drawn.length ? { title: title === W.chartTitle ? W.chartTitleClimb : title, rows, drawn, deadline: null, packers: null, answer: null } : null);
+        continue;
+      }
       // "the answer" only beside its own time (not on a chart of other packers)
       const byCrew = new Map((d.rows || []).map((r) => [r.pickers, r])), hi = Math.max(8, ...byCrew.keys()), rows = [], same = (d.chartPackers ?? d.packers) === d.packers;
       for (let n = 1; n <= hi; n++) {
@@ -76,7 +86,8 @@
     for (let t = from; t <= to + 1e-9; t += step) ticks.push({ at: t, text: at(t) });
     return charts.map((c, i) => {
       if (!c) return null;
-      for (const r of c.drawn) Object.assign(r, { meanText: at(r.mean), beyond: r.max > to, note: r.kind === "scout" ? W.oneTry : r.kind === "failed" ? W.failed : r.chosen ? W.chosen : "", title: W.rowTitle(r.pickers, at(r.mean), at(r.min), at(r.max)) });
+      for (const r of c.drawn) Object.assign(r, { meanText: at(r.mean), beyond: r.max > to, note: r.kind === "scout" ? W.oneTry : r.kind === "failed" ? W.failed : r.chosen ? (r.climb ? W.named : W.chosen) : "",
+        title: r.climb ? W.rowTitleCrew(r.label, at(r.mean), at(r.min), at(r.max)) : W.rowTitle(r.pickers, at(r.mean), at(r.min), at(r.max)) });
       return { title: c.title, packers: c.packers === null ? null : W.chartPackers(c.packers, c.answer), key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
     });
   }
