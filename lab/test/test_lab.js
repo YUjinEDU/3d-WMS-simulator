@@ -1245,7 +1245,7 @@ test("command line: --column, text from check_orders, exit codes and messages fo
   // Wrong use: exit 2, "Error: " and one or two lines, no stack trace.
   fs.mkdirSync(path.join(home, "a folder"), { recursive: true });
   file("empty.csv", ""); fs.writeFileSync(path.join(home, "picture.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
-  for (const [args, said] of [[["peple", spaced], /Did you mean people\? .* people "odd spaced\.csv"$/m], [["check", odd], /Did you mean check_orders\?/], [[odd], /people "odd_cli\.csv"/], [["nonsense"], /no tool "nonsense"/],
+  for (const [args, said] of [[["peple", spaced], /Did you mean people\? .* people "odd spaced\.csv"$/m], [["check", odd], /Did you mean check_orders\?/], [["peple", odd, "--deadline", "11:30"], /Did you mean people\?/], [[odd], /people "odd_cli\.csv"/], [["nonsense"], /no tool "nonsense"/],
     [["people"], /people needs an order file/], [["people", "missing.csv"], /no file "missing\.csv"/], [["people", "a folder"], /is a folder/], [["people", "empty.csv"], /is empty/],
     [["people", "picture.png"], /PNG file, not a list of orders/], [["people", odd, "--nonsense", "1"], /unknown option --nonsense\./], [["people", odd, "--dedline", "11:30"], /Did you mean --deadline\?/], [["check_orders", odd, "--skumapping", "by-demand"], /Did you mean --skuMapping\?/], [["people", odd, "-x"], /unknown option -x/],
     [["people", odd, "--maxPickers", "99"], /maxPickers/], [["people", odd, "--column", "order"], /--column takes what=header/], [["people", odd, "--column"], /--column needs a value/],

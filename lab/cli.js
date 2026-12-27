@@ -165,8 +165,18 @@ function column(text) {
   return [key, header];
 }
 
+function unknownTool(name, arg) {
+  const near = nearest(name, TOOLS.map((t) => t.name));
+  if (near) return wrong(`there is no tool "${name}". Did you mean ${near}? ${CMD} ${near}${arg ? " " + quote(arg) : ""}`);
+  if (ORDER_FILE.test(name) || fs.existsSync(name)) return wrong(`say what to do with the file first: ${CMD} people ${q(name)} (or check_orders, why).`);
+  return wrong(`there is no tool "${name}". The tools are listed by ${CMD} --help; most people want ${CMD} people orders.csv`);
+}
+
 async function main(argv) {
   const args = [], flags = {}, fields = {}, columns = {}, tool = TOOLS.find((t) => t.name === argv[0]);
+  // A tool name that is not one is said first, whatever options follow it.
+  if (!tool && argv[0] !== undefined && !argv[0].startsWith("-") && argv[0] !== "/?" && !["mcp", "wms-connect"].includes(argv[0]) && !argv.some((a) => ["--help", "-h", "--version", "-v"].includes(a)))
+    throw unknownTool(argv[0], argv[1]?.startsWith("-") ? undefined : argv[1]);
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i], given;
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1; // --deadline=11:30 is --deadline 11:30
@@ -190,12 +200,7 @@ async function main(argv) {
   if (!name || (flags.help && !tool)) return void process.stdout.write(help());
   if (name === "mcp") return require("./mcp").serve();
   if (name === "wms-connect") return connectWms(arg);
-  if (!tool) {
-    const near = nearest(name, TOOLS.map((t) => t.name));
-    if (near) throw wrong(`there is no tool "${name}". Did you mean ${near}? ${CMD} ${near}${arg ? " " + quote(arg) : ""}`);
-    if (ORDER_FILE.test(name) || fs.existsSync(name)) throw wrong(`say what to do with the file first: ${CMD} people ${q(name)} (or check_orders, why).`);
-    throw wrong(`there is no tool "${name}". The tools are listed by ${CMD} --help; most people want ${CMD} people orders.csv`);
-  }
+  if (!tool) throw unknownTool(name, arg);
   if (flags.help) return void process.stdout.write(`${tool.name}: ${tool.description}\n\n${JSON.stringify(tool.schema, null, 2)}\n`);
   if (args.length > 2) throw wrong(`one input at most, got ${args.length - 1}: ${args.slice(1).map(q).join(" ")}. Put a file name with spaces in quotes.`);
   const jobs = flags.jobs === undefined ? undefined : Number(flags.jobs);
@@ -235,7 +240,7 @@ function value(text) {
 }
 
 // Output into a pipe that closes early (| more, | head): stop quietly.
-process.stdout.on("error", (e) => { if (e.code === "EPIPE") process.exit(0); throw e; });
+process.stdout.on("error", (e) => { if (e.code !== "EPIPE") process.stderr.write(`Error: the answer could not be written (${e.message}).\n`); process.exit(e.code === "EPIPE" ? 0 : 1); });
 main(process.argv.slice(2)).catch((e) => {
   const shown = e instanceof WrongUse ? e : plainError(e);
   process.stderr.write(`Error: ${shown.message}\n`);
