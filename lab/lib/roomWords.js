@@ -83,11 +83,11 @@ const EN = {
 
   // assumptions
   assumedHead: "Assumed:",
-  room: (w, f, unit) => `The room: ${f.aisles} aisles of ${w.len(f.length, unit)}, ${w.len(f.width, unit)} clear between the shelves, ${f.shelves} shelves one above the other with ${f.perShelf} products on each shelf of ${w.len(1.2, unit)}; one cross aisle at the back (${w.len(1.5, unit)}) and one at the front (${w.len(2.5, unit)}), packing in front of it, level with the middle aisle.`,
+  room: (w, f, unit) => `The room: ${f.aisles} aisles of ${w.len(f.length, unit)}, ${w.len(f.width, unit)} clear between the shelves, ${f.shelves} ${f.shelves === 1 ? "shelf" : "shelves one above the other"} with ${f.perShelf} products on each shelf of ${w.len(1.2, unit)}; one cross aisle at the back (${w.len(1.5, unit)}) and one at the front (${w.len(2.5, unit)}), packing in front of it, level with the middle aisle.`,
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (give width= to change it).`,
     perShelfAssumed: (w, n, unit) => `Each shelf of ${w.len(1.2, unit)} is taken to hold ${n.n} different products (give per-shelf= to change it).`,
-    listShelves: (w, n) => `Your list has ${n.list} shelves one above the other and the room ${n.room}; the count uses ${n.room}.`,
+    listShelves: (w, n) => `Your list has ${n.list} ${n.list === 1 ? "shelf" : "shelves one above the other"} and the room ${n.room}; the count uses ${n.room}.`,
     bayLength: (w, n, unit) => `The aisles are ${n.bays} bays of ${w.len(n.bay, unit)}: ${w.len(n.m, unit)}.`,
     lengthBays: (w, n, unit) => `An aisle of ${w.len(n.m, unit)} is counted as ${n.bays} shelf bays of ${w.len(1.2, unit)}: ${w.len(n.as, unit)}.`,
   },
@@ -122,7 +122,7 @@ const EN = {
   // refusals
   refusedHolds: (w, which, f, change, unit) => `The room ${which === "now" ? "as you gave it" : "after the change"} cannot hold your products: it has places for ${num(f.places)} and the file has ${num(f.products)}, ${num(-f.spare)} missing.${change ? ` The smallest change that holds them: ${w.fix(w, change, unit)}.` : " No single change of aisles, shelves or length holds them within what the count takes: change two at once."}`,
   refusedBuilding: (w, which, f, change, unit) => `The shelves ${which === "now" ? "as you gave them" : "after the change"} do not fit your building: they need ${w.len(f.floor.widthM, unit)} across and ${w.len(f.floor.depthM, unit)} in depth with packing, the building is ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}.${change ? ` The smallest change that fits: ${w.fix(w, change, unit)}.` : " No single change of aisles, length or width makes them fit and still hold your products: change two at once, or measure the building again."}`,
-  fix: (w, c, unit) => ({ aisleLengthM: `aisles of ${w.len(c.to, unit)}`, aisleWidthM: `aisles ${w.len(c.to, unit)} wide`, levels: `${c.to} shelves one above the other`, aisles: `${c.to} aisles` }[c.key]) + ` (${num(c.places)} places)`,
+  fix: (w, c, unit) => ({ aisleLengthM: `aisles of ${w.len(c.to, unit)}`, aisleWidthM: `aisles ${w.len(c.to, unit)} wide`, levels: `${c.to} ${c.to === 1 ? "shelf" : "shelves one above the other"}`, aisles: `${c.to} aisles` }[c.key]) + ` (${num(c.places)} places)`,
   error: {
     noAisle: () => "No part of your list's codes is the aisle, so its places cannot be put in aisles: say which part is the aisle with --parts.",
     aisleCount: (w, v) => `Your list has ${v.n} ${v.n === 1 ? "aisle" : "aisles"}; the count takes one block of ${v.lo} to ${v.hi} aisles, so it cannot put your list in a room.${v.n < v.lo ? " If that part of the code is not the aisle, say which is with --parts." : ""}`,
