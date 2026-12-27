@@ -72,6 +72,8 @@
     "test:readme:screen": "node scripts/e2e/readme.js",
     "test:ask:film": "node scripts/e2e/film_ask.js",
     "film:3d": "node scripts/e2e/film_3d.js",
+    "film:page": "node scripts/e2e/film_page.js",
+    "film:room3d": "node scripts/e2e/film_room3d.js",
     "film:race": "node scripts/film/race.js",
     "test:day": "node scripts/test_your_day.js && node scripts/test_room_day.js",
     "test:watch": "node scripts/test_watch_day.js",
