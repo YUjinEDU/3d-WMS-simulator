@@ -219,7 +219,10 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   const bytes = (f) => [f, Buffer.byteLength(read(f).replace(/\r\n/g, "\n"))], words = ["words.en.js", "words.ko.js"].map(bytes).sort((a, b) => b[1] - a[1]);
   const sizes = [...PAGE_FILES.filter((f) => f !== "index.html").map(bytes), words[0]], total = sizes.reduce((n, [, b]) => n + b, 0);
   ok(!SCRIPTS.some((f) => /^words\./.test(f)), "index.html loads no words file: page.js loads the page's language only");
-  const LIMIT = 70000; // set at the end of the change: what is needed plus 10 %
+  // What is needed plus 10 %: 63,229 bytes on 2026-12-27, with a file of several days, what was read, the reader's question and
+  // "not yet" while it runs, the Korean words loaded alone. The 10 % is for the item question that comes next; a page that
+  // needs more is a page that says too much on its first screen, so raise this only with a reason written here.
+  const LIMIT = 69552;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
