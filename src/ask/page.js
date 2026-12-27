@@ -1,5 +1,6 @@
 // The page: which state is shown, and what the buttons do. content.js decides what to say, view.js builds it.
-// The engine is injected: window.AskEngine.ask(file, options, onProgress) if present (part 2), else the stand-in.
+// The engine (engine.js, window.AskEngine) loads once the example is drawn, not before: the example does not need it; until then,
+// or when it cannot load, the stand-in answers. A file chosen earlier waits for it.
 // ?lang=en|ko chooses the language; ?state=<answer or state> shows one state, for the screenshots of scripts/e2e/ask.js.
 (function () {
   "use strict";
@@ -7,7 +8,7 @@
   const HERE = (document.currentScript && document.currentScript.src) || location.href, at = (p) => new URL(p, HERE).href;
   const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../3d/") };
   const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
-  const engine = window.AskEngine || window.AskStandIn;
+  let engine = window.AskStandIn, engineGone = false;
   let lang = /^(en|ko)$/.test(params.get("lang") || "") ? params.get("lang") : /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
   // A script of the page's folder, once (again after a failure).
   const loading = {}, script = (src, has) => (has() ? Promise.resolve() : (loading[src] = loading[src] || new Promise((done, fail) => {
@@ -20,6 +21,9 @@
   // Only the page's language is loaded (words.<lang>.js), the other on a switch. Without its words the page says so in both languages.
   const NO_WORDS = "The page's words did not load; reload the page. / 페이지 문구를 불러오지 못했습니다. 페이지를 새로 고쳐 주세요.";
   const wordsOf = (l) => script(`words.${l}.js`, () => ALL[l]);
+  const engineReady = () => script("engine.js", () => window.AskEngine).then(() => (engine = window.AskEngine), () => { if (!engineGone) { engineGone = true; build(); } return engine; });
+  // The visitor reaches for a file: the engine fetches the warehouse data meanwhile (AskEngine.prepare).
+  const prepare = () => engineReady().then((e) => e.prepare && e.prepare().catch(() => {}));
   const noWords = () => { app.textContent = NO_WORDS; app.setAttribute("data-ready", "no-words"); };
   let state = { kind: "running", label: "example" }, example = null, whyAnswer = null, request = null, controller = null, said = "";
   // The day played through, after the page (race.js, .css, .words.<lang>.js, answers/race.json); for a file of one day the
@@ -65,7 +69,10 @@
     document.documentElement.lang = lang;
     document.title = W().title;
     if (raceShown) { raceShown.view.stop(); raceShown = null; }
-    app.replaceChildren(AskView.page(document, W(), { ...LINKS, standIn: !window.AskEngine }, act));
+    app.replaceChildren(AskView.page(document, W(), { ...LINKS, standIn: engineGone }, act));
+    const zone = document.getElementById("ask-drop");
+    if (zone) for (const t of ["pointerdown", "focusin"]) zone.addEventListener(t, prepare, { once: true });
+    said = ""; // a new status line: say it again
     draw(false);
   }
   const answerFile = (name) => fetch(at(`answers/${name}.json`)).then((r) => { if (!r.ok) throw Error(`answers/${name}.json: ${r.status}`); return r.json(); });
@@ -87,6 +94,8 @@
     if (raceCtl) raceCtl.abort();
     const mine = (controller = new AbortController()), name = req.name, here = { label: "yours", fileName: name };
     try {
+      if (!window.AskEngine && !engineGone) { state = { ...here, kind: "reading" }; draw(true); } // the engine still loading
+      await engineReady();
       let text = req.text;
       if (text === undefined) {
         if (req.file.size > MAX_MB * 1e6) { state = { ...here, kind: "unavailable", tooBig: (req.file.size / 1e6).toFixed(0) }; return draw(true); }
@@ -144,7 +153,8 @@
     draw(false);
     ready();
   }
-  const ready = () => app.setAttribute("data-ready", state.kind);
+  const ready = () => { app.setAttribute("data-ready", state.kind); engineReady(); }; // the page is there: now the engine
   for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
+  window.addEventListener("dragenter", prepare, { once: true });
   start();
 })();

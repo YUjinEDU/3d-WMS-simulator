@@ -143,4 +143,5 @@ async function race(options) {
 const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });
 /** A finished trial's whole record as JSON text (as lab/out/trials/<key>.json holds it), or null: for checks and for a closer look. */
 const record = (key) => { const f = store.trialFile(key); return fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null; };
-self.AskEngine = { ask, race, about, record };
+// prepare: fetch the warehouse data now (the page calls it when the visitor reaches for a file); ask() does it too.
+self.AskEngine = { ask, race, prepare: () => load(), about, record };

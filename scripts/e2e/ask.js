@@ -191,6 +191,7 @@ else (async () => {
       const { root } = await send("DOM.getDocument", { depth: -1 }), { nodeId } = await send("DOM.querySelector", { nodeId: root.nodeId, selector: "#ask-file" });
       await send("DOM.setFileInputFiles", { nodeId, files: [path.isAbsolute(file) ? file : path.join(ROOT, "src/ask/examples", file)] });
     };
+    await waitFor("!!window.AskEngine", 30000); // loaded once the page is there (page.js), not with it
     assert.equal(await ev("!!window.AskEngine"), true, "the page has no engine (dist/ask/engine.js did not load)");
     // When the first trial ends and when the answer comes, as the page's engine sees them (its onProgress and its promise).
     await ev(`(() => { const e = window.AskEngine, ask = e.ask; e.ask = (f, o, p) => { const t = window.__timing = { start: performance.now(), first: null, final: null, trials: 0, estimate: null, firstRound: null };

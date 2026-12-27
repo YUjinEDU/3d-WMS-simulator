@@ -288,7 +288,7 @@ for (const W of [EN, KO]) {
 const BUILT = ["engine.js"], SCRIPTS = [...read("index.html").matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
 const PAGE_FILES = ["index.html", "ask.css", ...SCRIPTS.filter((f) => !BUILT.includes(f))];
 const ENGINE_FILES = fs.readdirSync(path.join(ASK, "engine"), { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => "engine/" + f.replace(/\\/g, "/"));
-ok(SCRIPTS.indexOf("engine.js") >= 0 && SCRIPTS.indexOf("engine.js") < SCRIPTS.indexOf("page.js"), "index.html: engine.js loads before page.js");
+ok(!SCRIPTS.includes("engine.js") && /script\("engine\.js"/.test(read("page.js")), "index.html loads no engine: page.js loads it once the page is there (the example does not need it)");
 for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   const text = read(f);
   ok(!/\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/.test(text.replace(/\/\/.*$/gm, "")), `${f}: builds HTML from strings or runs strings as code`);
@@ -309,7 +309,10 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // What is needed plus 10 %: 63,229 bytes on 2026-12-27, with a file of several days, what was read, the reader's question and
   // "not yet" while it runs, the Korean words loaded alone. The 10 % is for the item question that comes next; a page that
   // needs more is a page that says too much on its first screen, so raise this only with a reason written here.
-  const LIMIT = 69552;
+  // Raised to 72,000 on 2026-12-27 (70,504 needed): the room kept for the item question went to the day played through (its
+  // loading, and the race of own files) and to loading the engine after the page: engine.js, 242 kB that the example does not
+  // need, left the first download for 930 bytes of page.js. The rest is for the item question.
+  const LIMIT = 72000;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
