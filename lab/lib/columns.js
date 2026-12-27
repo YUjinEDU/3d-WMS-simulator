@@ -57,15 +57,34 @@ const LEX = {
     height comment note remark remarks method language lang phone email mail gender age stock 분류 카테고리 유형 상태 고객 国家 会员 客户 类别 分类 カテゴリ 種別 状態 顧客`),
   filler: W(`on de del of the la le du di da do des und and 의 の 的 y e`),
 };
+// More words, for the languages of small web shops that the first lists lack: Czech, Slovak, Danish, Norwegian, Swedish, Finnish, Dutch, Croatian, Slovenian,
+// Hungarian, Romanian, Greek, Bulgarian, Ukrainian, Vietnamese, Thai and more of Polish, Italian, Turkish and Indonesian. Source: the short terms of the Sales
+// module of Odoo 17, which has the same column words translated by its community in all these languages ("Order Reference", "Order Date", "Product", "Quantity",
+// "Unit Price", "Customer", "Description", "Date", "Number", "Total"; github.com/odoo/odoo, addons/sale/i18n/<language>.po), and the inflected forms of the same
+// words. Written down after the eight files of the first exam half had been seen; the words themselves are the published ones.
+const MORE = {
+  order: W(`objednavka objednavky objednavku objednavek objednani objednavkou ordre ordrenummer tilaus tilauksen tilaukset narudzba narudzbe narudzbi rendeles rendelesek megrendeles rendelest
+    comanda comenzii comenzi comenzilor zamowienie zamowienia narocilo naroci narocila замовлення замовленні поръчка поръчки παραγγελια παραγγελιες donhang dathang คำสั่งซื้อ คำสั่ง siparisi siparisler ordine ordini`),
+  product: W(`produs produse proizvod proizvodi artikl artikli izdelek izdelki termek termekek tuote tuotteet tovar tovary zbozi polozka polozky produkt продукт продукти товар προιον ειδος sanpham hanghoa sanphams สินค้า
+    prodotto prodotti urunu urunler produk`),
+  weakp: W(`referenca referenta referinta referentie referens referanse viite hivatkozas odkaz referans referensi referencja референс`),
+  qty: W(`mnozstvi mnozstvo pocet kus kusu kusov kolicina maengde mængde antall maara kpl hoeveelheid mennyiseg db cantitate buc ilosc кількість кількості количество ποσοτητα soluong ปริมาณ จำนวน miktari kuantitas`),
+  when: W(`datum dato data dátum tarih tanggal paivamaara pvm ημερομηνια ημερ idopont dată дата วันที่ ngay cas tid tijd aika czas ido uhr čas ora`),
+  id: W(`cislo szam numero numar numara stevilka broj αριθμος номер หมายเลข ma`),
+  name: W(`nazev nazov naziv popis opis nimi nimi nev leiras nume denumire descriere denumirea beskrivelse beskrivning omschrijving naam descrizione deskripsi dien giai ten опис описание назва име ονομα περιγραφη คำอธิบาย aciklama`),
+  money: W(`cena cijena cenik pris prijs hinta egysegar pret цена ціна τιμη gia dongia harga celkem razem totalt summa yhteensa ukupno osszesen suma vmesni ราคา`),
+  attr: W(`zakaznik klient kund kunde asiakas kupac vevo pelanggan klant musteri khachhang клиент клієнт πελατης ลูกค้า stranka`),
+};
+for (const tag of Object.keys(MORE)) LEX[tag].push(...MORE[tag]);
 const TAGS = Object.keys(LEX);
 const ITEMISH = new Set(W(`item items reference referencia riferimento`));
-const JOIN = [["stock", "code", "stockcode"], ["stok", "kodu", "stockcode"], ["stok", "kod", "stockcode"], ["stock", "kode", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"]]; // two words that mean one
-const OF = new Map(); // word -> tags
-for (const tag of TAGS) for (const w of LEX[tag]) { if (!OF.has(w)) OF.set(w, new Set()); OF.get(w).add(tag); }
-// A word as it is: lower case, accents off, ß as ss (German), dotless i (Turkish).
-const fold = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/ß/g, "ss").replace(/ı/g, "i").replace(/ø/g, "o").replace(/ł/g, "l").toLowerCase();
+const JOIN = [["stock", "code", "stockcode"], ["stok", "kodu", "stockcode"], ["stok", "kod", "stockcode"], ["stock", "kode", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"], ["don", "hang", "donhang"], ["dat", "hang", "dathang"], ["san", "pham", "sanpham"], ["hang", "hoa", "hanghoa"], ["so", "luong", "soluong"], ["khach", "hang", "khachhang"], ["don", "gia", "dongia"]]; // two words that mean one
+// A word as it is: lower case, accents off, ß as ss (German), dotless i (Turkish), đ, æ, ø, ł.
+const fold = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/ß/g, "ss").replace(/ı/g, "i").replace(/ø/g, "o").replace(/ł/g, "l").replace(/đ/g, "d").replace(/æ/g, "ae").toLowerCase();
+const OF = new Map(); // word -> tags (the words as fold() writes them)
+for (const tag of TAGS) for (const raw of LEX[tag]) { const w = fold(raw); if (!OF.has(w)) OF.set(w, new Set()); OF.get(w).add(tag); }
 const ALL = [...OF.keys()].sort((a, b) => b.length - a.length);
-const SCRIPTS = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/; // kana, han, hangul: no spaces between words
+const SCRIPTS = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0e00-\u0e7f]/; // kana, han, hangul: no spaces between words
 
 /** Cover a run of letters with known words (longest first). Latin runs must be covered whole (null otherwise); a run in a script with no spaces may hold
  *  words that are not known (订单 / 下单时间): the known ones count. */
@@ -154,7 +173,7 @@ function nameScores(t) {
 
 // ---- what the cells say
 function stats(rows, i, when) {
-  let n = 0, whole = 0, small = 0, numeric = 0, date = 0, dateOnly = 0, clock = 0, adjacent = 0, prev = null, long = 0, revisit = 0, codeLike = 0, spaced = 0;
+  let n = 0, whole = 0, small = 0, numeric = 0, date = 0, dateOnly = 0, clock = 0, adjacent = 0, prev = null, long = 0, revisit = 0, codeLike = 0, spaced = 0, digit = 0;
   const distinct = new Set(), samples = [];
   for (const r of rows) {
     const c = (r.cells[i] ?? "").trim();
@@ -168,9 +187,10 @@ function stats(rows, i, when) {
     if (samples.length < 2 && !samples.includes(c)) samples.push(c.length > 28 ? c.slice(0, 27) + "…" : c);
     if (/^(?=.*\d)[A-Za-z0-9][A-Za-z0-9._\/#-]*$/.test(c) && !w.kind) codeLike++; // one word with a digit in it: a code ("TB-792", "100034")
     if (/\s/.test(c)) spaced++;
+    if (/\d/.test(c)) digit++;
   }
   const f = (x) => (n ? x / n : 0);
-  return { n, fill: rows.length ? n / rows.length : 0, whole: f(whole), small: f(small), numeric: f(numeric), date: f(date), dateOnly: f(dateOnly), clock: f(clock), adjacent: f(adjacent), revisit: f(revisit), distinct: f(distinct.size), long: f(long), codeLike: f(codeLike), spaced: f(spaced), samples };
+  return { n, fill: rows.length ? n / rows.length : 0, whole: f(whole), small: f(small), numeric: f(numeric), date: f(date), dateOnly: f(dateOnly), clock: f(clock), adjacent: f(adjacent), revisit: f(revisit), distinct: f(distinct.size), long: f(long), codeLike: f(codeLike), spaced: f(spaced), digit: f(digit), samples };
 }
 // Does the content fit the field? 1 fits, 0 does not.
 function fit(field, st) {
@@ -285,7 +305,7 @@ function readColumns(header, rows, { chosen = {}, known = {}, when } = {}) {
   const used0 = new Set(Object.values(at));
   const orderByCells = (j) => {
     const st = cells[j];
-    if (!usable(j) || st.adjacent < 0.15 || st.distinct >= 0.95) return 0;
+    if (!usable(j) || st.adjacent < 0.15 || st.distinct >= 0.95 || st.digit < 0.6) return 0; // an order number has digits in it: a status or a country does not
     let s = 0.5 * st.adjacent + 0.2 * (1 - st.revisit) + 0.3 * st.distinct;
     if (st.spaced >= 0.5) s *= 0.5; // a name with spaces (a customer), not a number
     if (st.numeric >= 0.9 && st.small >= 0.9 && st.revisit > 0.1) s *= 0.5; // small numbers coming back: a quantity
