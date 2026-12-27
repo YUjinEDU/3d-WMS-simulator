@@ -113,7 +113,7 @@ else (async () => {
     const wrong = [];
     const sound = async (label) => {
       assert.equal(await ev("document.title"), "Your warehouse", `${label}: hostile text ran as code`);
-      assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img,#rm-slot svg:not(.rm-plan)') === null"), true, `${label}: hostile text became an element`);
+      assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img,#rm-slot svg:not(.rm-plan):not(.rm-icon)') === null"), true, `${label}: hostile text became an element`);
       const wide = await ev("Math.max(document.documentElement.scrollWidth, innerWidth)");
       if (wide > width + 1) wrong.push(`${label}: ${wide} px wide on a screen of ${width} px`);
       const unlabelled = await ev("[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter((e) => !e.labels || !e.labels.length).map((e) => e.id).join(',')");

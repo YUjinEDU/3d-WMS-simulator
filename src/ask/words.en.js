@@ -140,6 +140,17 @@
     lengthHint: (lo, hi, bay) => `Along the shelves, ${lo} to ${hi}, in whole shelf bays of ${bay}.`,
     bad: (lo, hi) => `Give a number from ${lo} to ${hi}.`,
     range: (lo, hi) => `${lo} to ${hi}`,
+    carry: {
+      legend: "What does one person carry on one round through the aisles?",
+      basket: "A basket or a small tote", big: "A big tote or a crate", cart: "A cart", other: "Another number",
+      holds: (n) => `about ${n} shoe boxes`,
+      orders: (n) => `about ${n} of your orders`, oneOrder: "about one of your orders", lessThanOrder: "less than one of your orders",
+      otherLabel: "Pieces on one round",
+      otherHint: "A piece is one of the quantity column in your file: count how many of yours fit.",
+      perOrder: (n) => `Your orders have ${n} pieces on average.`,
+      unanswered: (n) => `Not chosen yet: a basket of ${n} is counted.`,
+      notCounted: (n) => `The walking here is still counted with a basket of 4, not the ${n} pieces you chose; your choice goes with the room to the number of people.`,
+    },
     where: { legend: "Do your best sellers stand next to packing?", "beside-packing": "Yes, in the aisles next to packing", fronts: "Yes, at the front of every aisle", scattered: "No, in no particular order", unknown: "I don't know" },
     whereOneDay: "Your file has one day, and which products sell best cannot be told from one day: they are drawn and counted in no particular order.",
     fit: {

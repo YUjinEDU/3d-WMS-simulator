@@ -227,7 +227,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // What is needed plus 10 %: 63,229 bytes on 2026-12-27, with a file of several days, what was read, the reader's question and
   // "not yet" while it runs, the Korean words loaded alone. The 10 % is for the item question that comes next; a page that
   // needs more is a page that says too much on its first screen, so raise this only with a reason written here.
-  const LIMIT = 69552;
+  // 2026-12-27: + 7,437 bytes for the words of the room form ("Your warehouse", words.ko.js .room with what people carry);
+  // room.js and room.css themselves load only with the form, and scripts/test_ask_room.js counts them.
+  const LIMIT = 69552 + 7437;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }

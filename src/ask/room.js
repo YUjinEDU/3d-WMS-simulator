@@ -17,6 +17,9 @@
   const SVG = "http://www.w3.org/2000/svg", FT = 0.3048, KEYS = ["aisles", "length", "width", "levels", "perShelf"];
   const WHERE = ["beside-packing", "fronts", "scattered", "unknown"], CODE = { "beside-packing": "b", fronts: "f", scattered: "s", unknown: "u", "closed-up": "c" };
   const UNCODE = Object.fromEntries(Object.entries(CODE).map(([k, v]) => [v, k]));
+  // What one person carries on one round (docs/design/what-to-ask.md): pieces of the file's quantity, shoe boxes in our own
+  // words. "other" takes a number; the count's tote (roomCount TOTE_UNITS) is what is counted until one is chosen.
+  const CARRY = [{ id: "basket", units: 4 }, { id: "big", units: 8 }, { id: "cart", units: 24 }, { id: "other", units: null }], CARRY_MAX = 999;
 
   // ---------- the numbers ----------
 
@@ -62,18 +65,22 @@
 
   /** The form's room -> roomCount's form. */
   const formOf = (rc, s) => ({ aisles: s.aisles, aisleLengthM: +(s.bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: s.widthM, levels: s.levels, productsPerShelf: s.perShelf });
+  /** The room as the callback and the address give it: roomCount's form with what people carry (pieces on one round; null: not said). */
+  const roomOf = (rc, s) => ({ ...formOf(rc, s), carry: s.carry ?? null });
+  const carryOf = (rc, s) => s.carry || rc.TOTE_UNITS;
   const placesIn = (s) => s.aisles * 2 * s.bays * s.levels * s.perShelf;
   /** The room after the change: the room now with what changes (change holds only the keys that differ). */
   const thenOf = (st) => { const t = { ...st.now }; for (const k of ["aisles", "bays", "widthM", "levels", "perShelf"]) if (st.change[k] !== undefined) t[k] = st.change[k]; return t; };
   const changed = (st) => Object.keys(st.change).length > 0;
 
   /** One room in the address: aisles-length-width-shelves-perShelf in metres, then the unit and a letter for the products. */
-  function encode(s, tail) { return [s.aisles, +(s.bays * 1.2).toFixed(1), s.widthM, s.levels, s.perShelf, ...tail].join("-"); }
+  function encode(rc, s, tail) { return [s.aisles, +(s.bays * rc.PILOT.bayLen).toFixed(1), s.widthM, s.levels, s.perShelf, ...tail, ...(s.carry ? [`c${s.carry}`] : [])].join("-"); }
   /** The address back to a room, or null when it is not one the form can hold (whatever it says, nothing of it is shown). */
   function decode(rc, text) {
-    const L = limitsOf(rc), x = /^(\d{1,3})-(\d{1,3}(?:\.\d)?)-(\d(?:\.\d{1,2})?)-(\d{1,2})-(\d{1,3})(?:-(m|ft))?(?:-([bfsuc]))?$/.exec(String(text || ""));
+    const L = limitsOf(rc), x = /^(\d{1,3})-(\d{1,3}(?:\.\d)?)-(\d(?:\.\d{1,2})?)-(\d{1,2})-(\d{1,3})(?:-(m|ft))?(?:-([bfsuc]))?(?:-c(\d{1,3}))?$/.exec(String(text || ""));
     if (!x) return null;
-    const room = { aisles: +x[1], bays: Math.round(+x[2] / L.bay), widthM: +x[3], levels: +x[4], perShelf: +x[5] };
+    const room = { aisles: +x[1], bays: Math.round(+x[2] / L.bay), widthM: +x[3], levels: +x[4], perShelf: +x[5], carry: x[8] ? +x[8] : null };
+    if (room.carry !== null && !(room.carry >= 1 && room.carry <= CARRY_MAX)) return null;
     const inside = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
     if (Math.abs(room.bays * L.bay - +x[2]) > 1e-6 || !inside(room.aisles, L.aisles) || !inside(room.bays, L.bays) || !inside(room.levels, L.levels) || !inside(room.perShelf, L.perShelf)) return null;
     if (!(room.widthM >= L.widthM[0] - 1e-9 && room.widthM <= L.widthM[1] + 1e-9)) return null;
@@ -83,7 +90,7 @@
   /** The state from the address (?room=, ?then=), or a guess. note: the address had a room the form cannot read. */
   function startState(rc, search, products) {
     const p = parseSearch(search), now = p.room ? decode(rc, p.room) : null, then = now && p.then ? decode(rc, p.then) : null;
-    const st = { unit: (now && now.unit) || "m", now: now ? now.room : guess(rc, products), where: now && WHERE.includes(now.products) ? now.products : "unknown", change: {}, guessed: !now, note: !!p.room && !now };
+    const st = { unit: (now && now.unit) || "m", now: now ? now.room : { ...guess(rc, products), carry: null }, where: now && WHERE.includes(now.products) ? now.products : "unknown", change: {}, guessed: !now, note: "room" in p && !now };
     if (then) st.change = diffOf(st.now, then.room, then.products && then.products !== "unknown" && then.products !== "scattered" ? then.products : null);
     return st;
   }
@@ -102,10 +109,10 @@
     return c;
   }
   /** The address with this room in it; every other parameter is kept as it was. */
-  function searchWith(search, st) {
+  function searchWith(rc, search, st) {
     const keep = String(search || "").replace(/^\?/, "").split("&").filter((p) => p && !/^(room|then)(=|$)/.test(p));
-    keep.push(`room=${encode(st.now, [st.unit, CODE[st.where]])}`);
-    if (changed(st)) keep.push(`then=${encode(thenOf(st), [st.change.products ? CODE[st.change.products] : "u"])}`);
+    keep.push(`room=${encode(rc, st.now, [st.unit, CODE[st.where]])}`);
+    if (changed(st)) keep.push(`then=${encode(rc, { ...thenOf(st), carry: null }, [st.change.products ? CODE[st.change.products] : "u"])}`);
     return "?" + keep.join("&");
   }
 
@@ -124,7 +131,9 @@
     const inputs = lab.rc.dayInputs(items), { chosen } = lab.rc.chooseDays(inputs, lab.rooms.DAYS), day = lab.rc.prepareDay(inputs, chosen[0].day);
     const lines = new Map();
     for (const [p, t] of day.all) lines.set(p, t.lines);
-    return { inputs, day, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines };
+    let units = 0, count = 0;
+    for (const os of inputs.ordersByDay.values()) for (const o of os) { count++; for (const l of o.lines) units += l.qty; }
+    return { inputs, day, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, unitsPerOrder: count ? units / count : null };
   }
   /** Where products stand in the count and the drawing: best sellers need other days; otherwise in no order. */
   function placesFor(where, file) {
@@ -159,9 +168,11 @@
       if (st.change.levels !== undefined) then.shelves = all.shelves;
       if (st.change.perShelf !== undefined) then.perShelf = all.perShelf;
       if (st.change.products) then.products = st.change.products;
-      const d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), {});
+      // What people carry goes to the count as toteUnits; until rooms.js counts with it (and says so in d.toteUnits) the line says it does not.
+      const carry = carryOf(lab.rc, st.now), d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry });
+      const notCarried = carry !== lab.rc.TOTE_UNITS && d.toteUnits !== carry;
       if (d.refused) { const f = d.refused.fit; return { kind: "refused", text: f.holds ? w.refusedBuilding(w, d.refused.which, f, f.change, d.unit) : w.refusedHolds(w, d.refused.which, f, f.change, d.unit) }; }
-      return { kind: d.verdict, text: lab.roomWords.render(d, {}, lang).answer };
+      return { kind: d.verdict, text: lab.roomWords.render(d, {}, lang).answer, notCarried };
     } catch (e) {
       if (e instanceof lab.rooms.RoomError) return { kind: "refused", text: lab.roomWords.errorWords(e, lang) };
       throw e;
@@ -209,7 +220,7 @@
       W: view.W, D: view.D, walls: { x: ox, y: oy, w: g.widthM, h: g.depthM }, faces, shaded: value.size > 0,
       strip: { x: ox, y: front, w: g.widthM, h: B.packDepth },
       table: { x: io - tableW / 2, y: front + 0.7, w: tableW, h: 0.8 },
-      person: { x: Math.min(ox + g.widthM - 0.5, io + tableW / 2 + 0.9), y: oy + g.frontX },
+      person: { x: Math.min(ox + g.widthM - 0.5, io + tableW / 2 + 0.9), y: oy + g.frontX, carry: view.carry || rc.TOTE_UNITS },
       bar: { x: ox + 0.5, y: oy + g.depthM - 0.6, len: 1 },
       label: { x: io, y: front + 2.5 }, font: Math.max(0.35, view.W / 30),
     };
@@ -277,7 +288,7 @@
    */
   function modelOf(lab, W, lang, st, file) {
     const rc = lab.rc, w = lab.roomWords.words(lang), unit = st.unit, both = countBoth(lab, st, file && !file.error ? file : null), ok = file && !file.error ? file : null;
-    const view = viewOf(rc, [both.now.room, both.then.room]), L = limitsOf(rc);
+    const view = { ...viewOf(rc, [both.now.room, both.then.room]), carry: st.now.carry }, L = limitsOf(rc);
     const side = (x, then) => ({ fit: fitLine(W, w, unit, x, ok), floor: floorLine(W, w, unit, rc, x.room), shades: shadesLine(W, st, ok, then), drawing: drawingOf(rc, x.room, x.count, ok, view),
       holds: !ok || x.count.fit.holds, places: x.places, picture: W.picture(w.num(x.places), x.room.aisles, w.len(x.room.aisleLengthM, unit), w.len(x.room.aisleWidthM, unit), x.room.levels) });
     const R = (k) => W.range(...rangeText(rc, k, unit, w)), lim = W.limits(R("aisles"), R("length"), R("width"), R("levels"), R("perShelf"));
@@ -288,8 +299,18 @@
       productsThen: st.change.products ? W.productsThen[st.change.products] : null, changed: changed(st),
       range: Object.fromEntries(KEYS.map((k) => [k, rangeText(rc, k, unit, w)])),
       values: { now: Object.fromEntries(KEYS.map((k) => [k, valueText(k, st.now, unit)])), then: Object.fromEntries(KEYS.map((k) => [k, valueText(k, thenOf(st), unit)])) },
-      counted: w.counted,
+      counted: w.counted, carry: carryModel(W, w, rc, st, ok),
     };
+  }
+
+  /** The question what people carry: each choice with its shoe boxes and, with a file, about how many of its orders that is. */
+  function carryModel(W, w, rc, st, file) {
+    const C = W.carry, per = file && file.unitsPerOrder, chosen = st.now.carry;
+    const orders = (n) => (!per ? null : n / per < 0.75 ? C.lessThanOrder : n / per < 1.5 ? C.oneOrder : C.orders(w.num(Math.round(n / per))));
+    const choices = CARRY.map((c) => ({ id: c.id, units: c.units, text: C[c.id], holds: c.units ? C.holds(c.units) : C.otherHint, orders: c.units ? orders(c.units) : null,
+      checked: c.units ? chosen === c.units : !!chosen && !CARRY.some((x) => x.units === chosen) }));
+    return { choices, other: chosen && !CARRY.some((x) => x.units === chosen) ? chosen : null, otherOrders: chosen ? orders(chosen) : null,
+      note: chosen ? null : C.unanswered(rc.TOTE_UNITS), perOrder: per ? C.perOrder(w.num(Math.round(per * 10) / 10)) : null };
   }
 
   // ---------- the elements ----------
@@ -320,9 +341,15 @@
       s("g", {}, ...dr.faces.map((f) => s("rect", { class: shade(f), x: f.x, y: f.y, width: f.w, height: f.h }))),
       s("rect", { class: "rm-table", x: dr.table.x, y: dr.table.y, width: dr.table.w, height: dr.table.h, rx: 0.1 }),
       s("text", { class: "rm-label", x: dr.label.x, y: dr.label.y, "font-size": fs, "text-anchor": "middle" }, W.key.packing),
-      s("g", { class: "rm-person" }, s("ellipse", { cx: p.x, cy: p.y, rx: 0.24, ry: 0.14 }), s("circle", { cx: p.x, cy: p.y, r: 0.1, class: "rm-head" })),
+      // The person to scale (shoulders 0.48 m) with what they carry, in front of them: a basket, a crate or a cart (0.5 x 0.9 m).
+      s("g", { class: "rm-person" }, ...carrierOf(s, p), s("ellipse", { cx: p.x, cy: p.y, rx: 0.24, ry: 0.14 }), s("circle", { cx: p.x, cy: p.y, r: 0.1, class: "rm-head" })),
       s("g", { class: "rm-bar" }, s("rect", { x: b.x, y: b.y - 0.06, width: b.len, height: 0.12 }), s("text", { class: "rm-label", x: b.x + b.len + 0.25, y: b.y + fs * 0.35, "font-size": fs }, W.key.metre)),
       s("rect", { class: "rm-wall", x: dr.walls.x, y: dr.walls.y, width: dr.walls.w, height: dr.walls.h, "stroke-width": Math.max(0.06, dr.W / 300) }));
+  }
+
+  function carrierOf(s, p) {
+    const n = p.carry, [w, h] = n <= 6 ? [0.42, 0.3] : n <= 12 ? [0.6, 0.4] : [0.55, 0.95];
+    return [s("rect", { class: "rm-carrier", x: p.x - w / 2, y: p.y - 0.18 - h, width: w, height: h, rx: 0.05 })];
   }
 
   /** Load a script or a stylesheet beside this file once (the page's CSP allows only its own files). */
@@ -381,6 +408,34 @@
     const figure = () => { const f = { svg: el("div", { class: "rm-drawing" }), fit: el("p", { class: "rm-fit" }), floor: el("p", { class: "rm-floor-line" }), shades: el("p", { class: "rm-shades" }) }; f.node = el("figure", { class: "rm-figure" }, f.svg, el("figcaption", null, f.fit, f.floor, f.shades)); return f; };
     const fig = { now: figure(), then: figure() };
     const unitButtons = ["m", "ft"].map((u) => { const b = el("button", { type: "button", class: "rm-unit-choice", "data-unit": u }, u === "m" ? W.metres : W.feet); b.addEventListener("click", () => { st.unit = u; update(); }); return b; });
+    // What people carry: four choices, each with a small picture, and a number for "another".
+    const icon = (id) => {
+      const s = (tag, attrs) => { const n = doc.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; }, g = s("svg", { viewBox: "0 0 40 28", class: "rm-icon", "aria-hidden": "true" });
+      const parts = id === "basket" ? [["path", { d: "M5 11 H35 L31 25 H9 Z" }], ["path", { d: "M12 11 C12 2 28 2 28 11" }]]
+        : id === "big" ? [["rect", { x: "3", y: "7", width: "34", height: "18", rx: "2" }], ["path", { d: "M3 13 H37 M3 19 H37" }]]
+        : id === "cart" ? [["rect", { x: "9", y: "4", width: "27", height: "15", rx: "1.5" }], ["circle", { cx: "14", cy: "23.5", r: "3" }], ["circle", { cx: "31", cy: "23.5", r: "3" }], ["path", { d: "M9 4 L3 1" }]]
+        : [["rect", { x: "5", y: "15", width: "13", height: "10" }], ["rect", { x: "21", y: "15", width: "13", height: "10" }], ["rect", { x: "13", y: "4", width: "13", height: "10" }]];
+      for (const [t, a] of parts) g.appendChild(s(t, a));
+      return g;
+    };
+    const otherInput = el("input", { type: "text", id: "rm-carry-n", inputmode: "numeric", autocomplete: "off", size: "4", "aria-describedby": "rm-carry-n-hint" });
+    const carry = CARRY.map((c) => {
+      const r = el("input", { type: "radio", name: "rm-carry", id: `rm-carry-${c.id}`, value: c.id }), more = el("span", { class: "rm-choice-more" });
+      r.addEventListener("change", () => {
+        if (!r.checked) return;
+        if (c.units) { st.now.carry = c.units; update(); } else { const v = readCarry(otherInput.value); if (v) { st.now.carry = v; update(); } else if (otherInput.focus) otherInput.focus(); }
+      });
+      return { c, r, more, node: el("label", { for: `rm-carry-${c.id}`, class: "rm-choice rm-carry-choice" }, r, icon(c.id), el("span", { class: "rm-choice-text" }, el("span", { class: "rm-choice-name" }, W.carry[c.id]), more)) };
+    });
+    const readCarry = (raw) => { const t = String(raw).trim(); return /^\d{1,3}$/.test(t) && +t >= 1 && +t <= CARRY_MAX ? +t : null; };
+    const otherHint = el("span", { id: "rm-carry-n-hint", class: "rm-hint" }), carryNote = el("p", { class: "rm-note" });
+    otherInput.addEventListener("input", () => {
+      const v = readCarry(otherInput.value);
+      otherInput.setAttribute("aria-invalid", v || otherInput.value.trim() === "" ? "false" : "true");
+      if (v) { st.now.carry = v; update(otherInput); }
+    });
+    const carrySet = el("fieldset", { class: "rm-carry" }, el("legend", null, W.carry.legend), carry.map((x) => x.node),
+      el("div", { class: "rm-carry-other" }, el("label", { for: "rm-carry-n" }, W.carry.otherLabel), otherInput, otherHint), carryNote);
     const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
     const oneDay = el("p", { class: "rm-note" });
@@ -389,7 +444,7 @@
     const back = el("button", { type: "button", class: "rm-back" }, W.asNow);
     back.addEventListener("click", () => { st.change = {}; update(); });
     const productsThen = el("p", { class: "rm-products-then" }), line = el("p", { class: "rm-line", "aria-live": "polite" }), intro = el("p", { class: "rm-intro" }), note = el("p", { class: "rm-note" });
-    const cannotP = el("p", { class: "rm-cannot" }), countedP = el("p", { class: "rm-counted" });
+    const cannotP = el("p", { class: "rm-cannot" }), countedP = el("p", { class: "rm-counted" }), lineNote = el("p", { class: "rm-note" });
     const people = o.onPeople ? el("button", { type: "button", class: "rm-people primary" }, W.people) : null;
     if (people) people.addEventListener("click", () => o.onPeople(payload()));
 
@@ -398,12 +453,12 @@
       el("h2", { id: "rm-head" }, W.head), cannotP,
       el("div", { class: "rm-pair" },
         el("h3", { id: "rm-now-head", class: "rm-t1" }, W.nowHead),
-        el("div", { class: "rm-n1" }, intro, note,
+        el("div", { class: "rm-n1" }, intro, note, carrySet,
           el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, el("span", { class: "rm-units-label" }, W.unit), unitButtons), oneDay),
         el("div", { class: "rm-f1" }, fig.now.node),
         el("form", { class: "rm-form rm-x1", "aria-labelledby": "rm-now-head" }, KEYS.map((k) => field("now", k)), whereSet),
         el("h3", { id: "rm-then-head", class: "rm-t2" }, W.thenHead),
-        el("div", { class: "rm-r2" }, line, el("div", { class: "rm-readies", role: "group", "aria-labelledby": "rm-then-head" }, ready, back), productsThen),
+        el("div", { class: "rm-r2" }, line, lineNote, el("div", { class: "rm-readies", role: "group", "aria-labelledby": "rm-then-head" }, ready, back), productsThen),
         el("div", { class: "rm-f2" }, fig.then.node),
         el("form", { class: "rm-form rm-x2", "aria-labelledby": "rm-then-head" }, KEYS.map((k) => field("then", k)))),
       countedP, people));
@@ -424,7 +479,7 @@
     }
     function payload() {
       const t = changed(st) ? formOf(rc, thenOf(st)) : null;
-      return { room: formOf(rc, st.now), places: placesFor(st.where, ok), then: t, thenPlaces: st.change.products ? placesFor(st.change.products, ok) : null, unit: st.unit };
+      return { room: roomOf(rc, st.now), places: placesFor(st.where, ok), then: t && { ...t, carry: st.now.carry ?? null }, thenPlaces: st.change.products ? placesFor(st.change.products, ok) : null, unit: st.unit };
     }
 
     function update(typing) {
@@ -440,6 +495,10 @@
         if (steps[which][k].unit) steps[which][k].unit.textContent = st.unit === "ft" ? "ft" : "m";
       }
       for (const { v, r } of where) r.checked = st.where === v;
+      m.carry.choices.forEach((c, i) => { carry[i].r.checked = c.checked; carry[i].more.textContent = [c.holds, c.orders].filter(Boolean).join(", "); });
+      if (otherInput !== typing) otherInput.value = m.carry.other ? String(m.carry.other) : "";
+      otherHint.textContent = m.carry.other && m.carry.otherOrders ? `${W.carry.otherHint} ${m.carry.otherOrders}.` : m.carry.perOrder ? `${W.carry.otherHint} ${m.carry.perOrder}` : W.carry.otherHint;
+      carryNote.textContent = m.carry.note || "";
       flag(whereSet, "hidden", !m.askWhere);
       oneDay.textContent = m.oneDay || "";
       m.ready.forEach((r, i) => {
@@ -454,7 +513,7 @@
         f.node.setAttribute("class", `rm-figure${x.holds ? "" : " rm-short"}`);
       }
       drawn = m;
-      if (o.address && loc && hist && hist.replaceState) try { hist.replaceState(hist.state, "", searchWith(loc.search, st) + (loc.hash || "")); } catch (_) { /* a page opened from a file may refuse */ }
+      if (o.address && loc && hist && hist.replaceState) try { hist.replaceState(hist.state, "", searchWith(rc, loc.search, st) + (loc.hash || "")); } catch (_) { /* a page opened from a file may refuse */ }
       if (o.onRoom) try { o.onRoom(payload()); } catch (_) { /* the page's own fault */ }
       askLine();
     }
@@ -462,6 +521,7 @@
     function askLine() {
       const mine = ++token;
       if (cancel) cancel();
+      lineNote.textContent = "";
       if (!ok) { line.textContent = file && file.error ? W.unread(file.error) : W.noFileLine; line.setAttribute("class", "rm-line rm-quiet"); settled = Promise.resolve(); return; }
       if (!changed(st)) { line.textContent = W.changeSomething; line.setAttribute("class", "rm-line rm-quiet"); settled = Promise.resolve(); return; }
       line.setAttribute("class", "rm-line rm-busy");
@@ -472,7 +532,7 @@
           if (mine !== token) return done();
           let r;
           try { r = lineOf(lab, lang, st, ok); } catch (e) { r = { kind: "error", text: W.countFailed(String(e && e.message || e)) }; }
-          if (mine === token) { line.textContent = r.text; line.setAttribute("class", `rm-line rm-${r.kind}`); }
+          if (mine === token) { line.textContent = r.text; line.setAttribute("class", `rm-line rm-${r.kind}`); lineNote.textContent = r.notCarried ? W.carry.notCounted(String(carryOf(rc, st.now))) : ""; }
           done();
         }, 150);
       });
@@ -482,5 +542,5 @@
     return api;
   }
 
-  return { mount, guess, encode, decode, startState, searchWith, readOrders, countBoth, lineOf, readyOf, drawingOf, viewOf, modelOf, readValue, stepped, limitsOf, fitLine, maker };
+  return { mount, formOfRoom: formOf, guess, encode, decode, startState, searchWith, readOrders, countBoth, lineOf, readyOf, drawingOf, viewOf, modelOf, readValue, stepped, limitsOf, fitLine, maker };
 });
