@@ -39,8 +39,8 @@
 // The packing legs are counted once a trip, PACKING_LEGS_M below: from the first waiting place to I/O, from I/O to the
 // table, and back to the waiting place, as the pilot walks them. The pilot stands the tables and waiting places centred on
 // I/O (floorPlan.js buildBlockFloor), so the legs are the same in every room; they are those of one picker at the first
-// table. With more tables staffed the waiting places stand further out (17.0 m a trip from the first table with 2, 24.2 m
-// with 4; also the same in every room); that part is not counted.
+// table. The engine staffs a table for each packer and the waiting places stand beyond them: 17.04 m a trip with 3 or 4
+// packers, 24.24 m with 7 or 8 (also the same in every room); that part is not counted.
 // What is not counted: picking time in the walking, the keep-right lanes of the cross aisles (at most 0.6 m a leg),
 // waiting for others. The time each aisle is occupied (occupancy: visits,
 // further units and the least walking inside it) is counted apart, with the seconds at a place that prepareDay is given.

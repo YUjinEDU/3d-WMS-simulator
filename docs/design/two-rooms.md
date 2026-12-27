@@ -191,9 +191,11 @@ So the two agree: the engine's trips are the count's trips (one by one, the same
 count's metres, apart from the large-order cut and the terms above.
 
 With `people`'s waves: 95.9 % of what is walked, of it 25.5 % packing legs; lanes 2.0 %; large orders 2.1 %. The 95.8 % is
-for one picker and one table staffed, as the check runs it. With more tables staffed the waiting places stand beyond them:
-the legs from the first table are 17.0, 20.6 and 24.2 m a trip with 2, 3 and 4 tables (the same in every room as well); the
-count keeps 13.44 m, so for a crew it counts less than all of the packing walk.
+for one picker and one table staffed, as the check runs it. The engine staffs one table for each packer, and the waiting
+places stand beyond the staffed tables, so every pair of packers adds 3.6 m to every trip of every picker: the first
+picker's legs are 13.44 m with 1 or 2 packers, 17.04 with 3 or 4, 20.64 with 5 or 6 and 24.24 with 7 or 8 (the same in
+every room as well). The count keeps 13.44 m, so for a crew of more than 2 packers it counts less than the packing walk.
+And a packer more costs the pickers walking (found 2026-12-27 in the decision-7 runs, below; not changed yet).
 
 ### The packing legs (found 2026-12-27, fixed the same day)
 
@@ -602,6 +604,14 @@ of one seed at 8 pickers came out faster there. The difference lies in the path 
 page would have said "two people more" for a room that needs none more. It is a fault of `crew.js` (it tries one more
 packer only at the crew it picked), and it is the product-people worker's to settle.
 
+The floor has a part in it too, found in review of these runs. On seed 11001, 8 pickers with 8 packers finish later than
+with 3 in all four rooms (94.7 against 89.8, 93.3 against 86.3, 105.5 against 90.2, 92.0 against 83.2 min). The engine
+staffs one packing table for each packer, and the pickers' waiting places stand beyond the staffed tables. Each pair of
+packers therefore adds 3.6 m to every trip of every picker: 13.44 m with 1 or 2 packers, 24.24 m with 7 or 8. So a packer
+more is also walking for the pickers. That makes the packer search less smooth than it should be, and the count's 13.44 m
+counts less than the walk at any crew with more than 2 packers. Nobody's building moves its waiting place when one more
+packer comes in, so this is the same kind of fault as the even aisles. It is not changed here.
+
 **What it says.**
 - **No answer would be wrong if the page only counted.** The simulation never contradicted the count, and its one added
   decision is a fault of the crew search. In 13 of 18 pairs the count names a winner on walking (2 to 8 % more or less) and
@@ -622,8 +632,8 @@ packer only at the crew it picked), and it is the product-people worker's to set
 - People pass freely (`companySec` 0). A room then reaches the finish only through walking, so *same* is partly by
   construction. The slow case (`companySec` 6) was not run.
 - One map for each scattered day; the room now has one shelf; no deadline.
-- The crew search is path-dependent (above). Whether a room "needs one person fewer" cannot be trusted from `crew.js` until
-  it is fixed, in either direction.
+- The crew search is path-dependent, and a packer more makes the pickers walk further (above). Whether a room "needs one
+  person fewer" cannot be trusted from `crew.js` until both are fixed, in either direction.
 
 The coordinator moved this measurement behind `people` in the visitor's room (2026-12-27). It is to be run again with
 `people --room` as its tool, on larger days.
