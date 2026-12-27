@@ -249,6 +249,12 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
   .wm_header { gap:3px; }
   .wm_header button,.wm_header select,.wm_header a[data-orders] { font-size:10px; padding:3px; }
 }
+/* "My orders" is one more entry of the header: on a phone the mark of the logo and the room beside the divider go before an entry does (390 px, English, the longest words) */
+@media(max-width:480px) {
+  .wm_header b::before { display:none; }
+  .wm_header [data-sessions] { padding-left:3px; }
+  .wm_header { gap:2px; }
+}
 .wm_crew header :is(strong,span,button) { white-space:nowrap; }
 [data-act="walk"] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0 M5 12l2-4 5-1 4 5h4 M12 7l-2 7 5 3v5 M10 14l-2 4-4 3'/%3E%3C/svg%3E"); }
 [data-act="top"] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3h18v18H3z M3 12h8V3 M15 15h6 M15 15v6'/%3E%3C/svg%3E"); }
