@@ -304,7 +304,7 @@ function fakeDocument() {
     set outerHTML(v) { throw Error("outerHTML set"); }
     insertAdjacentHTML() { throw Error("insertAdjacentHTML"); }
   }
-  const doc = { log, createElement: (t) => new Node(t), createElementNS: (ns, t) => new Node(t), createTextNode: (data) => { log.texts.push(data); return { nodeType: 3, data }; } };
+  const doc = { log, listeners: {}, addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }, createElement: (t) => new Node(t), createElementNS: (ns, t) => new Node(t), createTextNode: (data) => { log.texts.push(data); return { nodeType: 3, data }; } };
   return doc;
 }
 const walk = (n, f) => { f(n); for (const c of n.children || []) walk(c, f); };
@@ -882,6 +882,41 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
         const before = keep.o.afterThen.textContent;
         choose(find, csv("replacement.csv")); await settle();
         ok(before !== "" && keep.o.afterThen.textContent === "", `both rooms: another file takes the line away ("${before}", then "${keep.o.afterThen.textContent}")`);
+        win.AskEngine = undefined;
+      }, eng);
+      // a pace people refuse (engine code paceHigh): said at the form's pace field as well, aria-invalid, the focus there
+      await pageRun("?lang=en", async ({ doc, win, head, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: RW }, AskRoom: { decode: () => null, mount(slot, orders, o) { keep.o = o;
+          const pace = doc.createElement("input"), ask = doc.createElement("p"); pace.attributes.id = "rm-pace"; ask.attributes.id = "rm-pace-ask";
+          slot.replaceChildren(o.beforePeople, o.afterThen, pace, ask); o.onRoom({ room: { ...cart, pace: 500 }, unit: "m", guessed: false }); return { state: () => ({ where: "fronts" }) }; } } });
+        id("ask-room-open").listeners.click[0](); await settle();
+        const said = "500 order lines an hour cannot be picked in this room with 24 shoe boxes on a trip: even at 3 s a pick, the walk and the start and end of each trip leave 90 at most.";
+        answerOf = () => Promise.resolve({ refused: said, code: "paceHigh", header: [], ask: [], words: { en: { refused: said }, ko: { refused: "한국어" } } });
+        keep.o.onPeople({ room: { ...cart, pace: 500 }, unit: "m" }); await settle();
+        ok(head() === EN.refusedHead && id("rm-pace").attributes["aria-invalid"] === "true" && id("rm-pace-ask").textContent === said && doc.activeElement === id("rm-pace"),
+          `pace: the refusal is said at the form's pace field, the focus there ("${id("rm-pace-ask").textContent}", ${doc.activeElement && doc.activeElement.attributes.id})`);
+        id("rm-pace").attributes["aria-invalid"] = "false"; id("rm-pace-ask").textContent = "";
+        answerOf = () => Promise.resolve({ refused: "aisles", code: "aisles", header: [], ask: [], words: { en: { refused: "aisles" } } });
+        keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        ok(id("rm-pace").attributes["aria-invalid"] === "false" && id("rm-pace-ask").textContent === "", "pace: another refusal leaves the pace field alone");
+        answerOf = () => Promise.resolve(ex()); win.AskEngine = undefined;
+      }, eng);
+      // a link inside the page while the room is in the address (#room=): to its place and focused, the address kept for a reload
+      await pageRun("?lang=en#room=7-9.6-1.5-4-6-m-u", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] };
+        stub(win, keep);
+        id("ask-room-open").listeners.click[0](); await settle();
+        keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        const link = find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room"), hash = win.location.hash;
+        let prevented = false;
+        const click = (target) => { prevented = false; for (const f of doc.listeners.click || []) f({ target: { closest: () => target }, button: 0, preventDefault() { prevented = true; } }); };
+        click(link);
+        ok(!!link && prevented && win.location.hash === hash && doc.activeElement === id("ask-step-room") && id("ask-step-room").attributes.tabindex === "-1",
+          `hash: the link to step 2 goes there and keeps the room in the address (${prevented}, ${win.location.hash})`);
+        win.location.hash = "";
+        click(link);
+        ok(!prevented, "hash: without a room in the address the link does what links do");
         win.AskEngine = undefined;
       }, eng);
       // 5. the size limit before any reading: a file over it is not read (no text(), no ask()); pasted text too

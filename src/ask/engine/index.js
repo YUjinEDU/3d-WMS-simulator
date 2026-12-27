@@ -21,7 +21,8 @@ const { RoomError } = require("../../../lab/lib/rooms");
 const roomWords = require("../../../lab/lib/roomWords");
 const peopleRoomWords = require("../../../lab/lib/peopleRoomWords");
 // A room the count cannot take, in each language and in the page's form (the form has the fields; nothing to type).
-const roomRefusal = (e) => { const say = (l) => peopleRoomWords.errorWords(e, l) ?? roomWords.errorWords(e, l, { page: true }); return { refused: say("en"), words: { en: { refused: say("en") }, ko: { refused: say("ko") } } }; };
+// code: which of the room's entries was refused (RoomError code: paceHigh, paceLow, ...), for the form to say it at its field
+const roomRefusal = (e) => { const say = (l) => peopleRoomWords.errorWords(e, l) ?? roomWords.errorWords(e, l, { page: true }); return { refused: say("en"), code: e.code, words: { en: { refused: say("en") }, ko: { refused: say("ko") } } }; };
 // The reasons as the page says them, in each language (the page's own words give the head and the next step).
 const refusalWords = (message) => ({ en: { refused: pageRefusal(message, "en") }, ko: { refused: pageRefusal(message, "ko") } });
 

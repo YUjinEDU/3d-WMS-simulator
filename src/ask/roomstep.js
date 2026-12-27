@@ -10,6 +10,19 @@
     // The last answer asked in each room (the people buttons): { which, key (keyOf), room as asked, crew and finish in words };
     // both said under the changed room's button when all but the room was the same and the rooms are still as asked.
     const asked = { now: null, then: null };
+    // A link inside the page (#ask-step-room, #ask-answer, #ask-yours) while the address holds the room (#room=, room.js
+    // addressWith): it goes to its place, scrolled to and focused, without changing the address, so the room stays in it for a
+    // reload or a link sent on. Without a room in the address the link does what links do.
+    document.addEventListener("click", (e) => {
+      const a = e.target && e.target.closest ? e.target.closest("a") : null, href = a && a.getAttribute("href");
+      if (!href || !/^#ask-[\w-]+$/.test(href) || !/(^#|&)room=/.test(location.hash) || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const to = document.getElementById(href.slice(1));
+      if (!to) return;
+      e.preventDefault();
+      if (to.scrollIntoView) to.scrollIntoView();
+      if (to.getAttribute("tabindex") === null) to.setAttribute("tabindex", "-1"); // a section takes the focus, as the link's own jump gives it
+      to.focus();
+    });
     const files = () => {
       style = style || document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: page.at("room.css") }));
       const l = page.lang();
@@ -78,6 +91,16 @@
     const keyOf = (r) => { const { room, unit, where, ...o } = r.options || {}; return { file: r.file, text: r.text, o: JSON.stringify(o) }; };
     const sameAsk = (a, b) => a.file === b.file && a.text === b.text && a.o === b.o;
     const now = (x) => !!x && JSON.stringify(x.room) === JSON.stringify(people(x.which)) && JSON.stringify(x.where || null) === JSON.stringify(list(x.which));
+    /** A pace the answer refused (engine code paceHigh, paceLow): said at the form's pace field too, as the form says its own
+     * wrong entries (aria-invalid, the sentence under the field), and the focus moved there; the answer keeps its sentence. */
+    function paceAt(s) {
+      const a = s && s.kind === "final" && s.answer, input = document.getElementById("rm-pace"), say = document.getElementById("rm-pace-ask");
+      if (!a || !/^pace(High|Low)$/.test(a.code || "") || !input || !say) return;
+      const w = a.words && a.words[page.lang()];
+      input.setAttribute("aria-invalid", "true");
+      say.textContent = (w && w.refused) || a.refused;
+      input.focus();
+    }
     function sayBoth() {
       const n = asked.now, t = asked.then, w = RMW(page.lang());
       const r = page.request(), of = r && keyOf(r); // of the file and settings on the page now: another file's pair goes
@@ -111,7 +134,7 @@
       if (field) { field.setAttribute("aria-invalid", "false"); hint.textContent = W().roomStep.deadlineHint; }
       const unit = page.room().unit, room = people(which), changed = which === "then", where = list(which), w = where ? { where } : {};
       // the answer run() gives for this request (none when a newer one took over), kept once it is final and for one day
-      const kept = (got) => { const s = got && got.state; if (s && s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, key: keyOf(got.request), room, where, crew: crewOf(s.answer.decision) }; sayBoth(); };
+      const kept = (got) => { const s = got && got.state; if (s && s.kind === "final" && s.answer && s.answer.decision && !s.answer.parts) asked[which] = { which, key: keyOf(got.request), room, where, crew: crewOf(s.answer.decision) }; paceAt(s); sayBoth(); };
       if (own) return void page.run({ ...request, changed, options: { ...request.options, where: undefined, deadline: due, room, unit, ...w } }).then(kept);
       const shown = page.state(), still = () => page.request() === request && page.state() === shown; // a file dropped (or Back) while the example's comes is newer
       fetch(page.exampleFile).then((r) => r.text()).then((text) => still() && page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit, ...w } }).then(kept),

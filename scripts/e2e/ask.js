@@ -253,6 +253,23 @@ else (async () => {
     // A room in the address (a link, a reload): said in step 2 before the form opens.
     await open("?lang=en&room=6-9.6-1.5-4-6-m-u-c24", 1440, "light");
     await waitFor(`document.getElementById('ask-room-line').textContent === ${JSON.stringify(STEP.en.yours(6, "9.6 m", 4, STEP.en.carry[24]))}`, 30000);
+    // The room behind the # (room.js addressWith): read the same; a link inside the page (to the file, to the answer) goes to its
+    // place and leaves the room in the address; the language switch keeps it; a reload reads it again.
+    const ROOM_AT = "#room=6-9.6-1.5-4-6-m-u-c24";
+    await open(`?lang=en${ROOM_AT}`, 1440, "light");
+    await waitFor(`document.getElementById('ask-room-line').textContent === ${JSON.stringify(STEP.en.yours(6, "9.6 m", 4, STEP.en.carry[24]))} && !!window.AskRoomStep`, 30000);
+    for (const to of ["ask-yours", "ask-answer"]) {
+      await ev(`document.querySelector('a[href="#${to}"]').click(), true`);
+      const after = JSON.parse(await ev("JSON.stringify({ hash: location.hash, search: location.search, focus: document.activeElement && document.activeElement.id })"));
+      assert.ok(after.hash === ROOM_AT && after.focus === to, `the link to #${to} took the room out of the address or did not go there (${JSON.stringify(after)})`);
+    }
+    await ev("document.querySelector('a.lang').click(), true");
+    await waitFor("document.documentElement.lang === 'ko'", 20000);
+    assert.ok(await ev(`location.hash === ${JSON.stringify(ROOM_AT)} && /lang=ko/.test(location.search) && !/room=/.test(location.search)`), `the language switch: ${await ev("location.search + location.hash")}`);
+    await send("Page.reload", {});
+    await waitFor("document.readyState === 'complete' && !!document.getElementById('ask-app').getAttribute('data-ready')", 20000);
+    await waitFor(`document.getElementById('ask-room-line').textContent === ${JSON.stringify(STEP.ko.yours(6, "9.6 m", 4, STEP.ko.carry[24]))}`, 30000);
+    console.log(`ask page: the room behind the # kept by the links, the language switch and a reload (${await ev("location.search + location.hash")})`);
     assert.deepEqual(wrong.filter((x) => x.startsWith("room ")), [], "room layout"); // after every room picture is taken
     await open("?lang=en", 1440, "light", true);
     await ev("document.querySelector('#ask-race').scrollIntoView(), true");
