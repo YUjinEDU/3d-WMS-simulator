@@ -361,6 +361,12 @@ function readColumns(header, rows, { chosen = {}, known = {}, when, profile = "o
     if (top.score < 0.5) continue; // too weak to read; said under "seen" below
     const twin = (c) => sameCells(top.i, c.i); // a name and its copy: the same answer in this file, whichever is read
     const rival = !top.known && list.some((c) => c !== top && c.score >= 0.5 && top.score - c.score < 0.08 && !twin(c)); // names the reader knows go by their order in its list, and the other is named under "seen"
+    if (rival && profile === "locations" && f === "sku") { // two columns that name a product (a barcode and an article number): the order file will say which one fits; the join with it tries both
+      const others = list.filter((c) => c !== top && c.score >= 0.5 && top.score - c.score < 0.08 && !twin(c));
+      notes.push(`Two columns hold a product: ${[top, ...others].map((c) => `"${c.column}"`).join(" and ")}. "${top.column}" is read; if your orders name products by ${others.map((c) => `"${c.column}"`).join(" or ")}, say so with ${columnsSetting({ sku: others[0].column })} (the join with your order file says which one fits).`);
+      at[f] = top.i; taken.add(top.i); how[f] = "name";
+      continue;
+    }
     if (rival) {
       ask.push({ field: f, label: LABEL[f], candidates: list.filter((c) => c.score >= 0.5 && top.score - c.score < 0.08 && (c === top || !twin(c))).map((c) => candOf(c.i, why(c))), best: top.column, option: { [f]: top.column } });
       continue;

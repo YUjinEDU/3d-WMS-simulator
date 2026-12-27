@@ -1,0 +1,339 @@
+"use strict";
+// The reader of a location file: a list of "product, place" (what stands where today), as a stock list, a bin import or a place assignment.
+// Nobody gives the simulator a map of the room; this is the second file a visitor brings so that the answer can say "your room".
+//
+//   const r = readLocations(text, { columns, places });
+//   r.errors      sentences: the file was refused, or a field is not clear (then r.ask says what is asked; r.question is the same in one sentence)
+//   r.warnings    sentences about what was read on a doubt or left out (rows with no place, codes that do not follow the pattern)
+//   r.header, r.at { product, place, qty }  the columns (indexes into header; qty undefined when the file has none), r.reading, r.seen as columns.js gives them
+//   r.items       [{ product, place, qty }]  one per row that has a product and a place, as written (qty a number or undefined)
+//   r.parts       { "<place as written>": { aisle, bay, level, position } }  the parts of every code that follows the pattern (strings as written, null where
+//                 the code has none); {} while it is not known which part is the aisle
+//   r.codes       { how: "labels" | "answer" | "unknown", pattern, following, notFollowing: [codes], example }  what the codes look like
+//   r.ask         what is not clear, as data (the page turns it into a form). Columns: the shape of columns.js (field "product"|"place"|"qty"). Parts:
+//                 [{ field: "places", kind: "parts", code, parts: ["E","12","16","03"], questions: [{ role, label, text, choices: [{ part, text }], none }],
+//                    candidates: [], best: { aisle, bay, level }, option: { places: { aisle: 1, bay: 2, level: 3 } } }] or, when the parts cannot be seen in the
+//                 code (482915), kind "cut": { code, proposal: { cut: [2,2,2], aisle: 0, bay: 1, level: 2 }, option: { places: proposal } }
+//   r.question    the question for the parts in one sentence (always with the word aisle); absent when the parts are known
+//   r.room        what the file says about the room, as data (aisles, bays per aisle, shelves, places in use, products per place, products with several places,
+//                 codes that do not follow) and r.room.said, the same in sentences
+//
+// The answer to the question goes back in as options.places: { cut?: [2,2,2], aisle: 0, bay: 1, level: 2, position?: 3 } where the numbers count the parts of
+// the code from 0 (the parts the question showed), or the pieces of the cut; a part or an array of parts (joined); null says "it has none". aisle, bay and level
+// must be answered (null is an answer); position may stay out.
+//
+//   joinOrders(locations, orderText) -> { ok, errors, said, ordered, withPlace, without, ... }  how much of what was ordered has a place
+//
+// What is not written again: the parts of a name (columns.js, profile "locations"), the header and separator (orders.js findTable, csv.js), the cell readers.
+
+const { parse, number, when } = require("./csv");
+const { readColumns, askSentence, columnsSetting } = require("./columns");
+const { findTable, readTable } = require("./orders");
+
+const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };
+const ALIAS = { sku: ["handle"] }; // a name that is a product only in this kind of file (Shopify's inventory import calls the product its "Handle")
+const plain = (s) => String(s).toLowerCase().replace(/[\s_-]/g, "");
+function knownIn(hdr) {
+  const out = {};
+  for (const [field, aliases] of Object.entries(ALIAS)) out[field] = hdr.map((h, i) => (aliases.some((a) => plain(a) === plain(h)) ? i : -1)).filter((i) => i >= 0);
+  return out;
+}
+const FIELD_OF = { product: "sku", sku: "sku", place: "place", qty: "qty" };
+const OUT_FIELD = { sku: "product", place: "place", qty: "qty" };
+const nice = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const pct = (x) => `${Math.round(x * 100)} %`;
+const quote = (s) => `"${s}"`;
+const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// ---- columns
+function chosenOf(columns) {
+  const chosen = {};
+  for (const [k, v] of Object.entries(columns ?? {})) {
+    if (!(k in FIELD_OF)) throw Error(`columns: unknown field "${k}" for a location file (fields: product, place, qty)`);
+    chosen[FIELD_OF[k]] = v;
+  }
+  return chosen;
+}
+const asked = (a) => ({ ...a, field: OUT_FIELD[a.field] ?? a.field, option: a.option ? Object.fromEntries(Object.entries(a.option).map(([k, v]) => [OUT_FIELD[k] ?? k, v])) : a.option });
+
+// ---- the parts of a code
+// A code is cut into pieces: runs of letters and runs of digits; what lies between them (a hyphen, a slash, a dot, a space) is only where they part.
+const PIECES = /(\p{L}+)|(\p{N}+)/gu;
+function piecesOf(code) {
+  const out = []; let m, last = 0, shape = "";
+  PIECES.lastIndex = 0;
+  while ((m = PIECES.exec(code))) { shape += code.slice(last, m.index) + (m[1] ? "A" : "9"); last = m.index + m[0].length; out.push({ type: m[1] ? "A" : "9", v: m[0] }); }
+  shape += code.slice(last);
+  return { pieces: out, shape };
+}
+const fold = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// A label inside a code says which part it is (the rule of the exam: aisle, alley, Gang = aisle; rack, bay, section = bay; shelf, level, tier = level;
+// position, slot, bin = position); a room, a zone or a warehouse is none of the four. Words of the languages of the word lists; only words of two letters or more.
+const ROLE_WORDS = {
+  aisle: "aisle aisles alley alleys gang gange allee pasillo pasillos corsia corsie couloir passage gangnr",
+  bay: "rack racks bay bays section sektion regal regale regalnr travee estante estantes scaffale scaffali rek reol",
+  level: "shelf shelves level levels tier tiers ebene etage niveau nivel livello nivell stufe fachboden regalboden plank hylla hylly",
+  position: "position pos slot slots bin bins fach platz stellplatz casier emplacement plaats",
+};
+const NONE_WORDS = new Set("room rm zone warehouse wh area hall halle site bereich stock lager depot building bldg".split(" "));
+const ROLE_OF = new Map();
+for (const [role, words] of Object.entries(ROLE_WORDS)) for (const w of words.split(" ")) ROLE_OF.set(w, role);
+/** The roles a code names with labels: { aisle: "5", bay: "27" } (needs two different roles; one label alone, "Shelf 61", is a name and not a position). */
+function labelsOf(code) {
+  const { pieces } = piecesOf(code), got = {};
+  pieces.forEach((p, i) => {
+    if (p.type !== "A" || p.v.length < 2) return;
+    const role = ROLE_OF.get(fold(p.v));
+    if (!role || role in got) return;
+    const next = pieces[i + 1];
+    if (next && (next.type === "9" || (next.v.length <= 2 && !ROLE_OF.has(fold(next.v)) && !NONE_WORDS.has(fold(next.v))))) got[role] = next.v;
+  });
+  return Object.keys(got).length >= 2 ? got : null;
+}
+const ROLES = ["aisle", "bay", "level", "position"];
+const blankParts = () => ({ aisle: null, bay: null, level: null, position: null });
+
+/** What the codes of a file look like: the shape most of them have, the codes that have another, the pieces of the first code. */
+function patternOf(codes) {
+  const count = new Map(), first = new Map();
+  for (const c of codes) { const sh = piecesOf(c).shape; count.set(sh, (count.get(sh) ?? 0) + 1); if (!first.has(sh)) first.set(sh, c); }
+  const shapes = [...count].sort((a, b) => b[1] - a[1]);
+  const [shape, n] = shapes[0] ?? ["", 0];
+  const following = codes.filter((c) => piecesOf(c).shape === shape), notFollowing = codes.filter((c) => piecesOf(c).shape !== shape);
+  return { shape, following, notFollowing, example: first.get(shape) ?? codes[0] ?? null, share: codes.length ? n / codes.length : 0 };
+}
+/** Digit runs that fill the code with no mark between (482915, 03012): where the parts begin cannot be seen. */
+function fusedIn(following) {
+  if (!following.length) return false;
+  const lens = following.map((c) => piecesOf(c).pieces.filter((p) => p.type === "9").map((p) => p.v.length));
+  const n = lens[0].length;
+  if (!n || lens.some((l) => l.length !== n)) return false;
+  for (let k = 0; k < n; k++) { const l0 = lens[0][k]; if (l0 >= 5 && lens.every((l) => l[k] === l0)) return true; }
+  return false;
+}
+/** A first cut of a code whose parts cannot be seen: pairs of characters, a letter on its own (07A03012 -> 2, 1, 2, 2, 1). */
+function proposeCut(code) {
+  const cut = [];
+  for (const p of piecesOf(code).pieces) {
+    if (p.type === "A") { cut.push(p.v.length); continue; }
+    let n = p.v.length;
+    while (n > 0) { const w = n >= 2 ? 2 : 1; cut.push(w); n -= w; }
+  }
+  return cut;
+}
+const slices = (code, cut) => { const out = []; let at = 0; for (const w of cut) { out.push(code.slice(at, at + w)); at += w; } return out; };
+
+/** The parts a visitor can choose from in the first code: pieces, or the pieces of a cut. */
+function choicesOf(code, answer) {
+  if (answer?.cut) return slices(code, answer.cut);
+  return piecesOf(code).pieces.map((p) => p.v);
+}
+/** My guess for which part is which, offered as a proposal and never used unasked: the parts that change are aisle, bay, level in the order they come. */
+function proposal(example, following) {
+  const pieces = piecesOf(example).pieces.map((p) => p.v), vary = pieces.map((_, k) => new Set(following.map((c) => piecesOf(c).pieces[k]?.v)).size > 1);
+  const v = pieces.map((_, k) => k).filter((k) => vary[k]);
+  if (v.length >= 3) return { aisle: v[0], bay: v[1], level: v[2] };
+  if (v.length === 2) return { aisle: v[0], bay: v[1], level: null };
+  if (v.length === 1) return { aisle: v[0], bay: null, level: null };
+  return { aisle: null, bay: null, level: null };
+}
+
+const ROLE_LABEL = { aisle: "aisle", bay: "bay (the place along the aisle)", level: "shelf (the level, one above the other)", position: "position on the shelf" };
+function partsAsk(codes, pat) {
+  const code = pat.example, parts = choicesOf(code), best = proposal(code, pat.following);
+  const roles = parts.length >= 4 ? ROLES : ROLES.slice(0, 3);
+  const questions = roles.map((role) => ({ role, label: ROLE_LABEL[role], text: `Which part of "${code}" is the ${ROLE_LABEL[role]}?`, choices: parts.map((text, part) => ({ part, text })), none: "it has none", best: best[role] ?? null }));
+  const show = (k) => (k === null || k === undefined ? "none" : quote(parts[k]));
+  const say = `${quote(code)}, the first place of your file, is cut into ${parts.map(quote).join(", ")}. Which part is the aisle, which the bay (the place along the aisle) and which the shelf (the level)? Any of them can be "it has none".`;
+  const guess = best.aisle !== null || best.bay !== null ? ` My guess, to be confirmed: aisle ${show(best.aisle)}, bay ${show(best.bay)}, shelf ${show(best.level)}.` : "";
+  const option = { places: { aisle: best.aisle, bay: best.bay, level: best.level } };
+  return { ask: { field: "places", kind: "parts", label: "aisle, bay and shelf", code, parts, questions, candidates: [], best, option, samples: pat.following.slice(0, 3) },
+    question: `${say}${guess} Say so with places ${JSON.stringify(option.places)} (the parts are numbered from 0; null: it has none).` };
+}
+function cutAsk(codes, pat) {
+  const code = pat.example, cut = proposeCut(code), pieces = slices(code, cut), proposalOf = { cut, aisle: cut.length > 0 ? 0 : null, bay: cut.length > 1 ? 1 : null, level: cut.length > 2 ? 2 : null };
+  const lens = [...new Set(pat.following.map((c) => c.length))];
+  const what = /^\d+$/.test(code) ? `${code.length} digits with nothing between them` : `${quote(code)} has no mark between its numbers`;
+  const sizes = proposalOf.level !== null ? `${cut[0]}, ${cut[1]} and ${cut[2]}` : cut.join(" and ");
+  const question = `The parts of ${quote(code)}, the first place of your file, cannot be seen: it is ${what}${lens.length > 1 ? " (your places are not all as long)" : ""}. How many characters has the aisle, how many the bay and how many the shelf (the level)? My proposal, to be confirmed: ${sizes} ("${pieces.slice(0, 3).join('", "')}"). Say so with places ${JSON.stringify({ cut, aisle: proposalOf.aisle, bay: proposalOf.bay, level: proposalOf.level })} (the pieces of the cut are numbered from 0; null: it has none).`;
+  return { ask: { field: "places", kind: "cut", label: "aisle, bay and shelf", code, parts: pieces, questions: [], candidates: [], best: proposalOf, option: { places: proposalOf }, samples: pat.following.slice(0, 3) }, question };
+}
+
+/** The parts of every code that follows the pattern, from the visitor's answer. Throws a sentence when the answer does not fit the codes. */
+function partsFromAnswer(following, answer) {
+  for (const r of ["aisle", "bay", "level"]) if (!Object.hasOwn(answer, r)) throw Error(`places: "${r}" is not answered (a part number, or null for "it has none")`);
+  const out = {};
+  for (const code of following) {
+    const pc = answer.cut ? slices(code, answer.cut) : piecesOf(code).pieces.map((p) => p.v), p = blankParts();
+    if (answer.cut && code.length < answer.cut.reduce((a, b) => a + b, 0)) continue; // shorter than the cut: left to the codes that do not follow
+    for (const r of ROLES) {
+      const at = answer[r];
+      if (at === null || at === undefined) continue;
+      const list = [].concat(at);
+      if (list.some((k) => !Number.isInteger(k) || k < 0 || k >= pc.length)) throw Error(`places: ${r} = ${JSON.stringify(at)}, but "${code}" has the parts ${pc.map(quote).join(", ")} (counted from 0)`);
+      p[r] = list.map((k) => pc[k]).join("");
+    }
+    out[code] = p;
+  }
+  return out;
+}
+
+// ---- the room, as the file says it
+function roomOf(items, codes, parts, pat, how) {
+  const placeOf = new Map(), productsOf = new Map();
+  for (const it of items) {
+    if (!placeOf.has(it.place)) placeOf.set(it.place, new Set());
+    placeOf.get(it.place).add(it.product);
+    if (!productsOf.has(it.product)) productsOf.set(it.product, new Set());
+    productsOf.get(it.product).add(it.place);
+  }
+  const per = [...placeOf.values()].map((s) => s.size), several = [...productsOf.values()].filter((s) => s.size > 1).length;
+  const room = { placesInUse: placeOf.size, products: productsOf.size, productsPerPlace: { max: per.length ? Math.max(...per) : 0, median: median(per) }, productsWithSeveralPlaces: several,
+    notFollowing: pat.notFollowing, aisles: null, baysPerAisle: null, levels: null, shelvesAbove: null, known: how !== "unknown" };
+  const said = [];
+  const places = pat.following.filter((c) => parts[c]);
+  if (places.length) {
+    const asl = new Map(), lv = new Set(), above = new Map();
+    for (const c of places) {
+      const p = parts[c], a = p.aisle ?? "", b = p.bay ?? "", l = p.level ?? "";
+      if (!asl.has(a)) asl.set(a, new Set());
+      asl.get(a).add(b);
+      if (p.level !== null) lv.add(l);
+      const k = `${a}\u0001${b}`; if (!above.has(k)) above.set(k, new Set()); above.get(k).add(l);
+    }
+    const hasAisle = places.some((c) => parts[c].aisle !== null), hasBay = places.some((c) => parts[c].bay !== null), hasLevel = places.some((c) => parts[c].level !== null);
+    room.aisles = hasAisle ? asl.size : null;
+    if (hasBay) { const bays = [...asl.values()].map((s) => s.size); room.baysPerAisle = { min: Math.min(...bays), median: median(bays), max: Math.max(...bays) }; }
+    if (hasLevel) { room.levels = lv.size; room.shelvesAbove = Math.max(...[...above.values()].map((s) => s.size)); }
+  }
+  said.push(`${nice(room.placesInUse)} places hold products${room.known && room.aisles !== null ? `, in ${nice(room.aisles)} ${room.aisles === 1 ? "aisle" : "aisles"}` : ""}${room.baysPerAisle ? `, ${room.baysPerAisle.min === room.baysPerAisle.max ? room.baysPerAisle.max : `${room.baysPerAisle.min} to ${room.baysPerAisle.max}`} bays along an aisle` : ""}${room.shelvesAbove ? `, up to ${room.shelvesAbove} ${room.shelvesAbove === 1 ? "shelf" : "shelves"} one above the other` : ""}.`);
+  said.push(`${nice(room.products)} products stand in ${room.productsPerPlace.max <= 1 ? "one place each" : `${nice(room.placesInUse)} places, at most ${room.productsPerPlace.max} in one place`}; ${nice(several)} of them in more than one place.`);
+  if (how === "unknown") said.push("Aisles, bays and shelves can be counted when it is known which part of a code is which (the question above).");
+  if (pat.notFollowing.length) said.push(`${nice(pat.notFollowing.length)} ${pat.notFollowing.length === 1 ? "code does" : "codes do"} not look like the others (${pat.notFollowing.slice(0, 5).map(quote).join(", ")}${pat.notFollowing.length > 5 ? ", ..." : ""}), so ${pat.notFollowing.length === 1 ? "it is" : "they are"} left out of the count of aisles, bays and shelves; ${pat.notFollowing.length === 1 ? "its rows stay" : "their rows stay"} in the list.`);
+  room.said = said;
+  return room;
+}
+
+/**
+ * The file as a list of products and places. See the top of the file for what comes back. options: columns { product, place, qty } (the header cells that
+ * are those), places (the answer to the question about the parts of a code).
+ */
+function readLocations(text, options = {}) {
+  const chosen = chosenOf(options.columns), res = { errors: [], warnings: [], header: [], at: {}, items: [], parts: {}, ask: [] };
+  let table;
+  try {
+    table = findTable(text, (hdr) => readColumns(hdr, [], { chosen, known: knownIn(hdr), when: cellOf, profile: "locations" }).at, ["sku", "place"]);
+  } catch (e) { res.errors.push(String(e.message)); return res; }
+  const { header, rows, sep, headerLine } = table;
+  res.header = header;
+  const detail = readColumns(header, rows, { chosen, known: knownIn(header), when: cellOf, profile: "locations" });
+  res.reading = detail.reading.map((r) => ({ ...r, field: OUT_FIELD[r.field] ?? r.field })); res.seen = detail.seen; res.notes = detail.notes ?? [];
+  res.at = { product: detail.at.sku, place: detail.at.place, qty: detail.at.qty };
+  res.warnings.push(...res.notes);
+  if (headerLine > 1) res.warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
+  // A file whose product or place is not clear is not read; what is asked is said with the names of the columns.
+  for (const a of detail.ask) {
+    const x = asked(a);
+    res.ask.push(x);
+    res.errors.push(a.candidates.length ? askSentence(x) : `no ${a.label} column found: no column's name says it, and no column's cells look like one. Name it with ${columnsSetting({ [OUT_FIELD[a.field] ?? a.field]: "<header>" })}.`);
+  }
+  if (res.errors.length) return res;
+  // The rows.
+  const at = detail.at, noPlace = [], noProduct = [], badQty = [];
+  for (const { line, cells } of rows) {
+    const product = (cells[at.sku] ?? "").trim(), place = (cells[at.place] ?? "").trim();
+    if (!product && !place) continue;
+    if (!place) { noPlace.push(line); continue; }
+    if (!product) { noProduct.push(line); continue; }
+    let qty;
+    if (at.qty !== undefined) { const raw = (cells[at.qty] ?? "").trim(); if (raw !== "") { const n = number(raw, sep); if (Number.isFinite(n)) qty = n; else badQty.push(line); } }
+    res.items.push({ product, place, qty });
+  }
+  const lines = (a) => `line${a.length === 1 ? "" : "s"} ${a.slice(0, 5).join(", ")}${a.length > 5 ? ` and ${a.length - 5} more` : ""}`;
+  if (noPlace.length) res.warnings.push(`${noPlace.length} ${noPlace.length === 1 ? "row has" : "rows have"} a product and no place and ${noPlace.length === 1 ? "was" : "were"} left out (${lines(noPlace)}).`);
+  if (noProduct.length) res.warnings.push(`${noProduct.length} ${noProduct.length === 1 ? "row has" : "rows have"} a place and no product and ${noProduct.length === 1 ? "was" : "were"} left out (${lines(noProduct)}).`);
+  if (badQty.length) res.warnings.push(`The quantity of ${lines(badQty)} is not a number; those rows are read without a quantity.`);
+  if (at.qty === undefined) res.warnings.push("No quantity column: the file says where a product stands and not how many.");
+  if (!res.items.length) { res.errors.push("no rows with a product and a place"); return res; }
+  Object.defineProperty(res, "table", { value: { header, rows, sep }, enumerable: false });
+
+  // The codes.
+  const codes = [...new Set(res.items.map((i) => i.place))];
+  const labelled = codes.map((c) => ({ c, l: labelsOf(c) })), lab = labelled.filter((x) => x.l);
+  let how = "unknown", pat = patternOf(codes);
+  if (options.places) {
+    try { res.parts = partsFromAnswer(pat.following, options.places); how = "answer"; } catch (e) { res.errors.push(String(e.message)); return res; }
+  } else if (lab.length / codes.length >= 0.8) {
+    how = "labels";
+    for (const { c, l } of lab) res.parts[c] = { ...blankParts(), ...l };
+    pat = { ...pat, following: lab.map((x) => x.c), notFollowing: labelled.filter((x) => !x.l).map((x) => x.c), shape: "labels" };
+  }
+  if (how === "unknown") {
+    const q = fusedIn(pat.following) ? cutAsk(codes, pat) : partsAsk(codes, pat);
+    res.ask.push(q.ask); res.question = q.question;
+  }
+  res.codes = { how, shape: pat.shape, following: pat.following.length, notFollowing: pat.notFollowing, example: pat.example };
+  if (pat.notFollowing.length) res.warnings.push(`${pat.notFollowing.length} of ${codes.length} codes do not look like the others: ${pat.notFollowing.slice(0, 5).map(quote).join(", ")}${pat.notFollowing.length > 5 ? ", ..." : ""}. They are left out of the parts and of the count of aisles; their rows stay.`);
+  res.room = roomOf(res.items, codes, res.parts, pat, how);
+  if (how === "labels") res.warnings.push(`The codes carry their own labels (like ${quote(lab[0].c)}), and are read by them: ${[...new Set(lab.flatMap((x) => Object.keys(x.l)))].join(", ")}.`);
+  return res;
+}
+
+// ---- joined with an order file
+const key = (s) => String(s).trim().toLowerCase();
+const noZeros = (s) => key(s).replace(/^0+(?=.)/, "");
+/**
+ * How much of what was ordered has a place. `locations` is what readLocations returned; `orders` is the text of an order file (or what readTable returned).
+ * { ok, errors, said, ordered: { products, rows }, withPlace: { products, rows, share }, without: { products, rows, first }, matchedBy, other }
+ * Below 90 % of the order rows with a place it is said loudly; below half it is refused, with the likeliest reason (zeros lost, another product column).
+ */
+function joinOrders(locations, orders, options = {}) {
+  const out = { ok: false, errors: [], said: [], warnings: [] };
+  const table = typeof orders === "string" ? readTable(orders, { columns: options.columns, keepBig: true }) : orders;
+  if (table.errors?.length) { out.errors.push(`the order file cannot be read yet: ${table.errors[0]}`); return out; }
+  if (!locations?.items?.length) { out.errors.push("the location file has no rows with a product and a place"); return out; }
+  const rowsOf = new Map(); // product as ordered -> its order rows (a row is a trip)
+  for (const it of table.items) { const p = String(it.sku).split("|")[0]; rowsOf.set(p, (rowsOf.get(p) ?? 0) + 1); }
+  const totalRows = [...rowsOf.values()].reduce((a, b) => a + b, 0);
+  const share = (norm, products) => { const have = new Set(products.map(norm)); let rows = 0, n = 0; for (const [p, r] of rowsOf) if (have.has(norm(p))) { rows += r; n++; } return { rows, products: n, share: totalRows ? rows / totalRows : 0 }; };
+  const norms = [["as written", key], ["without the zeros in front", noZeros]];
+  const own = locations.items.map((i) => i.product);
+  let best = null;
+  for (const [name, f] of norms) { const s = share(f, own); if (!best || s.share > best.share + 1e-9) best = { ...s, name, norm: f }; }
+  const g = (n) => nice(n);
+  out.ordered = { products: rowsOf.size, rows: totalRows };
+  const has = new Set(own.map(best.norm));
+  const without = [...rowsOf].filter(([p]) => !has.has(best.norm(p)));
+  out.withPlace = { products: best.products, rows: best.rows, share: best.share };
+  out.without = { products: without.length, rows: totalRows - best.rows, first: without.sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p]) => p) };
+  out.matchedBy = best.name;
+  if (best.name !== norms[0][0] && best.share > share(key, own).share) out.said.push(`The product numbers match only when the zeros in front are left out (a spreadsheet drops them): ${pct(best.share)} of your order rows against ${pct(share(key, own).share)} as written.`);
+  out.said.push(`${g(best.products)} of the ${g(rowsOf.size)} products you ordered have a place (${pct(best.share)} of the ${g(totalRows)} order rows). ${g(out.without.rows)} ${out.without.rows === 1 ? "trip falls" : "trips fall"} on ${g(without.length)} ${without.length === 1 ? "product" : "products"} without one${without.length ? `, the first ${Math.min(5, without.length)}: ${out.without.first.map(quote).join(", ")}` : ""}.`);
+  if (best.share < 0.9) {
+    // The likeliest reason: another column of the location file holds what the order file calls the product.
+    const tab = locations.table, other = [];
+    if (tab) {
+      const used = new Set([locations.at.product, locations.at.place, locations.at.qty]);
+      tab.header.forEach((h, j) => {
+        if (used.has(j)) return;
+        const col = tab.rows.map((r) => (r.cells?.[j] ?? "").trim()).filter(Boolean);
+        if (col.length < 0.5 * tab.rows.length) return;
+        for (const [name, f] of norms) { const s = share(f, col); if (s.share >= Math.max(0.5, best.share + 0.1)) other.push({ column: h, how: name, share: s.share }); }
+      });
+    }
+    other.sort((a, b) => b.share - a.share);
+    out.other = other.slice(0, 3);
+    const hint = other.length ? ` The column ${quote(other[0].column)} of your location file would match ${pct(other[0].share)}${other[0].how === "as written" ? "" : ` (${other[0].how})`}: is that the product? Say so with ${columnsSetting({ product: other[0].column })}.` : " No other column of your location file matches better.";
+    if (best.share < 0.5) {
+      out.errors.push(`Only ${pct(best.share)} of your order rows have a place in the location file, so the two files probably do not name products the same way.${hint}`);
+      out.said.push(`The two files do not fit: ${out.errors[0]}`);
+      return out;
+    }
+    out.warnings.push(`Only ${pct(best.share)} of your order rows have a place: the answer about "your room" would rest on the rest as if they did not exist.${hint}`);
+    out.said.push(out.warnings[0]);
+  }
+  out.ok = true;
+  return out;
+}
+
+module.exports = { readLocations, joinOrders, labelsOf, piecesOf };
