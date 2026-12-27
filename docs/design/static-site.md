@@ -62,7 +62,7 @@ The owner's decision: main is merged once the answer page, the people answer and
 `scripts/e2e/first_visit.js` (`npm run test:visit`; CI only, in the appearance job, the tables and the raw list of requests in the artifact of that job) serves `dist/` as Pages does, from the root, text gzipped (level 6), nothing cached, and counts every request, the workers' too,
 with the bytes sent (the body; headers add about 300 bytes a request). The network is the script's: *4G* is 9 Mbit/s and 170 ms before each answer, *slow* 1.6 Mbit/s and 300 ms, the bandwidth shared by all requests. Chrome says when the page shows its example answer
 and when a dropped file (`footwear-2023-01-12.csv`) has its first trial computed. The times are what a CI machine did with that network: the bytes and the requests are exact, the seconds of the last column are mostly computing, not downloading.
-Run 52047099700, commit f6afe1b, page at `/`:
+Run 52047099700, commit f6afe1b, page at `/`. The bytes and the requests were the same in the next run (52048873358, commit b7c8e91, one request fewer in two cells when a font came a moment later); the seconds moved by up to a quarter (first trial 3.9 to 5.2 s and 9.7 to 10.0 s, example 0.4 to 5.8 s):
 
 | Visit | Network | Until the example shows: requests, kB | seconds | Dropped file, added: requests, kB | page reacts | first trial |
 |---|---|---:|---:|---:|---:|---:|
