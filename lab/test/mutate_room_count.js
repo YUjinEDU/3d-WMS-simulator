@@ -11,7 +11,8 @@ const MUTANTS = {
   // One way instead of there and back: into an aisle to its farthest place, and not out again.
   "one-way": ["entry === 0 ? 2 * Math.abs(minX - cx[0]) : 2 * Math.abs(maxX - cx[1]);", "entry === 0 ? Math.abs(minX - cx[0]) : Math.abs(maxX - cx[1]);"],
   // Products placed by the day answered: its own sales count as "the other days".
-  hindsight: ["for (const sum of d !== (day ?? null) ? [o, a] : [a])", "for (const sum of [o, a])"],
+  // the other days' sales taken as all days', the day answered among them
+  hindsight: ["others.set(p, x ? { units: t.units - x.units, lines: t.lines - x.lines, first: t.firstDay === key ? t.second : t.first } : { units: t.units, lines: t.lines, first: t.first });", "others.set(p, { units: t.units, lines: t.lines, first: t.first });"],
 };
 const name = process.argv[2], mutant = MUTANTS[name];
 if (!mutant) { console.error(`mutants: ${Object.keys(MUTANTS).join(", ")}`); process.exit(2); }
