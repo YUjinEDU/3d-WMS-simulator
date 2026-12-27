@@ -8,8 +8,8 @@
 //   A, B  each trip begins at the picker's staging place (to I/O, A) and ends there (from the unload place, B).
 //   D  picking.js leads the last leg to the table along I/O's row to 1.6 m short of it and then straight (not the
 //      plan's L): D = U - that walk, saved once a trip.
-//   U + A + B - D is the count's PACKING_LEGS_M (13.44 m), counted once a trip: checked on every run, the same in every room
-//      since the tables and waiting places stand centred on I/O (floorPlan.js buildBlockFloor; before, 11.69 to 13.44 m).
+//   U + A + B - D is the count's PACKING_LEGS_M (10.84 m), counted once a trip: checked on every run, the same in every room
+//      since the tables and the waiting places stand centred on I/O, the waiting places fixed whatever the staffing (floorPlan.js).
 //   L  a leg along a cross aisle walks on its keep-right lane, 0.5 m beside the line, and steps on and off it: at most
 //      0.6 m a leg (scripts/test_tote.js A). The leftover, walked - plans - trips x (A + B - D), lies in [0, 0.6 x legs].
 //   Trips. Phase 1 makes them equal by construction (one wave of the whole day, released at once): the engine's trips are
@@ -67,7 +67,7 @@ function run(file, wanted, room, places, oneWave) {
   const text = sample(file), input = { start: "00:00", cutoff: "24:00", ...(wanted && { day: wanted }), ...(oneWave && { linesPerWave: 500, waveWindowMin: 1440 }) };
   const q = open({ text, encoding: null }, input, productsWarehouse(text));
   const day = q.forDay(q.asks.find((a) => !wanted || a?.day === wanted) ?? q.asks[0]);
-  const fill = fillRoom(room, text, { day: day.day ? day.day.used : null, places });
+  const fill = fillRoom(room, text, { day: day.day ? day.day.used : null, places, start: q.start, cutoff: q.cutoff });
   const name = `${path.basename(file, ".csv")}.csv`;
   fs.writeFileSync(path.join(tmp, name), day.text);
   const base = q.base(name, day, { packers: 1 });

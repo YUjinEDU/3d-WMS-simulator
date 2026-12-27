@@ -83,7 +83,7 @@ function runOne(s, { verbose = false } = {}) {
   const text = fs.readFileSync(path.join(root, "lab/samples", s.file), "utf8");
   const q = open({ text, encoding: null }, s.day ? { day: s.day } : {}, productsWarehouse(text));
   const day = q.forDay(q.asks.find((a) => !s.day || a?.day === s.day) ?? q.asks[0]);
-  const fill = fillRoom(s.room, text, { day: day.day ? day.day.used : null, places: s.places });
+  const fill = fillRoom(s.room, text, { day: day.day ? day.day.used : null, places: s.places, start: q.start, cutoff: q.cutoff });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sweep-rooms-")), name = "day.csv";
   fs.writeFileSync(path.join(tmp, name), day.text);
   const base = q.base(name, day, { packers: s.packers });

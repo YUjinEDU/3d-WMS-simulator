@@ -37,14 +37,15 @@
 // and the walk may cross to the back along that aisle as the engine does. With "middle" it stands at the middle of the
 // front; with an even number of aisles that is level with a rack, and no crossing is offered there.
 // The packing legs are counted once a trip, PACKING_LEGS_M below: from the first waiting place to I/O, from I/O to the
-// table, and back to the waiting place, as the pilot walks them. The pilot stands the tables and waiting places centred on
-// I/O (floorPlan.js buildBlockFloor), so the legs are the same in every room; they are those of one picker at the first
-// table. With more tables staffed the waiting places stand further out (17.0 m a trip from the first table with 2, 24.2 m
-// with 4; also the same in every room); that part is not counted.
+// table, and back to the waiting place, as the pilot walks them. The pilot stands the tables centred on I/O and the waiting
+// places at fixed places beside it (floorPlan.js buildBlockFloor), so the legs are the same in every room and with any
+// number of packers; they are those of the first picker at the first table. Not counted: the walk to a table further out
+// (with 3 or more packers, when the first two are busy) and from a waiting place further out (the third picker and on).
 // What is not counted: picking time in the walking, the keep-right lanes of the cross aisles (at most 0.6 m a leg),
 // waiting for others. The time each aisle is occupied (occupancy: visits,
 // further units and the least walking inside it) is counted apart, with the seconds at a place that prepareDay is given.
 
+const { workdays } = require("./orderDay"); // the day of work of an order: one definition (docs/design/workday.md)
 const PILOT = Object.freeze({
   faceDepth: 0.5,       // m, one shelf face (floorPlan.js BLOCK.faceDepth)
   bayLen: 1.2,          // m, one shelf bay along the aisle (BLOCK.bayLen; lab/lib/layout.js BAY_LEN_M)
@@ -56,17 +57,18 @@ const PILOT = Object.freeze({
   tableFromWall: 0.6,   // m, the packing table's centre from the wall beyond packing (BLOCK.tableFromWall)
   unloadFromTable: 0.9, // m, the unload place before the table (BLOCK.unloadFromTable)
   tablePitch: 1.8,      // m between tables; the first is half of it beside I/O (BLOCK.tablePitch)
-  stagingGap: 1.2,      // m, the first waiting place beyond the first table (buildBlockFloor)
+  stagingGap: 1.2,      // m from I/O's row to the first waiting place (BLOCK.stagingGap)
+  stagingFromCross: 0.5, // m into the packing strip: the column of the waiting places (BLOCK.stagingFromCross)
   walkway: 1.3,         // m from the front cross aisle's edge: the line people walk in the packing strip (BLOCK.walkway)
   lead: 1.6,            // m, the last leg to the table goes straight from this far short of it (subsystems/picking.js)
 });
-// One trip's packing legs, in metres (13.44): waiting place to I/O (across to I/O's row along the walkway, then to I/O),
-// I/O to the unload place (along I/O's row to `lead` short of it, then straight), back to the waiting place (to the
-// walkway, along it, back). lab/test/test_room_count.js measures it on the pilot's floor; room_metres.js in the engine.
+// One trip's packing legs, in metres (10.84): waiting place to I/O (east to the walkway, along it to I/O's row, west to
+// I/O), I/O to the unload place (along I/O's row to `lead` short of it, then straight), back to the waiting place (to the
+// walkway, along it, west to the place). lab/test/test_room_count.js measures it on the pilot's floor; room_metres.js in the engine.
 const PACKING_LEGS_M = (() => {
   const P = PILOT, dx = P.frontCross / 2 + P.packDepth - P.tableFromWall - P.unloadFromTable, dz = P.tablePitch / 2;
-  const toWalkway = P.packDepth - P.tableFromWall - P.unloadFromTable - P.walkway;
-  return (dx + dz + P.stagingGap) + (dx - P.lead + Math.hypot(P.lead, dz)) + (2 * toWalkway + P.stagingGap);
+  const toWalkway = P.packDepth - P.tableFromWall - P.unloadFromTable - P.walkway, inStrip = P.walkway - P.stagingFromCross;
+  return (inStrip + P.stagingGap + P.frontCross / 2 + P.walkway) + (dx - P.lead + Math.hypot(P.lead, dz)) + (toWalkway + Math.abs(P.stagingGap - dz) + inStrip);
 })();
 const LIMITS = Object.freeze({ aisles: [4, 12], bays: [3, 10], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
 const WALK_SPEED = 1.2;  // m/s with a tote (the task's number; the pilot's TOTE.speed is a setting, walkSpeedTote)
@@ -162,24 +164,24 @@ function placesOf(room, g) {
 
 /**
  * readTable(text).items -> { days: [{ day, orders, units }], sales: Map product -> Map day -> { units, lines, first }, ordersByDay: Map day -> orders,
- * products: [all product keys] }. An order belongs to the day of its latest row (orderDay.js does the same); a file without
- * dates is one day, null.
+ * products: [all product keys], workday }. The day of an order is the shop's day of work, from orderDay.js (workdays, the one
+ * definition people, why and check_orders use): the day of its last row, or the next one when it was placed after the
+ * cutoff; a file whose orders come in round the clock is cut at 08:00. A file without dates is one day, null.
+ * workday: { start, cutoff } (minutes, as splitDays takes them) -> also returned: { start, cutoff, assumed, roundTheClock, late }.
  */
-function dayInputs(items) {
+function dayInputs(items, workday = {}) {
+  const wd = workdays(items, { start: workday.start ?? null, cutoff: workday.cutoff ?? null });
   const byOrder = new Map();
   for (const it of items) {
     let o = byOrder.get(it.order);
-    if (!o) byOrder.set(it.order, o = { id: String(it.order), time: null, last: null, day: null, lines: [] });
+    if (!o) { const w = wd.orders.get(it.order); byOrder.set(it.order, o = { id: String(it.order), time: null, day: w && w.time !== null && w.time !== undefined ? w.day ?? null : null, late: !!(w && w.late), lines: [] }); }
     o.lines.push({ sku: it.sku, qty: it.qty, time: it.time ?? null });
-    if (it.time !== null && it.time !== undefined) {
-      if (o.time === null || it.time < o.time) o.time = it.time;
-      if (o.last === null || it.time >= o.last) { o.last = it.time; o.day = it.day ?? null; }
-    }
+    if (it.time !== null && it.time !== undefined && (o.time === null || it.time < o.time)) o.time = it.time;
   }
   const sales = new Map(), ordersByDay = new Map();
   for (const o of byOrder.values()) {
     if (!ordersByDay.has(o.day)) ordersByDay.set(o.day, []);
-    ordersByDay.get(o.day).push({ id: o.id, time: o.time, lines: o.lines.map(({ sku, qty }) => ({ sku, qty })) });
+    ordersByDay.get(o.day).push({ id: o.id, time: o.time, late: o.late, lines: o.lines.map(({ sku, qty }) => ({ sku, qty })) });
     for (const l of o.lines) {
       let m = sales.get(l.sku);
       if (!m) sales.set(l.sku, m = new Map());
@@ -191,7 +193,9 @@ function dayInputs(items) {
   }
   const days = [...ordersByDay.entries()].map(([day, orders]) => ({ day, orders: orders.length, units: orders.reduce((n, o) => n + o.lines.reduce((u, l) => u + l.qty, 0), 0) }))
     .sort((a, b) => (a.day === b.day ? 0 : a.day === null ? -1 : b.day === null ? 1 : a.day < b.day ? -1 : 1));
-  return { days, sales, ordersByDay, products: [...sales.keys()].sort(byKey) };
+  let late = 0;
+  for (const o of byOrder.values()) if (o.late) late++;
+  return { days, sales, ordersByDay, products: [...sales.keys()].sort(byKey), workday: { start: wd.start, cutoff: wd.cutoff, assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: Math.round(wd.night * 1000) / 10, late } };
 }
 
 /**
@@ -232,8 +236,9 @@ function prepareDay(inputs, day, { toteUnits = TOTE_UNITS, visitSec = VISIT_SEC,
   if (!Number.isInteger(toteUnits) || toteUnits < 1) throw Error(`toteUnits is ${JSON.stringify(toteUnits)}; it must be a whole number of shoe boxes, 1 or more`);
   const raw = inputs.ordersByDay.get(day ?? null);
   if (!raw || !raw.length) throw Error(`the file has no orders on ${day ?? "its one day"}`);
-  const orders = raw.map((o) => ({ id: o.id, time: o.time, units: o.lines.reduce((n, l) => n + l.qty, 0), lines: o.lines }))
-    .sort((a, b) => (a.time ?? 0) - (b.time ?? 0) || byNatural(a.id, b.id));
+  // In time order; orders placed after the last cutoff waited for the start, so they go first (workdays: late).
+  const orders = raw.map((o) => ({ id: o.id, time: o.time, late: !!o.late, units: o.lines.reduce((n, l) => n + l.qty, 0), lines: o.lines }))
+    .sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || (a.time ?? 0) - (b.time ?? 0) || byNatural(a.id, b.id));
   // Next fit over tote-sized pieces (routing.js batchStops): a piece is [order index, first unit, units].
   const trips = [];
   let cur = [], used = 0;

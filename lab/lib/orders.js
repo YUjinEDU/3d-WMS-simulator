@@ -230,8 +230,11 @@ function readOrders(text, warehouse, options = {}) {
   let mapping = null;
   if (byDemand) {
     if (skuMapping === undefined) warnings.push(`None of your ${wanted.size} SKUs is in this warehouse, so your products take the places of this warehouse's products: your best sellers the places of its best sellers (skuMapping "by-demand", chosen for you).`);
-    const rank = (keys, n) => keys.sort((a, b) => n(b) - n(a) || (a < b ? -1 : 1));
-    const mine = rank([...wanted.keys()], (k) => wanted.get(k)), theirs = rank([...warehouse.face], (k) => warehouse.demand[k] || 0);
+    // Ties (many products sell the same number of units) are broken by when a product first appears in the file, then by its row, never by its spelling: renaming the codes of a file must not change the answer.
+    const firstAt = new Map();
+    items.forEach((it, row) => { const t = it.time ?? Number.MAX_SAFE_INTEGER, f = firstAt.get(it.sku); if (!f) firstAt.set(it.sku, { t, row }); else if (t < f.t) f.t = t; });
+    const mine = [...wanted.keys()].sort((a, b) => wanted.get(b) - wanted.get(a) || firstAt.get(a).t - firstAt.get(b).t || firstAt.get(a).row - firstAt.get(b).row);
+    const theirs = [...warehouse.face].sort((a, b) => (warehouse.demand[b] || 0) - (warehouse.demand[a] || 0) || (a < b ? -1 : 1)); // the warehouse's own names are fixed: they may break its ties
     if (mine.length > theirs.length) errors.push(`${mine.length} different SKUs, but only ${theirs.length} have a pick location in this warehouse`);
     else {
       mapping = Object.fromEntries(mine.map((k, i) => [k, theirs[i]]));
@@ -294,4 +297,24 @@ function engineWaves(waves) {
   const at = (sku) => { if (!index.has(sku)) { index.set(sku, skus.length); skus.push(sku); } return index.get(sku); };
   return { skus, waves: waves.map((w) => [w.id, "", w.orders.flatMap((o) => o.lines.map(at)), w.orders.map((o) => [o.id, o.lines.length])]) };
 }
-module.exports = { findTable, readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
+// A block's own products are the engine's refs with no size: product p has the stock key "p|" (engine.js floor).
+const ownKey = (p) => p + "|";
+/**
+ * The engine's day of a job with its own orders (engine.js ordersFor, and src/core/session/yourDay.js through the page): the
+ * waves in the engine's form, each wave's minute from the first (times), each order's own minute, and what the reader said.
+ * Pure: the job, the texts by hash (inputs) and the warehouse the orders are read against.
+ */
+function ownOrders(job, inputs, warehouse) {
+  const { source, file, from = 0, count = Infinity, ...options } = job.orders;
+  if (warehouse.own && options.skuMapping === "by-demand") throw Error('orders: skuMapping "by-demand" has nothing to map: the shelves hold the file\'s own products (layout.placement). Leave it out (question.js open() takes the room\'s warehouse, roomFill.js fill.warehouse)');
+  const read = readOrders(inputs[file], warehouse, { ...options, countBy: job.rules?.lineRule === "visit" ? "visits" : "units" }); // the size limit counts what the engine expands
+  if (!read.ok) throw Error("orders: " + read.errors.join("; "));
+  const { waves: read0, ...report } = read, t0 = 0;
+  // Own products: the engine's keys are "p|" (engine.js floor); the reader saw the products as the file writes them.
+  const all = warehouse.own ? read0.map((w) => ({ ...w, orders: w.orders.map((o) => ({ ...o, lines: o.lines.map(ownKey) })) })) : read0;
+  const used = all.slice(from, from + count), start = used[0]?.atMin ?? t0;
+  if (!used.length) throw Error(`orders: no waves from ${from}; the file has ${all.length}`);
+  const orderMin = new Map(used.flatMap((w) => w.orders.map((o) => [String(o.id), o.atMin - start]))); // an order's own time, from minute 0
+  return { ...engineWaves(used), times: used.map((w) => w.atMin - start), orderMin, report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
+}
+module.exports = { findTable, readOrders, readTable, engineWaves, ownOrders, ownKey, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
