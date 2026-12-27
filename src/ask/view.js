@@ -104,7 +104,7 @@
       reading,
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
       m.rest && el("p", { class: "rest" }, m.rest),
-      m.caution && el("p", { class: "caution" }, m.caution),
+      m.caution && el("p", { class: "caution" }, el("a", { href: "#ask-step-room" }, m.caution)), // the way in to step 2, your warehouse
       m.limit && el("p", { class: "limit" }, m.limit),
       m.notice && el("p", { class: "notice" }, m.notice),
       m.progress && el("div", { class: "progress" }, el("progress", { "aria-labelledby": "ask-head" }), m.headline ? el("p", null, m.progress.text) : null, m.progress.crews && el("p", null, m.progress.crews), m.progress.trying && el("p", null, m.progress.trying),
@@ -142,7 +142,7 @@
         el("details", null, el("summary", null, m.assumed.head), el("ul", null, m.assumed.items.map((i) => el("li", null, i))))));
   }
 
-  /** Everything around the answer. on(action, data): lang, file {file}, paste {text}, deadline is read with them. */
+  /** Everything around the answer. on(action, data): lang, file {file}, paste {text}, room {open}; the deadline is read with them. */
   function page(doc, W, links, on) {
     const el = maker(doc);
     const lang = el("a", { href: `?lang=${W.other}`, hreflang: W.other, lang: W.other, class: "lang", "aria-label": W.otherLabel }, W.otherName);
@@ -156,25 +156,37 @@
     zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) on("file", { file: f }); });
     const paste = el("textarea", { id: "ask-paste", rows: "4", spellcheck: "false" });
     const pasteRun = el("button", { type: "button", class: "secondary" }, W.pasteRun);
+    const roomOpen = el("button", { type: "button", class: "secondary", id: "ask-room-open", "aria-expanded": "false", "aria-controls": "ask-room" }, W.roomStep.open);
+    roomOpen.addEventListener("click", () => on("room", { open: roomOpen.getAttribute("aria-expanded") !== "true" }));
+    const roomClose = el("button", { type: "button", class: "secondary" }, W.roomStep.close);
+    roomClose.addEventListener("click", () => on("room", { open: false }));
     pasteRun.addEventListener("click", () => { if (paste.value.trim()) on("paste", { text: paste.value }); });
     return el("div", { class: "page" },
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
       el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline)), lang),
-      el("main", null,
-        // The answer, the day played through (race.js, mounted by page.js), then the visitor's own file (beside them from 900 px), then the rest.
+      el("main", { id: "ask-main" },
+        // The answer, the day played through (race.js, mounted by page.js), then the visitor's own orders and room (beside them from 900 px), then the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),
+        // the visitor's room (room.js, mounted by page.js when step 2 opens it): directly under the answer, in its column
+        el("div", { id: "ask-room", class: "answerslot", tabindex: "-1", hidden: true }, el("p", { class: "roomclose" }, roomClose), el("div", { id: "ask-room-form" })),
         el("div", { id: "ask-race", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
-          el("h2", { id: "ask-yours" }, W.yoursHead), el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
-          el("p", null, W.yoursIntro),
-          el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
-          el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun),
-          el("p", null, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),
+          el("h2", { id: "ask-yours" }, W.yoursHead),
+          el("ol", { class: "steps" },
+            el("li", { id: "ask-step-orders" }, el("h3", null, el("span", { class: "stepno", "aria-hidden": "true" }, "1"), W.stepOrders),
+              el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
+              el("p", null, W.yoursIntro),
+              el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
+              el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun),
+              el("p", null, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),
+            // which room is played, in one line, and the button that opens the form (page.js roomLine)
+            el("li", { id: "ask-step-room", tabindex: "-1" }, el("h3", null, el("span", { class: "stepno", "aria-hidden": "true" }, "2"), W.roomStep.head),
+              el("p", { id: "ask-room-line" }, W.roomStep.example), el("p", { id: "ask-room-note", class: "hint" }), el("p", null, roomOpen)))),
         el("div", { id: "ask-more", class: "answerslot" }),
         el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.comingHead),
           el("dl", null, W.coming.map((c) => [el("dt", null, c.q), el("dd", null, c.a)]))),
-        el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText),
+        el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText), el("p", { id: "ask-watch-room", class: "notice" }),
           el("p", null, el("a", { href: links.threeD, class: "button" }, W.watchLink))),
         el("section", { class: "glossary", "aria-labelledby": "ask-words" }, el("h2", { id: "ask-words" }, W.wordsHead),
           el("dl", null, W.glossary.map(([t, d]) => [el("dt", null, t), el("dd", null, d)])))),

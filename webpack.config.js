@@ -124,7 +124,8 @@ function askEngine(env) {
     name: "ask",
     dependencies: ["site"],
     mode: "production",
-    entry: { engine: "./src/ask/engine/index.js", trial: "./src/ask/engine/trial.worker.js" },
+    // roomlab: the room form's count (src/ask/room.js loads it), the lab's pure room files and the order reader only
+    entry: { engine: "./src/ask/engine/index.js", trial: "./src/ask/engine/trial.worker.js", roomlab: "./src/ask/make/room_lab.js" },
     output: { filename: "[name].js", path: join(outDir(env), "ask"), clean: false, globalObject: "self" },
     plugins: [
       new webpack.NormalModuleReplacementPlugin(/^node:(fs|path|crypto|zlib|vm)$/, (r) => { r.request = shim(r.request.slice(5)); }),
