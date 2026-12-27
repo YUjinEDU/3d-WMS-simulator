@@ -27,8 +27,11 @@ jobs:
       - run: npm run build
         env:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
-      - name: Every file the page asks for is in dist/, at the root and under a sub-path
+      # the build was made for the address above: its pages must name that address, and every file they ask for must be there under its sub-path
+      - name: Every file the page asks for is in dist/, and every absolute address is the site's
         run: node scripts/test_static_site.js
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

@@ -8,6 +8,8 @@
 //   A, B  each trip begins at the picker's staging place (to I/O, A) and ends there (from the unload place, B).
 //   D  picking.js leads the last leg to the table along I/O's row to 1.6 m short of it and then straight (not the
 //      plan's L): D = U - that walk, saved once a trip.
+//   U + A + B - D is the count's PACKING_LEGS_M (13.44 m), counted once a trip: checked on every run, the same in every room
+//      since the tables and waiting places stand centred on I/O (floorPlan.js buildBlockFloor; before, 11.69 to 13.44 m).
 //   L  a leg along a cross aisle walks on its keep-right lane, 0.5 m beside the line, and steps on and off it: at most
 //      0.6 m a leg (scripts/test_tote.js A). The leftover, walked - plans - trips x (A + B - D), lies in [0, 0.6 x legs].
 //   Trips. Phase 1 makes them equal by construction (one wave of the whole day, released at once): the engine's trips are
@@ -60,7 +62,9 @@ const step0 = E.World.prototype.step;
 E.World.prototype.step = function () { const p = this.sim.pickers[0]; if (px === null) { px = p.x; pz = p.z; } step0.call(this); walked += Math.hypot(p.x - px, p.z - pz); px = p.x; pz = p.z; };
 
 function run(file, wanted, room, places, oneWave) {
-  const text = sample(file), input = { ...(wanted && { day: wanted }), ...(oneWave && { linesPerWave: 500, waveWindowMin: 1440 }) };
+  // The count cuts a file into calendar days, people at the shop's start and cutoff (docs/design/workday.md): the day is named
+  // midnight to midnight here (start 00:00, cutoff 24:00), until both take the day from orderDay.js.
+  const text = sample(file), input = { start: "00:00", cutoff: "24:00", ...(wanted && { day: wanted }), ...(oneWave && { linesPerWave: 500, waveWindowMin: 1440 }) };
   const q = open({ text, encoding: null }, input, productsWarehouse(text));
   const day = q.forDay(q.asks.find((a) => !wanted || a?.day === wanted) ?? q.asks[0]);
   const fill = fillRoom(room, text, { day: day.day ? day.day.used : null, places });
@@ -113,6 +117,8 @@ function terms(label, { fill, record, sim, walked: walkedM }, countTrips, countM
   const spot = t.packingQueueSpot(0), U = Math.abs(spot.x - io.x) + Math.abs(spot.z - io.z);
   const A = polylineLength(t.stagingApproachWaypoints(0)), B = polylineLength([spot, ...t.stagingReturnWaypoints(0, spot.x, spot.z)]);
   const D = U - ((Math.abs(spot.x - io.x) - 1.6) + Math.hypot(1.6, Math.abs(spot.z - io.z)));
+  if (Math.abs(U + A + B - D - rc.PACKING_LEGS_M) > 1e-9) fails.push(`packing legs: U + A + B - D = ${(U + A + B - D).toFixed(4)} m, the count has ${rc.PACKING_LEGS_M.toFixed(4)} m a trip`);
+  const countAisles = countMetres - countTrips.length * rc.PACKING_LEGS_M; // the count without its packing legs
   let planSum = 0, engineSum = 0, legs = 0, worstU = 0;
   const lengths = plans.map((pl) => {
     const stops = new Map();
@@ -139,11 +145,11 @@ function terms(label, { fill, record, sim, walked: walkedM }, countTrips, countM
     }
     else if (Math.abs(lengths[i].length - countTrips[i].length) > EPS) { sameOrders = false; fails.push(`trip ${i + 1}: no large order, the engine walks ${lengths[i].length.toFixed(3)} m and the count ${countTrips[i].length.toFixed(3)} m`); }
   }
-  const diff = engineSum - countMetres;
+  const diff = engineSum - countAisles;
   if (!sameOrders) fails.push(`trips: ${plans.length} in the engine against ${countTrips.length} counted, or not the same orders one by one`);
   if (!countTrips.some((x) => x.big) && Math.abs(diff) > EPS) fails.push(`trips: same trips, no large order, and still ${diff.toFixed(3)} m apart`);
   bigDiff = diff; // all of it sits in trips with a piece of a large order (the trips without one are equal, checked above)
-  return { label, fails, trips: plans.length, countTrips: countTrips.length, bigTrips, U, A, B, D, legs, left, walked: walkedM, planSum, engineSum, countMetres, diff, bigDiff };
+  return { label, fails, trips: plans.length, countTrips: countTrips.length, bigTrips, U, A, B, D, legs, left, walked: walkedM, planSum, engineSum, countMetres, countLegs: countTrips.length * rc.PACKING_LEGS_M, diff, bigDiff };
 }
 
 // ---------- the runs ----------
@@ -172,7 +178,7 @@ rooms.forEach((room, i) => {
     for (const p of [p1, p2]) {
       rows.push({ room, rule: rule.name, ...p });
       if (p.fails.length) { failed++; console.log(`FAIL ${p.label} ${JSON.stringify(room)}: ${p.fails.join("; ")}`); }
-      else if (!quiet) console.log(`ok   ${p.label}: ${p.trips} trips, walked ${p.walked.toFixed(1)} m = count ${p.countMetres.toFixed(1)}${Math.abs(p.diff) > EPS ? ` ${p.diff >= 0 ? "+" : ""}${p.diff.toFixed(1)} (large orders cut otherwise)` : ""} + ${p.trips} x (U ${p.U.toFixed(2)} + A ${p.A.toFixed(2)} + B ${p.B.toFixed(2)} - D ${p.D.toFixed(2)}) + lanes ${p.left.toFixed(1)} on ${p.legs} legs${p.waveCost !== undefined ? `; waves (${p.waves}) cost ${p.waveCost >= 0 ? "+" : ""}${p.waveCost.toFixed(1)} m, ${p.trips - p.dayTrips >= 0 ? "+" : ""}${p.trips - p.dayTrips} trips` : ""}`);
+      else if (!quiet) console.log(`ok   ${p.label}: ${p.trips} trips, walked ${p.walked.toFixed(1)} m = count ${p.countMetres.toFixed(1)} (of it ${p.trips} x packing legs U ${p.U.toFixed(2)} + A ${p.A.toFixed(2)} + B ${p.B.toFixed(2)} - D ${p.D.toFixed(2)})${Math.abs(p.diff) > EPS ? ` ${p.diff >= 0 ? "+" : ""}${p.diff.toFixed(1)} (large orders cut otherwise)` : ""} + lanes ${p.left.toFixed(1)} on ${p.legs} legs${p.waveCost !== undefined ? `; waves (${p.waves}) cost ${p.waveCost >= 0 ? "+" : ""}${p.waveCost.toFixed(1)} m, ${p.trips - p.dayTrips >= 0 ? "+" : ""}${p.trips - p.dayTrips} trips` : ""}`);
     }
   }
 });
@@ -183,7 +189,7 @@ const ph1 = rows.filter((x) => /one wave/.test(x.label)), ph2 = rows.filter((x) 
 const share = (xs, f) => (100 * sum(xs, f) / sum(xs, (x) => x.walked)).toFixed(1);
 console.log(`\n${rows.length} runs over ${rooms.length} rooms (${redrawn} draws too small for 117 products, drawn again), ${failed} failed.`);
 for (const [name, xs] of [["one wave", ph1], ["people's waves", ph2]]) {
-  console.log(`${name}: walked ${sum(xs, (x) => x.walked).toFixed(0)} m; the count's ${sum(xs, (x) => x.countMetres).toFixed(0)} m (${share(xs, (x) => x.countMetres)} %); packing legs U + A + B - D ${sum(xs, (x) => x.trips * (x.U + x.A + x.B - x.D)).toFixed(0)} m (${share(xs, (x) => x.trips * (x.U + x.A + x.B - x.D))} %); lanes ${sum(xs, (x) => x.left).toFixed(0)} m (${share(xs, (x) => x.left)} %); large orders cut otherwise ${sum(xs, (x) => x.bigDiff).toFixed(1)} m (${share(xs, (x) => x.bigDiff)} %)`);
+  console.log(`${name}: walked ${sum(xs, (x) => x.walked).toFixed(0)} m; the count's ${sum(xs, (x) => x.countMetres).toFixed(0)} m (${share(xs, (x) => x.countMetres)} %), of it packing legs ${sum(xs, (x) => x.countLegs).toFixed(0)} m (${share(xs, (x) => x.countLegs)} %, U + A + B - D ${Math.min(...xs.map((x) => x.U + x.A + x.B - x.D)).toFixed(4)} to ${Math.max(...xs.map((x) => x.U + x.A + x.B - x.D)).toFixed(4)} m a trip in all ${new Set(xs.map((x) => JSON.stringify(x.room))).size} rooms); lanes ${sum(xs, (x) => x.left).toFixed(0)} m (${share(xs, (x) => x.left)} %); large orders cut otherwise ${sum(xs, (x) => x.bigDiff).toFixed(1)} m (${share(xs, (x) => x.bigDiff)} %)`);
 }
 const big = ph1.filter((x) => x.rule !== "sellers");
 console.log(`large orders: ${big.filter((x) => Math.abs(x.diff) > EPS).length} of ${big.length} runs on orders.csv differ, by ${Math.min(...big.map((x) => x.diff)).toFixed(1)} to ${Math.max(...big.map((x) => x.diff)).toFixed(1)} m (${Math.min(...big.map((x) => 100 * x.diff / x.countMetres)).toFixed(1)} to ${Math.max(...big.map((x) => 100 * x.diff / x.countMetres)).toFixed(1)} % of the count)`);

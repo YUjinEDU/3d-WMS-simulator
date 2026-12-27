@@ -70,6 +70,7 @@
     "film:race": "node scripts/film/race.js",
     "test:monitor": "node scripts/e2e/monitor.js",
     "test:appearance": "node scripts/e2e/appearance.js",
+    "test:visit": "node scripts/e2e/first_visit.js",
     "test:observation": "node scripts/e2e/observation.js",
     "build": "webpack",
     "build:package": "webpack --env package",
