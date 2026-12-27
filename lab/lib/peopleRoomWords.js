@@ -80,6 +80,9 @@ function roomOpen(r) {
 }
 
 /** A refusal of this block's own (null: not one of them; roomWords.js words the room's). */
-const errorWords = (e, lang = "en") => words(lang).error[e.code] ?? null;
+const errorWords = (e, lang = "en") => {
+  if (e.code === "buildingFit") { const rw = roomWords.words(lang), v = e.values; return rw.refusedBuilding(rw, "now", v.fit, v.fit.change, v.unit); } // the rooms tool's own sentence
+  return words(lang).error[e.code] ?? null;
+};
 
 module.exports = { roomSentences, withRoom, roomOpen, words, errorWords, CART };
