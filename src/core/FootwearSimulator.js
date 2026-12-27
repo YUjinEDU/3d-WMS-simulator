@@ -17,6 +17,8 @@ import AgentMarkers from "./footwear/AgentMarkers";
 import CongestionOverlay from "./footwear/CongestionOverlay";
 import { createInventory, totals } from "./footwear/inventory";
 import { hashString, disposeObject } from "./footwear/util3d";
+import { warehouseEnvironment, warehouseLights, SKY, EXPOSURE } from "./footwear/lighting";
+import { SHOEBOX_COLORS } from "./footwear/palette";
 import { t } from "./words";
 
 // A phone has no keyboard: on a narrow screen the buttons of the camera row say "Plan", not "Plan T" (the letter is the shortcut at the end of the words).
@@ -29,7 +31,6 @@ export const CLASS_COLORS = {
   "?": "#9a9a9a",
 };
 // realistic look: mostly kraft shoe boxes plus some printed brand boxes (stable per product reference)
-const SHOEBOX_COLORS = ["#b5875a", "#a87c4f", "#c79f71", "#b98d5e", "#9c7347", "#2f2f2f", "#d9792b", "#e9e4da", "#7a5a3a", "#365f8c"];
 const LARGE_COLORS = ["#b88b58", "#a77b4f", "#c49a6c", "#b0844f"];
 const KRAFT = "#b88b58";
 
@@ -60,29 +61,15 @@ class FootwearSimulator {
     r.shadowMap.type = PCFSoftShadowMap;
     r.shadowMap.autoUpdate = false; // the scene is static: render shadows only when it changes
     r.toneMapping = ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.06;
+    r.toneMappingExposure = EXPOSURE;
     this.container.appendChild(r.domElement);
 
     // Lightweight procedural warehouse IBL so PBR racks, trolleys, vehicles & polished floor pick up overhead light reflections.
-    const pmrem = new PMREMGenerator(r);
-    const envScene = new Scene();
-    envScene.add(new Mesh(new BoxGeometry(20, 10, 20), new MeshBasicMaterial({ color: 0xbec7d2, side: BackSide })));
-    const stripGeo = new BoxGeometry(16, 0.15, 0.7);
-    const stripMat = new MeshBasicMaterial({ color: 0xfffaf0 });
-    for (const z of [-6, -2, 2, 6]) {
-      const st = new Mesh(stripGeo, stripMat);
-      st.position.set(0, 4.85, z);
-      envScene.add(st);
-    }
-    const envFloor = new Mesh(new BoxGeometry(20, 0.1, 20), new MeshBasicMaterial({ color: 0x7e807d }));
-    envFloor.position.set(0, -4.95, 0);
-    envScene.add(envFloor);
-    this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
-    pmrem.dispose();
+    this.scene.environment = warehouseEnvironment(r);
 
     this.camera = new PerspectiveCamera(55, width / height, 0.05, 900);
-    this.scene.background = new Color(0xdfe3e8);
-    this.scene.fog = new Fog(0xdfe3e8, 220, 640);
+    this.scene.background = new Color(SKY);
+    this.scene.fog = new Fog(SKY, 220, 640);
 
     // layout-derived geometry
     this.bays = computeBays(this.locs);
@@ -144,23 +131,7 @@ class FootwearSimulator {
   addLights() {
     const B = this.building.bounds;
     const center = new Vector3((B.west + B.east) / 2, 0, (B.north + B.south) / 2);
-    this.scene.add(new HemisphereLight(0xf2f6ff, 0x7c7468, 0.68));
-    const key = new DirectionalLight(0xfff4e0, 0.88);
-    key.position.copy(center).add(new Vector3(-54, 84, 56));
-    const target = new Object3D();
-    target.position.copy(center);
-    this.scene.add(target);
-    key.target = target;
-    key.castShadow = true;
-    key.shadow.mapSize.set(4096, 4096);
-    const s = key.shadow.camera;
-    s.left = -95; s.right = 95; s.top = 95; s.bottom = -95; s.near = 1; s.far = 320;
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = 0.02;
-    this.scene.add(key);
-    const fill = new DirectionalLight(0xd0e4ff, 0.28);
-    fill.position.copy(center).add(new Vector3(40, 50, -60));
-    this.scene.add(fill);
+    warehouseLights(this.scene, center, { key: new Vector3(-54, 84, 56), fill: new Vector3(40, 50, -60), shadow: { half: 95, far: 320, size: 4096 } });
   }
 
   // one sign at each end of a picking aisle listing the zone letters of the rows facing it

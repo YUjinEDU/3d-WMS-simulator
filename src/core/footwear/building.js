@@ -24,7 +24,46 @@ export const WALL_H = 10;
 
 const lambert = (color, extra = {}) => new MeshLambertMaterial({ color, ...extra });
 
-function texClone(tex, rx, ry) {
+// Polished concrete in slabs with saw-cut joints: the hall's floor (6 m slabs) and the room's (src/core/room/roomScene.js).
+export function concreteMaterial(rx, ry) {
+  return new MeshStandardMaterial({
+    color: 0xffffff,
+    map: texClone(concreteTexture(), rx, ry),
+    roughnessMap: texClone(concreteRoughnessTexture(), rx, ry),
+    roughness: 0.68,
+    metalness: 0.08,
+  });
+}
+
+// Soft contact shading and pools of light in one floor-sized canvas (no extra lights or shadow passes): a dim veil over the
+// floor B (x west..east, z north..south), cleared in a pool round every lamp, then a blurred shade under every rect [x, z, w, d].
+export function bakeFloorShade(B, lamps, rects, { width = 1024, height = 2048, pool = 4.4 } = {}) {
+  const BW = B.east - B.west, BD = B.south - B.north;
+  const mask = document.createElement("canvas");
+  mask.width = width;
+  mask.height = height;
+  const ctx = mask.getContext("2d");
+  ctx.scale(mask.width / BW, mask.height / BD);
+  ctx.translate(-B.west, -B.north);
+  ctx.fillStyle = "#18263636";
+  ctx.fillRect(B.west, B.north, BW, BD);
+  ctx.globalCompositeOperation = "destination-out";
+  for (const { x, z } of lamps) {
+    const light = ctx.createRadialGradient(x, z, 0, x, z, pool);
+    light.addColorStop(0, "#000e");
+    light.addColorStop(1, "#0000");
+    ctx.fillStyle = light;
+    ctx.fillRect(x - pool, z - pool, pool * 2, pool * 2);
+  }
+  ctx.globalCompositeOperation = "source-over";
+  ctx.shadowBlur = 9;
+  ctx.shadowColor = "#101e2aa0";
+  ctx.fillStyle = "#101e2a55";
+  for (const [x, z, w, d] of rects) ctx.fillRect(x, z, w, d);
+  return { mask, ctx };
+}
+
+export function texClone(tex, rx, ry) {
   const t = tex.clone();
   t.needsUpdate = true;
   t.repeat.set(rx, ry);
@@ -111,13 +150,7 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad, floor: plan }
   // ---------- floor ----------
   const floorGeo = new PlaneGeometry(BW, BD);
   floorGeo.rotateX(-Math.PI / 2);
-  const floor = new Mesh(floorGeo, new MeshStandardMaterial({
-    color: 0xffffff,
-    map: texClone(concreteTexture(), BW / 6, BD / 6),
-    roughnessMap: texClone(concreteRoughnessTexture(), BW / 6, BD / 6),
-    roughness: 0.68,
-    metalness: 0.08,
-  }));
+  const floor = new Mesh(floorGeo, concreteMaterial(BW / 6, BD / 6));
   floor.position.set(cx, 0, cz);
   floor.receiveShadow = true;
   group.add(floor);
@@ -392,27 +425,7 @@ export function buildBuilding({ bounds, bays, io, aisleSigns, cad, floor: plan }
 
   // Soft contact shading and pools of light in one floor-sized texture.
   // Bake once, without hundreds of additional lights or shadow passes.
-  const mask = document.createElement("canvas");
-  mask.width = 1024;
-  mask.height = 2048;
-  const ctx = mask.getContext("2d");
-  ctx.scale(mask.width / BW, mask.height / BD);
-  ctx.translate(-B.west, -B.north);
-  ctx.fillStyle = "#18263636";
-  ctx.fillRect(B.west, B.north, BW, BD);
-  ctx.globalCompositeOperation = "destination-out";
-  for (const { x, z } of lamps) {
-    const pool = ctx.createRadialGradient(x, z, 0, x, z, 4.4);
-    pool.addColorStop(0, "#000e");
-    pool.addColorStop(1, "#0000");
-    ctx.fillStyle = pool;
-    ctx.fillRect(x - 4.4, z - 4.4, 8.8, 8.8);
-  }
-  ctx.globalCompositeOperation = "source-over";
-  ctx.shadowBlur = 9;
-  ctx.shadowColor = "#101e2aa0";
-  ctx.fillStyle = "#101e2a55";
-  for (const b of bays) ctx.fillRect(b.x0, b.z - 0.76, b.x1 - b.x0, 1.52);
+  const { mask, ctx } = bakeFloorShade(B, lamps, bays.map((b) => [b.x0, b.z - 0.76, b.x1 - b.x0, 1.52]));
   const under = document.createElement("canvas"); // without the contact shades, to redraw them for another flow
   under.width = mask.width; under.height = mask.height;
   under.getContext("2d").drawImage(mask, 0, 0);
