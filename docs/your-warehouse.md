@@ -31,7 +31,7 @@ sellers stand if you say so (7).*
 
 **Packing not in the middle** (command line only; the form draws it in the middle). The table can stand at the left or the right end of the front wall: `packing=left` or `packing=right`
 in `--room` or `--now` (`middle` is the default). Left and right are as the plan shows them: the front wall at the bottom, aisle 1 on the left. A table on a side wall: take the nearer end of the front wall.
-In the shop below the table at the left end gives the same slowest try (4 h 13 min, so the deadline of 8 h 00 min holds; the best try 3 h 07 min instead of 3 h 05 min), and `rooms --then packing=left` counts 5 % more walking, about 3 minutes a day.
+In the shop below the table at the left end gives the same slowest try (4 h 13 min, so the deadline of 8 h 00 min holds; the best try 3 h 06 min instead of 3 h 05 min), and `rooms --then packing=left` counts 6 % more walking, about 4 minutes a day.
 
 Three more things the room does not tell the tool, and they move the answer more than most of the room does:
 
@@ -116,16 +116,16 @@ It does not matter much here: with your best sellers next to packing (what the a
 
 **Without a deadline** the answer lists crews and when each is done:
 
-> 1 picker and 1 packer get this day out by 09:56, 2 and 1 by 09:15, 2 and 2 by 08:50, if work starts at 08:00 and orders after 08:00 go out the next day. Say when it has to be out and the answer names the crew.
+> 1 picker and 1 packer get this day out by 09:56, 2 and 1 by 09:14, 2 and 2 by 08:49, if work starts at 08:00 and orders after 08:00 go out the next day. Say when it has to be out and the answer names the crew.
 
 **Would I believe it? As far as it goes.** One person to pick and one to pack, done before ten on the busiest day (133 units), is plausible; the second picker brings it 42 minutes earlier, the second packer 25 more.
 The clock is not yours: the answer says the orders come in round the clock (46 % between 22:00 and 06:00) and asks when you start. With the deadline you really have, 12:00:
 
-> Plan 1 picker and 1 packer: on every try the last order is packed by 10:20 (09:41 on the best try), so your deadline of 12:00 holds, if work starts at 08:00 and orders after 08:00 go out the next day. In a shop this small one person often picks and packs. The model keeps the two jobs apart, so 1 picker and 1 packer means 2 people here, not 2 jobs one person shares. … A second picker would still bring it 42 min earlier, if you want room to spare.
+> Plan 1 picker and 1 packer: on every try the last order is packed by 10:20 (09:40 on the best try), so your deadline of 12:00 holds, if work starts at 08:00 and orders after 08:00 go out the next day. In a shop this small one person often picks and packs. The model keeps the two jobs apart, so 1 picker and 1 packer means 2 people here, not 2 jobs one person shares. … A second picker would still bring it 41 min earlier, if you want room to spare.
 
-**What you would do with it.** One person picks and packs and is done in the morning; a second brings the finish 42 minutes earlier. What moves it more than the room is what the person
-carries: with a basket of 8 instead of 4 the same plan finishes by 09:58 instead of 10:20 on the slowest try, and 17 minutes earlier on average. Walking is small:
-the rooms tool counts 8 minutes of walking for the whole day (17 if products stand in no order; it says that the answer depends on where they stand) against about two hours of picking. Moving shelves in a garage is not worth it.
+**What you would do with it.** One person picks and packs and is done in the morning; a second brings the finish 41 minutes earlier. What moves it more than the room is what the person
+carries: with a basket of 8 instead of 4 the same plan finishes by 09:58 instead of 10:20 on the slowest try, and 18 minutes earlier on average. Walking is small:
+the rooms tool counts 7 minutes of walking for the whole day (17 if products stand in no order; it says that the answer depends on where they stand) against about two hours of picking. Moving shelves in a garage is not worth it.
 
 <details><summary>The commands for this example</summary>
 
@@ -215,9 +215,9 @@ The answer then says, near the top, how it read one code of your list, and under
 
 > "B-02-3" was read as aisle B, bay 2, shelf 3: in the room the 2nd of 2 aisles from the left, the 1st bay from packing, the 3rd of 4 shelves. If your codes do not run so, this answer is for another room: say how they run with --parts and --numbering.
 >
-> Your list gives a place to 58 of the 58 products ordered. Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: bay 1 at packing, odd and even bays facing each other. Read the other ways, the walking of this day is 0.0 % more to 10 % more: say how your bays run.
+> Your list gives a place to 58 of the 58 products ordered. Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: bay 1 at packing, odd and even bays facing each other. Read the other ways, the walking of this day is 0.0 % more to 11 % more: say how your bays run.
 
-On this list (products by name, not by sales) the same plan finishes by 10:32 on the slowest try instead of 10:20. If the answer says "say how your bays run", it is telling you the walking changes by more than 2 % with the reading it could not know:
+On this list (products by name, not by sales) the same plan finishes by 10:31 on the slowest try instead of 10:20. If the answer says "say how your bays run", it is telling you the walking changes by more than 2 % with the reading it could not know:
 add `--numbering bay1=back` (bay 1 is at the back wall) and the answer is counted that way. [How the list is read](design/two-rooms.md#the-visitors-own-list-in-people-people---room----where-stockcsv-2026-12-27)
 
 ## 4. My room is not like that

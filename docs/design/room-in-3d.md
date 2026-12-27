@@ -76,17 +76,19 @@ Node, 2026-12-27 (one process, CPU; the garage's minutes since the fold):
 | 12 aisles of 14.4 m, carry 24 | 1,440 (241) | 4+2 | minute 276.67 | 16.1 kB | 1.8 s | 0.8 s | 0.5 s |
 | the largest, 20 aisles of 30 m, 6 shelves, 40 to a shelf | 6,000 (257) | 4+2 | minute 402.83 | 16.1 kB | 1.9 s | 0.9 s | 0.9 s |
 
-Chrome in CI, run 52076549633 (25f8e2a; the answer page's own button carried the day over), the example's orders in each room as the form draws it:
+Chrome in CI, run 52094081224 (b2c726a2: the fold and the crew limit; the answer page's own button carried the day over), the example's orders in each room as the form draws it. The walls are the drawing's in all three (`wider` 0):
 
 | Room | The page's answer | Its try in 3D | Payload | Draw calls | Triangles |
 |---|---|---|---|---|---|
-| garage, 2 aisles | 4+2, 12:18 (12:13 to 12:27 over 3 tries), 9 s | packed 12:16, matched | 15.3 kB | 12 | 10,574 |
-| the form's default, 6 aisles | 5+2, 12:13, 9 s | packed 12:14, matched | 16.1 kB | 16 | 12,118 |
-| 12 aisles, carry 24 | 3+2, 12:16, 8 s | packed 12:15, matched | 15.8 kB | 22 | 15,406 |
+| garage, 2 aisles | 3+2, 13:02 (12:27 to 13:44 over 3 tries; the room holds 3 pickers) | packed 12:55, matched | | 24 | 25,316 |
+| the form's default, 6 aisles | 5+2, 12:13 | packed 12:14, matched | | 16 | 12,118 |
+| 12 aisles, carry 24 | 3+2, 12:16 | packed 12:15, matched | | 22 | 15,406 |
 | the largest, 20 aisles of 30 m, 6 shelves (a Node try) | 6+2 | packed 12:20 | 16.6 kB | 53 | 61,010 |
 
+Before the crew limit (run 52076549633, 25f8e2a) the garage's answer was 4+2 at 12:18 (12:13 to 12:27), packed 12:16 in 3D, 12 draw calls and 10,574 triangles at the end.
+
 **Drawing cost of the largest room** (hall 38 × 68 m, 6,000 shelves, 497 boxes at the start): 53 draw calls and 61,010 triangles,
-about 1.1 ms a frame of script time in CI's software Chrome (30 renders; the GPU's own time is not in it). The racks are instanced, so the cost
+about 1.2 ms a frame of script time in CI's software Chrome (run 52094081224, 30 renders; the GPU's own time is not in it). The racks are instanced, so the cost
 grows with the number of kinds of part, not with the number of shelves.
 
 ## What is weak
