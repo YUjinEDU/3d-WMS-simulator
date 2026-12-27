@@ -56,7 +56,7 @@ pickers and packers you need, why orders are late, and whether moving shelves wo
   every address stays relative (root of a host, sub-path, npm package). `docs/design/static-site.md`.
 
 ### Added
-- Orders that the file itself says are cancelled (a filled cancellation date such as "Cancelled at", or a status that plainly says cancelled) are left out before anything is counted, and the first note says how many and by which column, in English and Korean; a file of only cancelled orders is refused; `--column "cancelled=none"` keeps them. A Shopify export with a voided order gave 3 orders and 12 units where 2 orders and 4 units are right (`lab/README.md`, "Your orders").
+- Orders that the file itself says are cancelled (a filled cancellation date such as "Cancelled at", a status that plainly says cancelled, or a column named cancelled that holds only yes and no) are left out before anything is counted, and the first note says how many and by which column, in English and Korean; a file of only cancelled orders is refused; `--column "cancelled=none"` keeps them. A Shopify export with a voided order gave 3 orders and 12 units where 2 orders and 4 units are right (`lab/README.md`, "Your orders").
 - Your own warehouse: the room form on the answer page (`src/ask/room.js`), `people --room` and `rooms --now / --then` in the terminal, with the room's
   own sentences in English and Korean; a block of 1 to 20 aisles of 2.4 to 30 m is filled with your products and walked.
   `docs/your-warehouse.md` (and `.ko.md`) says what to measure, shows three runs and what does not fit; `docs/design/two-rooms.md`.
