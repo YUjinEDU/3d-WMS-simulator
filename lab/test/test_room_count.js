@@ -114,6 +114,52 @@ run("relations: equal rooms give exactly 0, for every rule", () => {
   }
 });
 
+run("relations: an aisle's occupied minutes never fall when orders are added, and do not depend on who walks which trip", () => {
+  const listOf = (r) => { const locs = rc.placesOf(r.room, r.geometry).locs, l = {}; for (const [p, k] of r.slotOf) l[p] = locs[Math.floor(k / r.room.productsPerShelf)].id; return l; };
+  const rows = randomFile(11, { orders: 160 });
+  let n = 0, rose = 0;
+  for (const room of [FOUR, NARROW, { aisles: 8, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }]) for (const rule of ["sellers", "scattered"]) {
+    // The products stand where they stand: the map of the whole day, given as a list to every part of the day.
+    const full = rc.countRoom(room, prep(rows), { rule, seed: 3 }), places = { rule: "given", list: listOf(full) };
+    let last = null;
+    for (const cut of [20, 60, 100, 140, 160]) {
+      const part = prep(rows.filter((x) => x[3] !== ANSWER || x[4] < cut)), o = rc.countRoom(room, part, places).occupancy;
+      // Visits, units and the least walking inside each aisle never fall (next fit: orders added later leave the earlier
+      // trips as they were, and a trip given more places needs at least as much inside each aisle); so neither does the busiest.
+      if (last) {
+        o.perAisle.forEach((a, i) => { assert.ok(a.minutes >= last.perAisle[i].minutes - 1e-12, `${rule}, aisle ${a.aisle}: ${a.minutes} after ${last.perAisle[i].minutes} (${cut} orders)`); });
+        assert.ok(o.busiest.minutes >= last.busiest.minutes - 1e-12);
+        if (o.busiest.minutes > last.busiest.minutes) rose++;
+      }
+      assert.ok(o.busiest.minutes <= o.workedMinutes + 1e-12 && o.busiest.share > 0 && o.busiest.share <= 1);
+      last = o; n++;
+    }
+    // Who walks which trip, and in what order: the trips handed out differently (here reversed and shuffled) change nothing.
+    // The count takes no number of people at all.
+    const day = prep(rows), o = rc.countRoom(room, day, places).occupancy;
+    // (Equal to 1e-9 min: the same sums taken in another order.)
+    for (const trips of [day.trips.slice().reverse(), shuffle(day.trips, rng(4))]) {
+      const x = rc.countRoom(room, { ...day, trips }, places).occupancy;
+      assert.deepEqual(x.perAisle.map((a) => [a.visits, a.units]), o.perAisle.map((a) => [a.visits, a.units]));
+      x.perAisle.forEach((a, i) => near(a.minutes, o.perAisle[i].minutes, 1e-9, `${rule}, aisle ${a.aisle}, trips in another order`));
+      near(x.workedMinutes, o.workedMinutes, 1e-9, "worked");
+      assert.deepEqual([x.busiest.aisle, x.busiest.products], [o.busiest.aisle, o.busiest.products]);
+    }
+  }
+  assert.ok(rose > 0, "the busiest aisle rose somewhere as orders were added");
+  console.log(`     ${n} parts of days in 3 rooms: no aisle's minutes fell as orders were added (the busiest rose ${rose} times)`);
+});
+
+run("the seconds at a place are the engine's: the mean of its draws for one visit, and its further unit", () => {
+  const { PARAMETER_SPECS } = require("../../src/core/sim/parameters.js"), { VISIT_UNIT_SEC } = require("../../src/core/sim/visitUnit.js");
+  const v = (k) => PARAMETER_SPECS.find((s) => s.key === k).value, tri = (a, m, b) => (a + m + b) / 3;
+  // samplePickComponents: search triangular(3, searchTime, 15), touch triangular(0.82, 1, 1.22 x touchTimeMid), scan triangular(2, scanConfirmTime, 4).
+  const mean = tri(3, v("searchTime"), 15) + v("touchTimeMid") * tri(0.82, 1, 1.22) + tri(2, v("scanConfirmTime"), 4);
+  near(rc.VISIT_SEC, +mean.toFixed(1), 1e-9, `VISIT_SEC against the engine's mean ${mean.toFixed(3)} s`);
+  assert.equal(rc.UNIT_SEC, VISIT_UNIT_SEC);
+  assert.ok(v("touchTimeLow") > v("touchTimeMid") && v("touchTimeHigh") > v("touchTimeMid"), "waist height is the fastest shelf");
+});
+
 run("relations: the difference in two parts, from the number of places and from the shape", () => {
   const day = prep(randomFile(5));
   const rooms = [{ aisles: 8, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 9, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 3 }, { aisles: 8, aisleLengthM: 8.4, aisleWidthM: 2.0, levels: 3 },
