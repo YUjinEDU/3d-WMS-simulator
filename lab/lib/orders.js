@@ -152,8 +152,8 @@ function readTable(text, options = {}) {
     const once = orderFieldsOnce(header, cellsOf, [...byOrder.values()], cancel);
     for (const [k, by] of cancel.marks) {
       const id = ids[k]; if (!id) continue;
-      const mates = byOrder.get(id), empty = (m) => by.every((c) => (cellsOf[m][c] ?? "").trim() === "");
-      const whole = mates.every((m) => cancel.marks.has(m) || (once && empty(m)));
+      const mates = byOrder.get(id), own = by.filter((c) => !cancel.columns.find((x) => x.index === c).line), empty = (m) => own.every((c) => (cellsOf[m][c] ?? "").trim() === "");
+      const whole = mates.every((m) => cancel.marks.has(m) || (once && own.length > 0 && empty(m)));
       for (const m of whole ? mates : [k]) cancelRows.add(m);
       cancelIds.set(k, id);
     }
@@ -175,7 +175,9 @@ function readTable(text, options = {}) {
     previous = orderId || previous;
     if (cancelRows.has(row) && orderId) { // said by the file: not counted, not an error
       const q = at.qty === undefined ? 1 : number(get("qty"), sep);
-      cancelUnits += Number.isInteger(q) && q > 0 ? q : 0; cancelOrders.add(orderId); cancelTouched.add(row); return;
+      cancelUnits += Number.isInteger(q) && q > 0 ? q : 0; cancelOrders.add(orderId); cancelTouched.add(row);
+      if (at.time !== undefined && get("time") !== "" && !timeOf.has(orderId) && !Number.isNaN(reading(get("time")).t)) timeOf.set(orderId, reading(get("time"))); // the order's time, for the lines that stay
+      return;
     }
     // A quantity that is not a number is the row's error. A return (negative) or an empty line (0) is left out and counted.
     const qty = at.qty === undefined ? 1 : number(get("qty"), sep);
