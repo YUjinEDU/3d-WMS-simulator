@@ -21,14 +21,14 @@ const { floor, runJob, World } = require("../lab/lib/engine");
 const { ownOrders } = require("../lab/lib/orders");
 const { create } = require("./session");
 const { Recording, playTo, checkpoint } = require("../src/core/session/recording");
-const { makeDay, readDay, endOf, pack, unpack, MAX_CHARS } = require("../src/core/session/yourDay");
+const { makeDay, readDay, endOf, nearest, pack, unpack, MAX_CHARS } = require("../src/core/session/yourDay");
 const { stateDigest } = require("./research/sim_clone");
 const { FIXED_DT } = require("../src/core/sim");
 const versions = (({ model, data }) => ({ model, data }))(require("./model_version"));
 
 const EXAMPLE = "src/ask/examples/footwear-2023-01-12.csv", WEBSHOP = "lab/samples/people/webshop.csv";
 const DAYS = [
-  { name: "example", file: EXAMPLE, input: {}, pickers: 3, packers: 2, seed: 3, said: { mean: 286.9, lo: 280.2, hi: 295.3, tries: 3 } },
+  { name: "example", file: EXAMPLE, input: {}, answer: require("../src/ask/answers/example.json") }, // its crew and tries as the answer page has them
   { name: "webshop.csv", file: WEBSHOP, input: {}, pickers: 1, packers: 1, seed: 1 }, // its busiest day, 2026-11-03; the answer is 1 picker
   { name: "cutoff 10:00", file: EXAMPLE, input: { cutoff: "10:00" }, pickers: 2, packers: 2, seed: 2 },
   { name: "6 items to a box", file: EXAMPLE, input: { perShoeBox: 6 }, pickers: 2, packers: 2, seed: 1 },
@@ -63,13 +63,22 @@ for (const d of DAYS) {
   // As lab/tools/people.js: the day's own text is the job's file (a file of several days, or a day cut at its cutoff).
   const dayFile = path.join(TMP, `${DAYS.indexOf(d)}.csv`);
   fs.writeFileSync(dayFile, day.text);
-  const { job, inputs } = freeze({ ...q.base(dayFile, day, { packers: d.packers }), pickers: d.pickers, seed: d.seed }, ROOT);
+  const a = d.answer, crew = a ? a.decision.crew : { pickers: d.pickers, packers: d.packers };
+  const tryOf = (seed) => freeze({ ...q.base(dayFile, day, { packers: crew.packers }), pickers: crew.pickers, seed }, ROOT);
+  // The answer's tries of its crew, run again; the one shown is the one nearest the answer's mean, as on the answer page.
+  const seeds = a ? a.trials.filter((x) => x.pickers === crew.pickers && x.packers === crew.packers && x.status === "ok").map((x) => x.seed) : [d.seed];
   let t = cpu();
-  const record = runJob(job, inputs), labSec = cpu() - t;
-  assert.equal(record.status, "ok", d.name);
-  assert.equal(record.finished, true, d.name);
-  const said = d.said ? { origin: day.origin, ...d.said } : { origin: day.origin, mean: record.metrics.finishedAtMin, lo: record.metrics.finishedAtMin, hi: record.metrics.finishedAtMin, tries: 1 };
-  const text = makeDay({ job, orders: ownOrders(job, inputs, warehouse), record, versions, said });
+  const records = seeds.map((seed) => { const { job, inputs } = tryOf(seed); return runJob(job, inputs); }), labSec = (cpu() - t) / seeds.length;
+  for (const r of records) assert.ok(r.status === "ok" && r.finished, d.name);
+  const minutes = records.map((r) => r.metrics.finishedAtMin), i = a ? nearest(minutes, crew.packed.mean) : 0;
+  const round1 = (x) => Math.round(x * 10) / 10, mean = round1(minutes.reduce((n, m) => n + m, 0) / minutes.length);
+  if (a) {
+    assert.equal(day.origin, a.ctx.origin, `${d.name}: the answer's clock`);
+    assert.deepEqual([mean, round1(Math.min(...minutes)), round1(Math.max(...minutes))], [crew.packed.mean, crew.packed.min, crew.packed.max], `${d.name}: the answer's tries`);
+  }
+  const record = records[i], seed = seeds[i], { job, inputs } = tryOf(seed);
+  const said = { mean, lo: Math.min(...minutes), hi: Math.max(...minutes), tries: seeds.length };
+  const text = makeDay({ job, orders: ownOrders(job, inputs, warehouse), record, versions, origin: day.origin, said });
   const seen = readDay(JSON.parse(JSON.stringify(text)), versions);
   assert.equal(seen.ok, true, `${d.name}: ${seen.sentence}`);
 
@@ -86,7 +95,9 @@ for (const d of DAYS) {
   assert.equal(Math.round(sim.simTime / 60 * 100) / 100, record.metrics.finishedAtMin, `${d.name}: minute`);
   const end = endOf(sim, seen);
   assert.equal(end.matched, true);
-  if (d.name === "example") assert.deepEqual([end.clock, end.said.mean, end.said.lo, end.said.hi, end.pickers, end.packers], ["12:22", "12:24", "12:17", "12:32", 3, 2]);
+  assert.deepEqual([end.pickers, end.packers], [crew.pickers, crew.packers]);
+  assert.ok(end.said.loMin <= end.minute && end.minute <= end.said.hiMin, `${d.name}: the try within the answer's range`);
+  if (a) for (const lang of ["en", "ko"]) for (const c of [end.said.mean, end.said.lo, end.said.hi]) assert.ok(a.words[lang].answer.includes(c), `${d.name}: the answer says ${c}`);
 
   // 2. as the page plays it, at its speeds; 3. with pauses, a changing speed and single ticks
   const ref = digestBut(sim, ["_accum"]);
@@ -111,9 +122,9 @@ for (const d of DAYS) {
   }
   if (d.name.startsWith("no times")) assert.equal(seen.day.arrive, null);
   const lines = seen.day.waves.reduce((n, w) => n + w[2].length, 0);
-  console.log(`PASS ${d.name}: ${seen.day.waves.length} waves, ${lines} pairs, pickers ${seen.crew.pickers}, packers ${seen.crew.packers}, seed ${d.seed}, ` +
+  console.log(`PASS ${d.name}: ${seen.day.waves.length} waves, ${lines} pairs, pickers ${seen.crew.pickers}, packers ${seen.crew.packers}, seed ${seed}${a ? ` (nearest the answer's mean of ${seeds.length} tries)` : ""}, ` +
     `last order packed at minute ${seen.minute} (tick ${seen.file.endTick}${end.clock ? ", " + end.clock : ""}); payload ${text.length} characters; ` +
-    `CPU lab ${labSec.toFixed(1)} s, playTo ${playSec.toFixed(1)} s, ${Object.entries(pageSec).map(([k, v]) => `${k} ${v.toFixed(1)} s`).join(", ")}`);
+    `CPU lab ${labSec.toFixed(1)} s a try, playTo ${playSec.toFixed(1)} s, ${Object.entries(pageSec).map(([k, v]) => `${k} ${v.toFixed(1)} s`).join(", ")}`);
 
   if (d.name === "example") {
     // What a page must not take for a day of its own, each said in a sentence (and never a throw).

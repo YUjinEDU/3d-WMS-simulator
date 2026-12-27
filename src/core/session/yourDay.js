@@ -3,7 +3,7 @@
 // Watch this day in 3D (docs/design/see-your-day.md): one try of an answer, the visitor's own orders, as one text the answer page
 // stores and the 3D page reads. Pure: no DOM, no file, no engine run; the same in Node and in both pages.
 //
-//   answer page:  localStorage.setItem(KEY, makeDay({ job, orders: ownOrders(job, inputs, warehouse), record, versions, said }))
+//   answer page:  localStorage.setItem(KEY, makeDay({ job, orders: ownOrders(job, inputs, warehouse), record, versions, origin, said }))
 //   3D page:      const seen = readDay(localStorage.getItem(KEY), __BUILD_INFO__)   // never throws: { ok: false, why, sentence }
 //                 replay.data = { ...meta.replay, waves: seen.day.waves, skus: seen.day.skus }; replay.loadScenario(seen.initial, seen.file, 0)
 //                 at seen.file.endTick: endOf(replay.sim, seen)                    // { matched, minute, clock, pickers, packers, said }
@@ -17,11 +17,12 @@ const { validate, normalizeDay, checkpoint } = require("./recording");
 
 const FORMAT = "warehouse-day/1", KEY = "warehouse-day", RUN = "warehouse-run/1";
 const TICKS_PER_MIN = 240;
-// The largest payload: 4 million characters, under the 5 MB a page may keep in localStorage. In words: a day of up to about
-// 400,000 pairs; the example (1,574 pairs) is 12 KB. The lab takes 50,000 rows, so a file of many large rows can be answered
-// and still be too large to watch.
-const MAX_CHARS = 4000000;
-const LIMIT = "a day of up to about 400,000 pairs (4 million characters)";
+// The largest payload: 2 million characters, well under what a browser keeps for a site in localStorage (5 MB or more; a
+// browser may count two bytes a character). In words: a day of up to about 200,000 pairs, an estimate from the days below
+// (8 to 25 characters a pair with the SKU list); the example (1,574 pairs) is 11 KB. The lab takes 50,000 rows, so a file of
+// many large rows can be answered and still be too large to watch.
+const MAX_CHARS = 2000000;
+const LIMIT = "a day of up to about 200,000 pairs (2 million characters)";
 
 /** Lines of a wave, run-length coded: a negative number -k repeats the index before it k more times. @param {number[]} a */
 function pack(a) {
@@ -62,11 +63,12 @@ function refusal(job, record) {
 /**
  * The payload of one try, as text. Throws a sentence when the try cannot be watched or the day is larger than the limit.
  * @param {{ job: any, orders: { skus: string[], waves: any[], times: number[] | null }, record: any, versions: { model: string, data: string },
- *   said?: { origin: number | null, mean: number, lo: number, hi: number, tries: number } | null }} input
+ *   origin?: number | null, said?: { mean: number, lo: number, hi: number, tries: number } | null }} input
  *   orders: lab/lib/orders.js ownOrders(job, inputs, warehouse), the day as the lab hands it to the engine; record: the try's lab record
- *   (engine.js runJob); said: what the answer says of this crew, minutes after minute 0 (origin: minute 0 as minutes of the day, null without clock).
+ *   (engine.js runJob); origin: minute 0 as minutes of the day (question.js forDay(...).origin, the answer's ctx.origin), null when the
+ *   file has no clock; said: what the answer says of this crew, minutes after minute 0 (decision.crew.packed and its number of tries).
  */
-function makeDay({ job, orders, record, versions, said = null }) {
+function makeDay({ job, orders, record, versions, origin = null, said = null }) {
   const no = refusal(job, record);
   if (no) throw Error(no);
   const scenario = normalize({ strategy: job.strategy, pickers: job.pickers, packers: job.packers, forklifts: job.forklifts, seed: job.seed, stockSeed: job.stockSeed,
@@ -77,11 +79,13 @@ function makeDay({ job, orders, record, versions, said = null }) {
   const payload = {
     format: FORMAT, model: versions.model, data: versions.data, scenario,
     day: { skus: orders.skus, waves: orders.waves.map((w) => [w[0], pack(w[2]), w[3]]), arrive },
-    trial: { endTick: record.endTick, minute: record.metrics.finishedAtMin, checkpoint: record.checkpoint, digest: record.state },
-    said: said && { origin: said.origin, mean: said.mean, lo: said.lo, hi: said.hi, tries: said.tries },
+    trial: { endTick: record.endTick, minute: record.metrics.finishedAtMin, origin, checkpoint: record.checkpoint, digest: record.state },
+    said: said && { mean: said.mean, lo: said.lo, hi: said.hi, tries: said.tries },
   };
   const text = JSON.stringify(payload);
   if (text.length > MAX_CHARS) throw Error(`This day is too large to watch in 3D: the page takes ${LIMIT}, and this one is ${Math.round(text.length / 1e6 * 10) / 10} million characters.`);
+  const back = readDay(text, versions); // what the 3D page will take, or the sentence why not
+  if (!back.ok) throw Error(back.sentence);
   return text;
 }
 
@@ -112,7 +116,7 @@ function readDay(text, versions) {
   if (p.model !== versions.model || p.data !== versions.data) return not("version");
   try {
     const t = p.trial, d = p.day;
-    if (!t || typeof t.minute !== "number" || !t.checkpoint || typeof t.digest !== "string" || !d || !Array.isArray(d.waves)) throw Error("trial");
+    if (!t || typeof t.minute !== "number" || !(t.origin === null || typeof t.origin === "number") || !t.checkpoint || typeof t.digest !== "string" || !d || !Array.isArray(d.waves)) throw Error("trial");
     const day = normalizeDay({ skus: d.skus, waves: d.waves.map((/** @type {any} */ w) => {
       if (!Array.isArray(w) || w.length !== 3) throw Error("wave");
       return [w[0], "", unpack(w[1]), w[2]];
@@ -120,8 +124,8 @@ function readDay(text, versions) {
     const commands = (day.arrive || []).map((tick, i) => ({ tick, type: "arrive", value: i })).filter((c) => c.tick <= t.endTick);
     const file = validate({ format: RUN, model: p.model, data: p.data, initial: p.scenario, day, commands, endTick: t.endTick, result: t.checkpoint }, versions);
     const s = p.said;
-    if (s !== null && (!s || ![s.mean, s.lo, s.hi, s.tries].every((x) => typeof x === "number") || !(s.origin === null || typeof s.origin === "number"))) throw Error("said");
-    return { ok: /** @type {true} */ (true), initial: file.initial, day, file, minute: t.minute, digest: t.digest, said: s,
+    if (s !== null && (!s || ![s.mean, s.lo, s.hi, s.tries].every((x) => typeof x === "number"))) throw Error("said");
+    return { ok: /** @type {true} */ (true), initial: file.initial, day, file, minute: t.minute, origin: t.origin, digest: t.digest, said: s,
       crew: { pickers: file.initial.pickers, packers: file.initial.packers } };
   } catch { return not("damaged"); }
 }
@@ -135,15 +139,16 @@ function clockOf(min, origin) {
 
 /**
  * What the 3D page says at the end. matched: the sim is at the try's last tick with its checkpoint (it played the answer's try);
- * minute and clock: when the try's last order was packed; said: the answer's mean and range over its tries, as clocks.
+ * minute: when the try's last order was packed, minutes after minute 0; clock: the same as "12:22", null when the file has no clock
+ * (the page then says the minutes); said: the answer's mean and range over its tries (clocks, or null without one; meanMin in minutes).
  * @param {any} sim @param {any} seen readDay's ok result
  */
 function endOf(sim, seen) {
-  const origin = seen.said ? seen.said.origin : null, s = seen.said;
+  const origin = seen.origin, s = seen.said;
   return {
     matched: sim.tickCount === seen.file.endTick && JSON.stringify(checkpoint(sim)) === JSON.stringify(seen.file.result),
     minute: seen.minute, clock: clockOf(seen.minute, origin), pickers: seen.crew.pickers, packers: seen.crew.packers,
-    said: s && { mean: clockOf(s.mean, origin), lo: clockOf(s.lo, origin), hi: clockOf(s.hi, origin), meanMin: s.mean, tries: s.tries },
+    said: s && { mean: clockOf(s.mean, origin), lo: clockOf(s.lo, origin), hi: clockOf(s.hi, origin), meanMin: s.mean, loMin: s.lo, hiMin: s.hi, tries: s.tries },
   };
 }
 
