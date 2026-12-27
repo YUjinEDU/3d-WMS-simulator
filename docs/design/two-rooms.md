@@ -913,7 +913,15 @@ for the tools and for the answer worded again (`answerWords.js`, the page's othe
 - The room as typed, with readRoom's notes (a width or products per shelf assumed, a length counted as whole bays).
 - What is assumed: shelf bays of 1.2 m, and people pass each other freely, with no cost for company.
 - What is not in the room: stock and refilling, the building's walls and doors, sorting orders on a cart.
-- What people carry (`carry=`, 1 to 27, default a tote of 4).
+- What people carry (`carry=`, 1 to 24, default a tote of 4). Above 24 it is refused with the reason: a trip also closes
+  when 24 units of orders have come in (the wave), and the simulated trolley holds 27 boxes and 8 orders, fixed in the
+  engine. On morning_peak, 6 aisles, 4 pickers: 337 trips with 4, 181 with 8, 93 with 16, 47 with 24, 27 and 48 alike (45
+  with waves of 200 lines), and the count's trips are 47 at 24 too.
+  The 8 orders a trip are not in the count. On orders of one box the engine walks a trip per 8 orders whatever the cart:
+  `single_lines` (400 one-line orders, 4 pickers, seed 11001) walks 50 trips at carry 8, 16 and 24, the count 50, 25 and 17;
+  `webshop`'s busiest day 21, 11 and 11 against the count's 18, 9 and 6. So with a cart the count understates the trips, and
+  the walking, of a day of small orders, up to three times. Open (asked 2026-12-27): cap the count at 8 orders a trip too, or
+  make the 8 orders a setting of the engine (`TROLLEY_TOTES`, a carrier with sort bins).
   - Given: said back.
   - Guessed: said as a guess, with how far it moves the crew (what-to-ask.md: 5 pickers with a tote of 4, 3 with a cart of 24).
   - Above 8: the sentence adds that somebody with a cart passes others here as freely as somebody with a tote, so this is

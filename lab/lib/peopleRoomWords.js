@@ -15,7 +15,7 @@ const EN = {
   carry: (n, given) => given
     ? `People carry ${num(n)} shoe ${n === 1 ? "box" : "boxes"} on a trip, as you said.${n > CART ? " Somebody with a cart passes others here as freely as somebody with a tote, so this is the best case for a cart." : ""}`
     : `People carry a tote of ${n} shoe boxes on a trip, a guess. What people carry moves the crew more than the shape of the room (on a busy test day 5 pickers with a tote of 4, 3 with a cart of 24): say carry= the shoe boxes one person takes on a trip.`,
-  trips: (lines, min, n) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, or when ${n === 1 ? "the one shoe box" : `the ${n} shoe boxes`} a person carries are full, whichever is first; a larger order goes out over several trips.`,
+  trips: (lines, min, n) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, when ${n === 1 ? "the one shoe box" : `the ${n} shoe boxes`} a person carries are full, or at 8 orders, whichever is first; a larger order goes out over several trips.${n > 8 ? " With orders of one box, 8 orders fill a trip before the cart is full." : ""}`,
   places: {
     "beside-packing": (given) => `Products stand by the sales of the file's other days, the best sellers in the aisles beside packing${given ? ", as you said" : " (assumed; say products=fronts or products=scattered if yours stand otherwise)"}.`,
     fronts: () => "Products stand by the sales of the file's other days, the best sellers at the front of every aisle, as you said.",
@@ -35,7 +35,7 @@ const KO = {
   carry: (n, given) => given
     ? `한 번에 신발 상자 ${num(n)}개를 나릅니다(말씀하신 대로).${n > CART ? " 여기서는 카트를 든 사람도 토트를 든 사람처럼 자유롭게 지나치므로, 카트에 가장 좋은 경우입니다." : ""}`
     : `한 번에 신발 상자 ${n}개짜리 토트를 나른다고 짐작했습니다. 무엇을 나르는지가 방 모양보다 인원을 더 크게 바꿉니다(바쁜 시험 날에 토트 4개로 피커 5명, 카트 24개로 3명): carry= 로 한 사람이 한 번에 나르는 신발 상자 수를 알려 주세요.`,
-  trips: (lines, min, n) => `피킹 한 번은 주문이 ${lines}개 또는 ${min}분어치 들어오거나, 한 사람이 나르는 신발 상자 ${n}개가 차면 끝납니다(먼저 오는 쪽). 더 큰 주문은 여러 번에 나갑니다.`,
+  trips: (lines, min, n) => `피킹 한 번은 주문이 ${lines}개 또는 ${min}분어치 들어오거나, 한 사람이 나르는 신발 상자 ${n}개가 차거나, 주문 8건이 되면 끝납니다(먼저 오는 쪽). 더 큰 주문은 여러 번에 나갑니다.${n > 8 ? " 주문이 상자 하나씩이면 카트가 차기 전에 주문 8건으로 끝납니다." : ""}`,
   places: {
     "beside-packing": (given) => `상품은 파일의 다른 날 판매량 순으로, 잘 팔리는 것이 포장 옆 통로에 있습니다${given ? "(말씀하신 대로)" : "(가정; 다르면 products=fronts 또는 products=scattered)"}.`,
     fronts: () => "상품은 파일의 다른 날 판매량 순으로, 잘 팔리는 것이 모든 통로 앞쪽에 있습니다(말씀하신 대로).",
