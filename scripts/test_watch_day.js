@@ -83,6 +83,17 @@ const store = (init = {}) => { const m = new Map(Object.entries(init)); return {
     assert.ok(/AskEngine = \{[^}]*\bcanWatch\b[^}]*\bwatch\b/.test(engine), "AskEngine has no canWatch and watch");
   });
 
+  check("Back to the answer: the address the answer page left (its room behind the #) in this page's language, else the plain people page", () => {
+    const { ANSWER_KEY, answerAddress, peopleAddress } = require("../src/core/people"), here = "http://site.test/sub/?lang=en", kept = (v) => ({ getItem: (k) => (k === ANSWER_KEY ? v : null) });
+    assert.ok(fs.readFileSync(path.join(ROOT, "src/ask/watch.js"), "utf8").includes(`const ANSWER_KEY = ${JSON.stringify(ANSWER_KEY)};`), "src/ask/watch.js ANSWER_KEY is not " + ANSWER_KEY);
+    assert.equal(peopleAddress(), "ask/?lang=en");
+    assert.equal(answerAddress(kept("http://site.test/sub/ask/?lang=ko#room=abc"), here), "http://site.test/sub/ask/?lang=en#room=abc");
+    assert.equal(answerAddress(kept("http://site.test/sub/ask/#room=abc"), here), "http://site.test/sub/ask/?lang=en#room=abc");
+    for (const other of [null, "", "http://elsewhere.test/sub/ask/#room=abc", "http://site.test/sub/other/", "http://site.test/ask/", "javascript:alert(1)"]) assert.equal(answerAddress(kept(other), here), "ask/?lang=en", String(other));
+    assert.equal(answerAddress({ getItem() { throw new Error("SecurityError"); } }, here), "ask/?lang=en");
+    assert.equal(answerAddress(null, here), "ask/?lang=en");
+  });
+
   check("takeDay reads it once and removes it; it never throws", () => {
     const s = store({ [KEY]: text });
     const a = own.takeDay(s, versions);

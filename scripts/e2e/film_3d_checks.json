@@ -22,5 +22,13 @@
   "weight": 218325558285,
   "picked": 381,
   "trips": 21
+ },
+ "6:4463": {
+  "tick": 4463,
+  "actual": 100633,
+  "recorded": 100790,
+  "weight": 219271556165,
+  "picked": 109,
+  "trips": 6
  }
 }

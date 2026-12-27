@@ -4,7 +4,7 @@
   "use strict";
   // every address from this script's folder (the page may be at the root or in ask/)
   const HERE = (document.currentScript && document.currentScript.src) || location.href, at = (p) => new URL(p, HERE).href;
-  const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../3d/") }, EXAMPLE_NAME = "footwear-2023-01-12.csv";
+  const LINKS = { exampleFile: at("examples/footwear-2023-01-12.csv"), threeD: at("../"), home: at("../") }, EXAMPLE_NAME = "footwear-2023-01-12.csv";
   const MAX_MB = 20, ALL = (window.ASK_WORDS = window.ASK_WORDS || {}), params = new URLSearchParams(location.search);
   let engine = window.AskStandIn, engineGone = false;
   let lang = /^(en|ko)$/.test(params.get("lang") || "") ? params.get("lang") : /^ko\b/i.test(navigator.language || "") ? "ko" : "en";
@@ -75,15 +75,14 @@
     document.getElementById("ask-room").hidden = !roomOpen;
     document.getElementById("ask-main").setAttribute("class", roomOpen ? "room-open" : "");
   }
-  // "Watch this day in 3D": the example's day, or AskEngine.canWatch (one day or the busiest, in a room too)
+  // "Watch this day in 3D" under the headline: the example's day, or AskEngine.canWatch (one day or the busiest, in a room too)
   const watchable = () => state.kind === "example" || (state.kind === "final" && !!engine.canWatch && engine.canWatch());
   function watchLine() {
     const button = document.getElementById("ask-watch-day"), what = document.getElementById("ask-watch-what"), room = document.getElementById("ask-watch-room");
     if (!button) return;
     const yes = watchable(), s = state, p = yes && s.answer.parts, day = p && p.find((x) => x.role === "busiest").day, not = !yes && s.kind === "final" && engine.watchNot && engine.watchNot();
     button.hidden = !yes;
-    what.textContent = yes && !day && !s.inRoom ? W().watchWhat : "";
-    room.textContent = "";
+    what.textContent = room.textContent = "";
     // a room's, the busiest day's, why none (watch.words): loaded when wanted
     if (day || not || (yes && s.inRoom)) late("watch", "AskWatch", VW).then(() => { if (s === state) { const v = VW(); what.textContent = !yes ? "" : day ? v.busiest(day) : v.room; room.textContent = not ? v.not[not] : ""; } }, () => {});
     if (!yes) document.getElementById("ask-watch-note").textContent = "";
@@ -103,7 +102,7 @@
     roomForm(undefined, whatIf);
     document.getElementById(open ? "ask-room" : "ask-room-open").focus();
   }
-  const roomOfAddress = () => { if (params.get("room")) step().then((s) => s.ofAddress(), () => {}); };
+  const roomOfAddress = () => { if (/room=/.test(location.search + location.hash)) step().then((s) => s.ofAddress(), () => {}); };
   function loadRace() {
     Promise.all([raceFiles(lang), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
   }
@@ -128,7 +127,7 @@
   }
   function build() {
     document.documentElement.lang = lang;
-    document.title = W().title;
+    document.title = `${W().title} · ${W().name}`;
     if (raceShown) { raceShown.view.stop(); raceShown = null; }
     app.replaceChildren(AskView.page(document, W(), { ...LINKS, standIn: engineGone }, act));
     const zone = document.getElementById("ask-drop");
@@ -153,7 +152,7 @@
     const due = req.options ? req.options.deadline : deadline();
     if (due === undefined) return;
     // a new file: in the visitor's room once there is one (not in a guess: the form guesses again)
-    request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
+    request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? stepNow.options() : {})), deadline: due } };
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
     // after a newer request (or Back) no step of this one touches the page; resolves to { state, request }
@@ -165,7 +164,7 @@
       if (!window.AskEngine && !engineGone) show({ ...here, kind: "reading" }); // the engine still loading
       await engineReady();
       if (!cur()) return;
-      if (here.inRoom && !window.AskEngine) return void show({ ...here, kind: "unavailable" }); // the stand-in: the example's hall only
+      if (here.inRoom && !window.AskEngine) return void show({ ...here, kind: "unavailable" }); // the stand-in: the example's only
       let text = req.text;
       // the room form counts the file as the engine reads it
       const cols = req.options && req.options.columns, read = text !== undefined ? Promise.resolve(text) : engine.text ? engine.text({ name, file: req.file }) : null;
@@ -194,7 +193,7 @@
     if (id === "room") return void toggleRoom(data.open, data.whatIf);
     if (id === "watch") return void watchGo("day", document.getElementById("ask-watch-day"), document.getElementById("ask-watch-note"));
     if (id === "moment") return void watchGo("why", data.button, data.note);
-    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
+    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}${location.hash}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { asking++; if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }
     if (id === "retry" && request) return void run(request);

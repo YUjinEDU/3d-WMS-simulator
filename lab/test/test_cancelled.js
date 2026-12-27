@@ -4,6 +4,7 @@
 const assert = require("node:assert/strict");
 const { readTable } = require("../lib/orders");
 const { pageNote, pageRefusal, NOTES } = require("../lib/noteWords");
+const { readingSentence } = require("../lib/columns");
 
 const read = (text, columns) => readTable(text, columns ? { columns } : {});
 const orders = (t) => new Set(t.items.map((i) => i.order)).size, units = (t) => t.items.reduce((s, i) => s + i.qty, 0);
@@ -120,5 +121,38 @@ ok("Korean: every form of the note has its Korean, and its example is the note t
   }
   assert.match(pageRefusal(read(ALL).errors.join("\n"), "ko"), /모두 취소/);
   const ko = pageNote(read(SHOPIFY).notes[0], "ko"); assert.match(ko, /^뺀 것: 취소된 주문 1건\(1행, 8개\)\./);
+});
+// A column whose name plainly says cancelled and that holds only yes or no is a mark; one value that is not yes or no and it is a count (or something else) and marks nothing
+const FLAGS = (head, ...v) => `주문번호,${head},상품코드,수량,주문일시
+N1,${v[0]},A,1,2026-12-01 08:00
+N1,${v[1]},B,3,2026-12-01 08:00
+N2,${v[2]},C,2,2026-12-01 08:05
+N3,${v[3]},D,4,2026-12-01 08:06
+`;
+ok("a yes/no column named cancelled: Y/N, TRUE/FALSE, 1/0, 예/아니오 each cancel the line it says yes on", () => {
+  for (const [head, yes, no] of [["Cancelled", "Y", "N"], ["is_cancelled", "TRUE", "FALSE"], ["취소여부", "예", "아니오"], ["취소", "1", "0"], ["Canceled?", "yes", "no"]]) {
+    const t = read(FLAGS(head, no, yes, no, no));
+    assert.equal(units(t), 7, head); assert.equal(orders(t), 3, head); // the cancelled line of N1 goes, its other line stays
+    assert.equal(t.notes[0], `Left out: 1 cancelled row of 1 order (3 units), by "${head}".`, head);
+  }
+  const some = read(FLAGS("Cancelled", "Y", "", "", "")); // a yes on one line and nothing on the others: the file does not write order fields once, so it is that line only
+  assert.equal(orders(some), 3); assert.equal(units(some), 9);
+});
+ok("1 and 0 under a name that speaks of units is a count, whatever its values: a line of five with one unit cancelled is not left out", () => {
+  const PARTIAL = (head, one) => `Order No,SKU,Qty,Order Date,${head}\nA1,TEA-1,5,2026-12-28 08:15,${one}\nA1,TEA-2,2,2026-12-28 08:15,0\nA2,TEA-3,1,2026-12-28 08:16,0\n`;
+  for (const head of ["Cancelled Units", "Cancelled pcs", "Cancelled count", "Units cancelled", "Cancelled items", "취소 개수", "취소건수", "취소수"]) for (const one of ["1", "2"]) {
+    const t = read(PARTIAL(head, one)); assert.equal(t.cancelled, undefined, `${head} ${one}`); assert.equal(units(t), 8, `${head} ${one}`);
+  }
+  const said = read(PARTIAL("Cancelled Units", "1")); assert.match(readingSentence(said), /"Cancelled Units" \(looks like a quantity\)/, "the column is named as one that was not used");
+  for (const head of ["Cancelled", "Cancelled?", "is_cancelled", "Order cancelled", "Cancelled flag", "Cancelled (Y/N)", "취소", "취소여부", "주문취소여부"]) assert.equal(units(read(PARTIAL(head, "1"))), 3, head);
+  assert.equal(units(read(PARTIAL("Cancelled Units", "1"), { cancelled: "Cancelled Units" })), 3, "the visitor can still name it as the mark");
+});
+ok("a count named cancelled stays a count; one value that is no yes or no, and all-no, mark nothing", () => {
+  for (const v of [["0", "1", "2", "0"], ["0", "3", "0", "0"], ["N", "n/a", "N", "N"], ["N", "2026-12-02", "N", "N"], ["N", "N", "N", "N"], ["", "", "", ""]]) {
+    const t = read(FLAGS("Cancelled", ...v)); assert.equal(t.cancelled, undefined, v.join()); assert.equal(units(t), 10, v.join()); assert.ok(!t.notes.some((s) => /Left out/.test(s)), v.join());
+  }
+  for (const head of ["Cancelled quantity", "Cancel reason", "취소수량", "취소요청", "취소철회"]) assert.equal(read(FLAGS(head, "N", "Y", "N", "N")).cancelled, undefined, head);
+  assert.equal(read(FLAGS("Cancelled", "N", "Y", "N", "N"), { cancelled: "none" }).cancelled, undefined, "and none overrules it");
+  assert.equal(units(read(FLAGS("Cancelled", "N", "Y", "N", "N"), { cancelled: "none" })), 10);
 });
 console.log(`test_cancelled: ${n} passed`);

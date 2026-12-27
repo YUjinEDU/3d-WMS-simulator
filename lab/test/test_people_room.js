@@ -19,6 +19,7 @@ const { words: crewWords } = require("../lib/crewWords");
 const { wordsOf, whyWordsOf } = require("../lib/answerWords");
 const pace = require("../lib/pace");
 const { buildDefaultParams } = require("../../src/core/sim/parameters");
+const { roomHolds } = require("../../src/core/sim/floorPlan");
 const { roomSentences, roomOpen } = require("../lib/peopleRoomWords");
 const root = path.resolve(__dirname, "../.."), samples = path.join(root, "lab/samples");
 const WEBSHOP = path.join(samples, "people/webshop.csv"), ONE_DAY = path.join(samples, "orders.csv");
@@ -96,17 +97,97 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   await refuses({ products: 800 }, /room/, "products without a room");
   await refuses({ room: "aisles=6 length=7.2" }, /shelves/, "a room without shelves");
   await refuses({ room: ROOM + " carry=48" }, /carry=48: a trip here takes at most 24 shoe boxes\. The simulated trip holds at most 27 boxes and 8 orders/, "a cart above 24, with the reason");
-  await refuses({ room: ROOM + " pace=500" }, /500 order lines an hour cannot be picked in this room with 4 shoe boxes on a trip: even at 3 s a pick, the walk and the start and end of each trip leave \d+ at most\. More on one trip \(carry=\), or a shorter walk/, "a pace the room does not allow, with the most it allows");
-  await refuses({ room: ROOM + " pace=5" }, /5 order lines an hour would leave more than two minutes for each product taken from a shelf: at two minutes a pick this room still gives \d+/, "a pace beyond two minutes a pick");
+  await refuses({ room: ROOM + " pace=500" }, /500 order lines an hour cannot be picked in this room with 4 shoe boxes on a trip: even at 3 s a pick, the walk and the start and end of each trip leave \d+ at most on 2026-11-03, the day your pace is counted on\. More on one trip \(carry=\), or a shorter walk/, "a pace the room does not allow, with the most it allows");
+  await refuses({ room: ROOM + " pace=5" }, /5 order lines an hour would leave more than two minutes for each product taken from a shelf: at two minutes a pick this room still gives \d+ on 2026-11-03, the day your pace is counted on\./, "a pace beyond two minutes a pick");
   await refuses({ room: ROOM + " pace=fast" }, /pace=fast must be a number from 1 to 1000/, "pace not a number");
   await refuses({ room: ROOM + " pace=500", lang: "ko" }, /주문 500줄은 피킹할 수 없습니다/, "the pace refused in Korean");
   await assert.rejects(call("why", { file: WEBSHOP, room: ROOM + " pace=500", pickers: 2, packers: 2 }, ctx), /cannot be picked in this room/, "why: the same");
+  // A pace on a file of several days: people counts it on its first day (the normal one) and keeps the seconds a pick for the
+  // busiest; why, which answers the busiest only, counts it on the same day, so both take a pace to the same seconds and refuse
+  // the same paces, and the refusal says the day (first-day review 7). Six days of growing orders: the normal day allows more.
+  {
+    const lines = text(ONE_DAY).trim().split(/\r?\n/), rows = lines.slice(1).map((l) => l.split(",")), ids = [...new Set(rows.map((r) => r[0]))], out = [lines[0]];
+    for (let d = 0; d < 6; d++) { const take = new Set(ids.slice(0, 10 + 6 * d)); for (const r of rows) if (take.has(r[0])) out.push([`${r[0]}-${d + 1}`, r[1], r[2], r[3].replace("2025-12-01", `2025-12-0${d + 1}`)].join(",")); }
+    const days = out.join("\n") + "\n", opened = (pace) => open({ text: days, encoding: null }, { room: ROOM + ` pace=${pace}` }, null);
+    const q0 = opened(100), [normal, busiest] = q0.asks;
+    assert.deepEqual(q0.asks.map((x) => x.role), ["normal", "busiest"]);
+    const hiOf = (ask) => { const q = open({ text: days, encoding: null }, { room: ROOM }, null); return Math.floor(q.forDay(ask).room.data.pace.hi); };
+    const hiN = hiOf(normal), hiB = hiOf(busiest), between = hiB + 1;
+    assert.ok(hiN > between, `the normal day allows more than the busiest (${hiN} against ${hiB})`);
+    const asPeople = opened(between); asPeople.forDay(normal); const peopleSec = asPeople.forDay(busiest).room.data.pace.pickSec;
+    const asWhy = opened(between); asWhy.paceDay(); const whySec = asWhy.forDay(busiest).room.data.pace.pickSec;
+    assert.equal(whySec, peopleSec, "why takes the pace to people's seconds a pick on the busiest day");
+    assert.throws(() => opened(between).forDay(busiest), /paceHigh|pace/, "counted on the busiest day alone it would be refused: the check means something");
+    const file = path.join(os.tmpdir(), `people-room-days-${process.pid}.csv`);
+    fs.writeFileSync(file, days);
+    try {
+      const said = (tool) => call(tool, { file, room: ROOM + ` pace=${hiN + 2}`, ...(tool === "why" && { pickers: 2, packers: 2 }) }, ctx).then(() => "answered", (e) => e.message);
+      const p = await said("people"), w = await said("why");
+      assert.ok(p === w && new RegExp(`${hiN + 2} order lines an hour cannot be picked.* on ${normal.day}, the day your pace is counted on\\.`).test(p), `people and why refuse pace=${hiN + 2} alike, with the day:\n  people ${p}\n  why    ${w}`);
+    } finally { fs.rmSync(file, { force: true }); }
+    ok(`a pace on several days: why takes pace=${between} to people's ${peopleSec} s a pick (the busiest day alone allows ${hiB}), and both refuse pace=${hiN + 2} saying ${normal.day}`);
+  }
   ok("refused in words: too many aisles, too narrow as an object, perShoeBox with a room, products without one, no shelves, a cart above 24 (with why), a pace too fast or too slow for the room (in Korean too, and by why), a pace not a number");
   const GARAGE = "aisles=2 length=7.2 width=1.2 shelves=4 building=10x6", tooSmall = /do not fit your building: they need 4\.4 m across and 15\.2 m in depth with packing, the building is 10 m x 6 m/;
   await refuses({ room: GARAGE }, tooSmall, "people: shelves that do not fit the building");
   await refuses({ room: GARAGE }, /The nearest room this tool builds has a walkway behind the shelves and is 15\.2 m deep for aisles of 7\.2 m\. In a room closed at the back people walk 10 to 60 % more/, "too shallow: the nearest room and the walking it misses");
   await assert.rejects(call("why", { file: WEBSHOP, room: GARAGE, pickers: 2, packers: 2 }, ctx), tooSmall, "why: the same");
   ok("a room that does not fit its building is refused by people and why in the words of rooms (the garage: 10 m x 6 m)");
+
+  // A changed room (roomNow, as the page's form sends it, or then=, as on the command line): the products placed in the room
+  // now and carried into the changed one as the rooms tool carries them (roomCount carryInto), the seconds a pick the room now's.
+  const EXAMPLE = path.join(root, "src/ask/examples/footwear-2023-01-12.csv");
+  const answer = (file, room, then, extra = {}) => { const q = open({ text: text(file), encoding: null, ...extra.source }, { room, ...(then !== undefined && { then }), ...extra.input }, null), day = q.forDay(q.asks.at(-1));
+    const layout = q.base("day.csv", day, { packers: 2 }).layout;
+    return { data: day.room.data, map: new Map(layout.placement.map(([id, p]) => [p, id])), layout, holds: q.holds }; };
+  const sorted = (m) => JSON.stringify([...m].sort());
+  // A moved table: every product where it stood (the example of the page, and webshop.csv); alone, placed again around the new table.
+  for (const [name, file, room] of [["the example", EXAMPLE, { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 4, productsPerShelf: 2 }], ["webshop.csv", WEBSHOP, OBJECT]]) {
+    const was = answer(file, room), kept = answer(file, { ...room, packing: "left", roomNow: room }), cli = answer(file, room, "packing=left"), again = answer(file, { ...room, packing: "left" });
+    assert.ok(was.map.size > 0 && sorted(kept.map) === sorted(was.map) && sorted(cli.map) === sorted(was.map), `${name}: not the same places before and after the table moved`);
+    assert.notEqual(sorted(again.map), sorted(was.map), `${name}: a room alone with the table moved is placed again around it`);
+    assert.ok(kept.data.places.tableFrom === "middle" && cli.data.places.tableFrom === "middle" && again.data.places.tableFrom === undefined);
+    assert.ok(roomSentences(kept.data, "en").some((x) => / They stand where they stood with the packing table in the middle of the front wall: only the table moved\./.test(x)));
+    assert.ok(roomSentences(kept.data, "ko").some((x) => /포장대가 앞벽 가운데에 있을 때의 자리에 그대로 있고/.test(x)));
+    assert.ok(!roomSentences(again.data, "en").some((x) => /only the table moved/.test(x)));
+  }
+  ok("a moved table (roomNow, then=): the example's and webshop.csv's products on the same places before and after, said in both languages; a room alone placed again");
+  // By the shelf, with the shop's list (webshop_places.csv, a room of 2 aisles and 4 bays): 3 aisles, one bay more, the table
+  // moved; every product where compareRooms (its moves) puts it, the seconds a pick the room now's, and the list said to be
+  // another room only where it is.
+  {
+    const LIST = text(path.join(samples, "people/webshop_places.csv")), parts = "aisle=1 bay=2 shelf=3", listed = { source: { where: { text: LIST } }, input: { parts } };
+    const R = { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.5, levels: 4, productsPerShelf: 2, pace: 60 }, rc = require("../lib/roomCount"), { readTable } = require("../lib/orders");
+    const { listWhere, listOn } = require("../lib/listPlace"), items = readTable(shop, { keepBig: true }).items, lw = listWhere(LIST, items, { parts });
+    const { room: nowRoom } = rc.normalizeRoom(R), inputs = rc.dayInputs(items), day = rc.prepareDay(inputs, inputs.days[0].day), list = listOn(lw, nowRoom).list;
+    const nowAnswer = answer(WEBSHOP, R, undefined, listed);
+    for (const [name, change, gone] of [["3 aisles", { aisles: 3 }, true], ["one bay more", { aisleLengthM: 6 }, false], ["the table at the left", { packing: "left" }, false]]) {
+      const then = { ...R, ...change }, c = rc.compareRooms(nowRoom, rc.normalizeRoom(then).room, day, { rule: "given", list }, { parts: false, closeUp: false });
+      const want = new Map(c.moves.length ? c.moves.map((m) => [m.product, m.to]) : Object.entries(list));
+      const page = answer(WEBSHOP, { ...then, roomNow: R }, undefined, listed), cli = answer(WEBSHOP, R, change, listed);
+      const same = [...want].filter(([x, id]) => page.map.get(x) === id).length;
+      assert.ok(want.size === 58 && same === 58 && sorted(cli.map) === sorted(page.map), `${name}: ${same} of ${want.size} products where compareRooms puts them`);
+      // on the folded floor (floorPlan.js buildBlockFloor): the room played is the changed one, its crew limit and the legs at packing
+      // the count walks are that floor's (2 aisles of 1.5 m fold: 10.30 m a trip, not the 10.84 m of a room where nothing folds)
+      const played = page.layout, side = played.packing.replace(/^front-/, ""), legs = rc.packingLegsOf({ aisles: played.aisles, aisleWidthM: played.aisleWidthM, packing: side });
+      assert.ok(played.aisles === then.aisles && played.aisleLengthM === then.aisleLengthM && side === (then.packing ?? "middle"), `${name}: the room played is not the changed room (${JSON.stringify(played).slice(0, 160)})`);
+      assert.equal(c.changed.geometry.legsM, legs, `${name}: the count's legs at packing are not the played floor's`);
+      if (name === "one bay more") assert.ok(Math.abs(legs - 10.3) < 1e-9 && legs < rc.PACKING_LEGS_M, `${name}: the floor did not fold (${legs} m)`);
+      // each room counted on its own floor: the room now (2 aisles of 1.5 m) folds, 3 aisles do not
+      if (name === "3 aisles") assert.ok(Math.abs(c.now.geometry.legsM - 10.3) < 1e-9 && Math.abs(c.changed.geometry.legsM - rc.PACKING_LEGS_M) < 1e-9, `${name}: legs now ${c.now.geometry.legsM}, changed ${c.changed.geometry.legsM}`);
+      const holds = roomHolds({ aisles: played.aisles, aisleWidth: played.aisleWidthM, packing: played.packing });
+      assert.deepEqual(page.holds, holds, `${name}: the crew limit is not the changed room's`); assert.deepEqual(cli.holds, holds);
+      assert.ok(page.data.pace.pickSec === nowAnswer.data.pace.pickSec && page.data.pace.roomNow, `${name}: ${page.data.pace.pickSec} s a pick against ${nowAnswer.data.pace.pickSec} s in the room now`);
+      assert.equal(!!page.data.places.listGone, gone, `${name}: the list said to be another room (${JSON.stringify(page.data.places.listGone)})`);
+      const en = roomSentences(page.data, "en").some((x) => /Your list describes a room of 2 aisles, not this one of 3: its products go over into it in their order along the walk from packing/.test(x));
+      const ko = roomSentences(page.data, "ko").some((x) => /목록은 통로 2개의 방을 적은 것이라 통로 3개인 이 방과 다릅니다/.test(x));
+      assert.ok(en === gone && ko === gone, `${name}: the list's sentence ${gone ? "missing" : "said"}`);
+    }
+    // closed up towards packing, a change of the room now's products: as the rooms tool closes them up
+    const closed = answer(WEBSHOP, { ...R, aisles: 3, products: "closed-up", roomNow: R }, undefined, listed), closedCli = answer(WEBSHOP, R, "aisles=3 products=closed-up", listed);
+    assert.ok(closed.data.places.rule === "closed-up" && sorted(closed.map) === sorted(closedCli.map) && roomSentences(closed.data, "en").some((x) => /stand closed up towards packing/.test(x)), "closed up: not counted as the rooms tool closes them up");
+  }
+  ok("a changed room with the shop's list (3 aisles, one bay more, the table moved): 58 of 58 products where compareRooms puts them on the folded floor played (its legs at packing, its crew limit), the pick of the room now, the list said to be another room only with 3 aisles; closed up as rooms closes them");
 
   // ---- with the engine ----
   const quick = { maxPickers: 3, seeds: [1, 2] };
@@ -153,5 +234,49 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   ok("why --room: the same room, its sentences, and worded again the same");
 
   fs.rmSync(home, { recursive: true, force: true });
+  // The room holds its crew (floorPlan.js roomHolds): the garage of the browser check (2 aisles of 1.2 m) has space for 2 packing
+  // tables and 3 pickers. With the example's orders more pickers would still help, so the search stops at the room's crew and one
+  // line says why; a crew the visitor gives is still tried, without that line (two-rooms.md, "the room holds its crew").
+  const BOX = "aisles=2 length=4.8 width=1.2 shelves=4 per-shelf=12";
+  const cut = await call("people", { file: EXAMPLE, room: BOX, seeds: [1, 2] }, ctx), line = "This room has space for 2 packing tables and 3 pickers, so larger crews were not tried.";
+  assert.ok(cut.trials.length && cut.trials.every((t) => t.pickers <= 3 && t.packers <= 2), JSON.stringify(cut.trials));
+  assert.deepEqual(cut.ctx.roomCut, { packers: 2, pickers: 3, pickersCut: true });
+  assert.ok(cut.limit.includes(line) && cut.text.includes("larger crews were not tried") && !/range you gave/.test(cut.text), cut.limit);
+  const cutKo = await call("people", { file: EXAMPLE, room: BOX, seeds: [1, 2], lang: "ko" }, ctx);
+  assert.ok(cutKo.limit.includes("이 방에는 포장대 2개와 피커 3명이 설 자리가 있어서, 더 큰 인원은 시도하지 않았습니다."), cutKo.limit);
+  const wide = await call("people", { file: EXAMPLE, room: BOX, seeds: [1], maxPickers: 4 }, ctx);
+  // 4 pickers given: tried; packing runs on after picking at the room's 2 tables, so only the packers were cut, and the line says that
+  assert.ok(wide.trials.some((t) => t.pickers === 4) && !wide.text.includes("larger crews were not tried"), "a crew the visitor gives is tried, without the room's line about pickers");
+  assert.ok(wide.trials.every((t) => t.packers <= 2) && (wide.ctx.roomCut === undefined || wide.limit.includes("This room has space for 2 packing tables, so more packers were not tried.")), wide.limit);
+  // 2 packers given, the room's tables: no third packer is tried for a table the room lacks, and "8 packers is the most" is not said
+  const two = await call("people", { file: EXAMPLE, room: BOX, seeds: [1], packers: 2 }, ctx);
+  assert.ok(two.trials.every((t) => t.packers === 2 && t.pickers <= 3) && !/8 packers/.test(two.text) && two.text.split("This room has space for").length === 2, two.limit);
+  ok("the garage holds 2 packers and 3 pickers: the search stops there and says so in one line (en, ko); --max-pickers 4 is still tried; --packers 2 tries no third");
+  // "No crew of up to ..." names the limit that was tried: the room's (ctx.hi, ctx.packersMax), not the model's 8 (command line and page)
+  assert.equal(cut.ctx.hi, 3); assert.equal(cut.ctx.packersMax, 2);
+  const wEn = crewWords("en"), wKo = crewWords("ko");
+  assert.equal(wEn.climbNone(wEn, 3, 2, "17:40", true, "15 min", true, 3, 2, true),
+    "No crew of up to 3 pickers and 2 packers gets this day out in a working day of 8 hours. The largest that this room has space for, 3 pickers and 2 packers, is done at 17:40.");
+  assert.match(wEn.climbNone(wEn, 8, null, "17:40", true, "15 min", true), /^No crew of up to 8 pickers gets .* this model has, 8 pickers,/);
+  assert.match(wKo.climbNone(wKo, 3, 2, "17:40", true, "15분", true, 3, 2, true), /^피커 3명과 포장 인원 2명까지 .* 이 공간에 들어가는 가장 큰 인원인/);
+  const page = { en: require("../../src/ask/room.words.en.js"), ko: require("../../src/ask/room.words.ko.js") };
+  const crewNone = (m) => (m.crewNone || Object.values(m).find((v) => v && v.crewNone).crewNone);
+  assert.equal(crewNone(page.en)(3), "no crew of up to 3 pickers finishes"); assert.equal(crewNone(page.ko)(3), "피커 3명까지 어느 인원도 끝내지 못함");
+  ok("no crew of up to the room's 3 pickers and 2 packers: the sentence says the limit tried (en, ko, the page's room step)");
+  // "How many people would the changed room need?": the limit is the changed room's (q.holds of the room played), both ways.
+  // The garage (3 pickers, 2 tables) changed to 4 aisles (7 and 3): the 4th picker is tried and no line about the garage's limit;
+  // 4 aisles changed to the garage: the search stops at 3 and 2 and says so, as for the garage asked alone.
+  const BIG = "aisles=4 length=4.8 width=1.2 shelves=4 per-shelf=12";
+  const more = await call("people", { file: EXAMPLE, room: BOX, then: "aisles=4", seeds: [1, 2] }, ctx);
+  assert.equal(more.ctx.hi, 7); assert.equal(more.ctx.packersMax, 3);
+  assert.ok(more.trials.some((t) => t.pickers > 3) && more.trials.every((t) => t.pickers <= 7 && t.packers <= 3), JSON.stringify(more.trials));
+  assert.ok(!more.text.includes("2 packing tables and 3 pickers"), more.limit);
+  const less = await call("people", { file: EXAMPLE, room: BIG, then: "aisles=2", seeds: [1, 2] }, ctx);
+  assert.equal(less.ctx.hi, 3); assert.equal(less.ctx.packersMax, 2);
+  assert.deepEqual(less.ctx.roomCut, { packers: 2, pickers: 3, pickersCut: true });
+  assert.ok(less.trials.every((t) => t.pickers <= 3 && t.packers <= 2) && less.limit.includes(line), less.limit);
+  const lessKo = await call("people", { file: EXAMPLE, room: BIG, then: "aisles=2", seeds: [1, 2], lang: "ko" }, ctx);
+  assert.ok(lessKo.limit.includes("이 방에는 포장대 2개와 피커 3명이 설 자리가 있어서, 더 큰 인원은 시도하지 않았습니다."), lessKo.limit);
+  ok("a changed room's limit is the changed room's: the garage made 4 aisles tries a 4th picker, 4 aisles made the garage stops at 3 and 2 and says so (en, ko)");
   console.log(`test_people_room: ${checks} checks passed`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

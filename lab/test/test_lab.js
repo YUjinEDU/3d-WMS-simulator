@@ -1256,6 +1256,12 @@ test("why: the tool runs the crew, then the change, and says what it gave", asyn
   assert.match(v.text, /\nYou can also say: --[^\n]*\.\n$/);
 });
 
+test("relations: changed files whose answer is known to follow hold on two small files (relations.js --quick)", () => {
+  const out = spawnSync(process.execPath, [path.join(__dirname, "relations.js"), "--quick", "--jobs", String(Math.min(2, ctx.jobs))], { encoding: "utf8", env: process.env });
+  assert.equal(out.status, 0, out.stdout + out.stderr.split("\n").filter((l) => !/trials$/.test(l)).join("\n"));
+  assert.match(out.stdout, /\| why agrees with people \| 2 \| 2 \| 0 \|/);
+});
+
 test("mcp: both protocol eras, errors, progress, cancelling", async () => {
   const child = spawn(process.execPath, [CLI, "mcp"], { cwd: home, stdio: ["pipe", "pipe", "ignore"] }), got = [], waiting = [];
   require("node:readline").createInterface({ input: child.stdout }).on("line", (l) => { got.push(JSON.parse(l)); waiting.splice(0).forEach((f) => f()); });
@@ -1620,7 +1626,7 @@ test("people: a day that climbs starts the sentence with the first crew done wit
   assert.match(long.words.answer, /^7 pickers and 1 packer get this day out by \d\d:\d\d \(fewer do not get it done in a working day\), 8 and 1 by /);
   const none = ask(Q({ packers: null, little: undefined, climb: true }), climbModel(6000));
   assert.equal(none.decision.climb.fits, false);
-  assert.match(none.words.answer, /^No crew of up to 8 and 8 gets this day out in a working day of 8 hours\. The largest that still helps, 8 pickers and 1 packer, is done at \d\d:\d\d\.$/);
+  assert.match(none.words.answer, /^No crew of up to 8 pickers and 8 packers gets this day out in a working day of 8 hours\. The largest that still helps, 8 pickers and 1 packer, is done at \d\d:\d\d\.$/);
   assert.ok(!/Say when/.test(none.words.answer));
   // The user's packers: only pickers climb.
   const given = ask(Q({ packers: 2, little: undefined, climb: true }), climbModel(300));

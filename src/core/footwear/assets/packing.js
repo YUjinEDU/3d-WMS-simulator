@@ -44,7 +44,30 @@ function toteQueueRack(totesMat, { levels = 2, perLevel = 3, seed = 4 } = {}) {
   };
 }
 
-function bench(k, { w = 1.8, d = 0.8, top = 0x9aa1a8 } = {}) {
+// The parts of a bench, shared with the visitor's own room (src/core/room/roomBench.js). Local frame: bench along x, its back at -z
+// (d 0.8 m: the tools stand 0.25 m in front of the back), the packer at +z.
+export function monitor(k, x) {
+  k.box(0.05, 0.28, 0.05, x, 1.06, -0.25, C.black);
+  k.box(0.5, 0.3, 0.03, x, 1.25, -0.24, C.black);
+  k.box(0.46, 0.26, 0.005, x, 1.25, -0.224, C.screen);
+}
+export function scanner(k, x) {
+  k.box(0.1, 0.15, 0.08, x, 0.98, -0.25, C.black);                          // scanner cradle
+  k.box(0.06, 0.04, 0.16, x, 1.08, -0.22, C.yellow, { rx: 0.4 });          // handheld scanner
+}
+export function labelPrinter(k, x, paper) {
+  k.box(0.28, 0.2, 0.3, x, 1.02, -0.2, 0xe8e8e8);                           // thermal label printer
+  if (paper) k.box(0.1, 0.004, 0.1, x, 1.13, -0.04, C.paper);
+}
+export function benchScale(k, x) {
+  k.box(0.4, 0.05, 0.35, x, 0.945, 0.12, C.steel);                           // bench scale
+}
+export function tapeDispenser(k, x) {
+  k.box(0.24, 0.06, 0.13, x, 0.95, -0.25, 0x23647b);                          // tape dispenser
+  k.cyl(0.07, 0.09, x + 0.04, 1.04, -0.25, 0xd6aa59, "z", 12);
+}
+
+export function bench(k, { w = 1.8, d = 0.8, top = 0x9aa1a8 } = {}) {
   k.box(w, 0.04, d, 0, 0.9, 0, top);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.05, 0.9, 0.05, sx * (w / 2 - 0.05), 0.45, sz * (d / 2 - 0.05), C.galvDark);
   k.box(w - 0.1, 0.03, d - 0.1, 0, 0.25, 0, C.galvDark);
@@ -58,14 +81,10 @@ function bench(k, { w = 1.8, d = 0.8, top = 0x9aa1a8 } = {}) {
 function ecomFurniture(k) {
   bench(k);
   // monitor + scanner on stand, label printer, tape dispenser, scale
-  k.box(0.05, 0.28, 0.05, -0.45, 1.06, -0.25, C.black);
-  k.box(0.5, 0.3, 0.03, -0.45, 1.25, -0.24, C.black);
-  k.box(0.46, 0.26, 0.005, -0.45, 1.25, -0.224, C.screen);
-  k.box(0.1, 0.15, 0.08, -0.05, 0.98, -0.25, C.black);                          // scanner cradle
-  k.box(0.06, 0.04, 0.16, -0.05, 1.08, -0.22, C.yellow, { rx: 0.4 });          // handheld scanner
-  k.box(0.28, 0.2, 0.3, 0.55, 1.02, -0.2, 0xe8e8e8);                           // thermal label printer
-  k.box(0.1, 0.004, 0.1, 0.55, 1.13, -0.04, C.paper);
-  k.box(0.4, 0.05, 0.35, 0.1, 0.945, 0.12, C.steel);                           // bench scale
+  monitor(k, -0.45);
+  scanner(k, -0.05);
+  labelPrinter(k, 0.55, true);
+  benchScale(k, 0.1);
   // void fill: paper dunnage dispenser at the right end, paper spilling into a bin
   k.box(0.35, 0.3, 0.35, 0.95, 1.2, -0.1, C.charcoal);
   k.cyl(0.13, 0.32, 0.95, 1.5, -0.1, 0xd8c49e, "x", 14);
@@ -79,14 +98,11 @@ function ecomFurniture(k) {
 }
 function storeFurniture(k) {
   bench(k, { w: 2.0, top: 0xc8b38e });
-  k.box(0.05, 0.28, 0.05, -0.6, 1.06, -0.25, C.black);
-  k.box(0.5, 0.3, 0.03, -0.6, 1.25, -0.24, C.black);
-  k.box(0.46, 0.26, 0.005, -0.6, 1.25, -0.224, C.screen);
-  k.box(0.28, 0.2, 0.3, 0.75, 1.02, -0.2, 0xe8e8e8);                            // label printer
+  monitor(k, -0.6);
+  labelPrinter(k, 0.75, false);
   k.box(0.32, 0.24, 0.28, -0.15, 1.04, -0.22, 0x3a3a3a);                        // A4 laser printer (packing lists)
   k.box(0.21, 0.005, 0.28, -0.15, 1.165, -0.12, C.paper);
-  k.box(0.24, 0.06, 0.13, 0.4, 0.95, -0.25, 0x23647b);                          // tape dispenser
-  k.cyl(0.07, 0.09, 0.44, 1.04, -0.25, 0xd6aa59, "z", 12);
+  tapeDispenser(k, 0.4);
   for (let i = 0; i < 10; i++) k.box(0.82, 0.02, 0.6, 0, 0.29 + i * 0.022, 0, C.kraftLight); // flat carton blanks
 }
 

@@ -142,13 +142,15 @@ function knee({ lo, hi }, crew, tried) {
 // finish it before (busy minutes) / k; fewer than busy / (the finish they must reach) are not tried at all.
 // Fewest people first: no crew with fewer packers or fewer pickers was close on the tries it had.
 const PACKERS_MAX = 8;
+// The most packers a question may try: the model's 8, or fewer in a room with fewer tables (question.packersMax: floorPlan.js roomHolds).
+const kMax = (question) => question.packersMax ?? PACKERS_MAX;
 const scoutOf = (question, seen, p, k) => seen.find((r) => r.pickers === p && r.packers === k && r.seed === question.seeds[0])?.summary;
 /** The packers the picker search runs at: { packers } or { need: [packer counts to try at hi pickers] }. */
 function chartPackers(question, seen) {
   if (question.packers !== null && question.packers !== undefined) return { packers: question.packers };
-  const at = (k) => scoutOf(question, seen, question.hi, k), ref = at(PACKERS_MAX);
-  if (!ref) return { need: [PACKERS_MAX] };
-  if (!usable(ref)) return { packers: PACKERS_MAX }; // the largest crew failed: the picker search says so
+  const at = (k) => scoutOf(question, seen, question.hi, k), ref = at(kMax(question));
+  if (!ref) return { need: [kMax(question)] };
+  if (!usable(ref)) return { packers: kMax(question) }; // the largest crew failed: the picker search says so
   // By a deadline: the first count that meets what 8 packers meet, on the first seed. Without one, the first seed decides when
   // it is clear either way: less than half of little behind 8 packers is close, more than twice little is not; between the
   // two the count and 8 packers run on every seed, and the count is taken when it is less than little behind on average, so
@@ -157,26 +159,26 @@ function chartPackers(question, seen) {
   const close = closeTo(question, ref), dl = question.deadline !== null && !question.deadlineImpossible && ref.packedAt <= question.deadline;
   const little = littleOf(question, [ref]), hi = question.hi, get = (k, seed) => seen.find((r) => r.pickers === hi && r.packers === k && r.seed === seed)?.summary;
   let near = null; // the count below, refused on a mean just over little
-  for (let k = fewestPossible(question, ref); k < PACKERS_MAX; k++) {
+  for (let k = fewestPossible(question, ref); k < kMax(question); k++) {
     const s = at(k);
     if (!s) return { need: [k] };
     if (dl) { if (close(s)) return { packers: k }; continue; }
     if (!usable(s) || s.packedAt - ref.packedAt > 2 * little) { near = null; continue; }
     if (s.packedAt - ref.packedAt < little / 2) return { packers: k, close: near };
-    const miss = question.seeds.flatMap((seed) => [k, PACKERS_MAX].filter((kk) => !get(kk, seed)).map((kk) => ({ packers: kk, seed })));
+    const miss = question.seeds.flatMap((seed) => [k, kMax(question)].filter((kk) => !get(kk, seed)).map((kk) => ({ packers: kk, seed })));
     if (miss.length) return { needSeeds: miss };
-    const d = question.seeds.map((seed) => [get(k, seed), get(PACKERS_MAX, seed)]).filter(([a, b]) => usable(a) && usable(b)).map(([a, b]) => a.packedAt - b.packedAt);
+    const d = question.seeds.map((seed) => [get(k, seed), get(kMax(question), seed)]).filter(([a, b]) => usable(a) && usable(b)).map(([a, b]) => a.packedAt - b.packedAt);
     const m = d.length ? d.reduce((x, y) => x + y, 0) / d.length : Infinity, edge = Math.abs(m - little) < RULE.closeMin;
     if (m < little) return { packers: k, close: edge ? { role: "packer", n: k + 1, behind: round(m, 1) } : near };
     near = edge ? { role: "packer", n: k + 1, behind: round(m, 1) } : null;
   }
-  return { packers: PACKERS_MAX, close: near };
+  return { packers: kMax(question), close: near };
 }
 // Fewer packers than this cannot finish ref's packing work by the time a close finish needs (closeTo).
 function fewestPossible(question, ref) {
   if (!(ref.packBusyMin > 0)) return 1;
   const dl = question.deadline, by = dl !== null && !question.deadlineImpossible && ref.packedAt <= dl ? dl : ref.packedAt + littleOf(question, [ref]);
-  return Math.min(PACKERS_MAX, Math.max(1, Math.ceil(ref.packBusyMin / by - 1e-9)));
+  return Math.min(kMax(question), Math.max(1, Math.ceil(ref.packBusyMin / by - 1e-9)));
 }
 // A finish "as good as" ref: within little of it, or by a deadline that ref meets.
 function closeTo(question, ref) {
@@ -255,7 +257,7 @@ function searchTrials(asked, seen) {
   if (own.scout !== undefined) return [{ pickers: at, packers: own.scout, seed: scout }];
   if (own.need !== undefined) return missing(at, own.need);
   if (asked.packers !== null && asked.packers !== undefined) {
-    if (question.packers < PACKERS_MAX && packingSuspected(crewOf(question, seen, at))) return missing(at, question.packers + 1);
+    if (question.packers < kMax(question) && packingSuspected(crewOf(question, seen, at))) return missing(at, question.packers + 1);
     return [];
   }
   const raised = raisedPackers(question, seen, at, own.packers);
@@ -268,7 +270,7 @@ function searchTrials(asked, seen) {
 // test as the packers below it passed. Repeated from there. { packers } or { scout } / { need } (a trial still needed).
 function raisedPackers(question, seen, at, from) {
   let k = from;
-  while (k < PACKERS_MAX && packingSuspected(crewOf(question, seen, at, k))) {
+  while (k < kMax(question) && packingSuspected(crewOf(question, seen, at, k))) {
     const here = scoutOf(question, seen, at, k), more = scoutOf(question, seen, at, k + 1);
     if (!more) return { scout: k + 1 };
     if (!(usable(here) && usable(more) && here.packedAt - more.packedAt >= littleOf(question, [here]))) break;
@@ -312,7 +314,7 @@ function climbOf(question, seen) {
     const here = at(p, k);
     if (!here) return out({ need: [first({ pickers: p, packers: k })] });
     rungs.push({ pickers: p, packers: k });
-    const moves = [p < question.hi && { pickers: p + 1, packers: k }, !given && k < PACKERS_MAX && { pickers: p, packers: k + 1 }].filter(Boolean);
+    const moves = [p < question.hi && { pickers: p + 1, packers: k }, !given && k < kMax(question) && { pickers: p, packers: k + 1 }].filter(Boolean);
     if (!moves.length) { stop = { kind: "top" }; break; }
     const tail = usable(here) ? here.packedAt - here.pickedAt : null;
     const order = moves.length > 1 && tail !== null && tail > RULE.packTailMin ? [moves[1], moves[0]] : moves;
@@ -377,7 +379,7 @@ function climbOf(question, seen) {
  * the other crews tried (fewer packers at the pick, one more packer, the packer search at the most pickers). */
 function decide(asked, seen) {
   if (isClimb(asked)) return decideClimb(asked, seen);
-  const chart = chartPackers(asked, seen), question = { ...asked, packers: chart.packers ?? PACKERS_MAX };
+  const chart = chartPackers(asked, seen), question = { ...asked, packers: chart.packers ?? kMax(asked) };
   const own = seen.filter((r) => r.packers === question.packers), step = search(question, own), crew = (n) => crewOf(question, seen, n);
   const tried = [...new Set(own.map((r) => r.pickers))].sort((a, b) => a - b);
   const rows = tried.map((n) => {
@@ -413,7 +415,7 @@ function decide(asked, seen) {
     fewerAtOwn: c && c.ok && step.mode === "deadline" && packers !== question.packers && crewOf(question, seen, at - 1, packers).complete ? fewerOf(question, seen, at - 1, packers) : null,
     closeCall: !(c && c.ok && step.mode === "knee" && asked.deadline === null) ? null : found && chart.close && packers === chart.packers ? chart.close : closeCallOf(question, seen, c, found),
     fewerPackers: fewerK, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
-    limit, rows, others, problems, top: bestOf(found, top, crewOf(question, seen, question.hi, PACKERS_MAX)), rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.little, given: question.little ?? null } };
+    limit, rows, others, problems, top: bestOf(found, top, crewOf(question, seen, question.hi, kMax(question))), rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.little, given: question.little ?? null } };
 }
 
 // What went wrong on the runs, the most picks short on a usable try, and the orders never packed (null: a record without the count).

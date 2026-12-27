@@ -5,6 +5,7 @@
 //   options: { lang, words (the page's words of that language, or their .room), onRoom(room), onPeople(room) (the button is
 //              shown only when it is given; beforePeople: a node of the page's own shown just before it, the deadline),
 //              shown only when it is given), address (true: the room is kept in ?room= and ?then=), lab (see below) }
+//   api.setList(text, settings): the visitor's list of where products stand (docs/design/two-rooms.md, "The list in the form")
 // The counting is the lab's own (lab/lib/roomCount.js, rooms.js, roomWords.js, orders.js readTable), injected as `lab`; in
 // the page it comes from roomlab.js beside this file (src/ask/make/room_lab.js, built by webpack), loaded here when missing,
 // and so is room.css. Every string is set as text; attributes come from this file or from numbers it computed. Uses a small
@@ -25,6 +26,8 @@
   // PACE_MAX (as the rooms tool), and asks back, without refusing, below `slow` or above what shelf pickers do with a basket
   // or a cart (a cart: more than 12 pieces a round, as the drawing tells them apart).
   const PACE_MAX = 1000, PACE_ASK = { slow: 15, basket: 150, cart: 300 };
+  // Where the packing table stands on the front wall (roomCount packing): left is aisle 1's end, as the drawing has it.
+  const SIDES = ["left", "middle", "right"], SHAPE = ["aisles", "bays", "widthM", "levels", "perShelf"];
 
   // ---------- the numbers ----------
 
@@ -69,24 +72,24 @@
   }
 
   /** The form's room -> roomCount's form. */
-  const formOf = (rc, s) => ({ aisles: s.aisles, aisleLengthM: +(s.bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: s.widthM, levels: s.levels, productsPerShelf: s.perShelf });
+  const formOf = (rc, s) => ({ aisles: s.aisles, aisleLengthM: +(s.bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: s.widthM, levels: s.levels, productsPerShelf: s.perShelf, ...(s.packing && s.packing !== "middle" && { packing: s.packing }) });
   /** The room as the callback and the address give it: roomCount's form with what people carry (pieces on one round) and how
    * fast they pick (order lines one person picks in an hour); null: not said. */
   const roomOf = (rc, s) => ({ ...formOf(rc, s), carry: s.carry ?? null, pace: s.pace ?? null });
   const carryOf = (rc, s) => s.carry || rc.TOTE_UNITS;
   const placesIn = (s) => s.aisles * 2 * s.bays * s.levels * s.perShelf;
   /** The room after the change: the room now with what changes (change holds only the keys that differ). */
-  const thenOf = (st) => { const t = { ...st.now }; for (const k of ["aisles", "bays", "widthM", "levels", "perShelf"]) if (st.change[k] !== undefined) t[k] = st.change[k]; return t; };
+  const thenOf = (st) => { const t = { ...st.now }; for (const k of [...SHAPE, "packing"]) if (st.change[k] !== undefined) t[k] = st.change[k]; return t; };
   const changed = (st) => Object.keys(st.change).length > 0;
 
   /** One room in the address: aisles-length-width-shelves-perShelf in metres, then the unit and a letter for the products,
-   * then what people carry (c24) and their lines an hour (p72) when said. */
-  function encode(rc, s, tail) { return [s.aisles, +(s.bays * rc.PILOT.bayLen).toFixed(1), s.widthM, s.levels, s.perShelf, ...tail, ...(s.carry ? [`c${s.carry}`] : []), ...(s.pace ? [`p${s.pace}`] : [])].join("-"); }
+   * then what people carry (c24), their lines an hour (p72) and the packing table at an end (tl, tr) when said. */
+  function encode(rc, s, tail) { return [s.aisles, +(s.bays * rc.PILOT.bayLen).toFixed(1), s.widthM, s.levels, s.perShelf, ...tail, ...(s.carry ? [`c${s.carry}`] : []), ...(s.pace ? [`p${s.pace}`] : []), ...(s.packing && s.packing !== "middle" ? [`t${s.packing[0]}`] : [])].join("-"); }
   /** The address back to a room, or null when it is not one the form can hold (whatever it says, nothing of it is shown). */
   function decode(rc, text) {
-    const L = limitsOf(rc), x = /^(\d{1,3})-(\d{1,3}(?:\.\d)?)-(\d(?:\.\d{1,2})?)-(\d{1,2})-(\d{1,3})(?:-(m|ft))?(?:-([bfsuc]))?(?:-c(\d{1,3}))?(?:-p(\d{1,4}(?:\.\d)?))?$/.exec(String(text || ""));
+    const L = limitsOf(rc), x = /^(\d{1,3})-(\d{1,3}(?:\.\d)?)-(\d(?:\.\d{1,2})?)-(\d{1,2})-(\d{1,3})(?:-(m|ft))?(?:-([bfsuc]))?(?:-c(\d{1,3}))?(?:-p(\d{1,4}(?:\.\d)?))?(?:-t([lr]))?$/.exec(String(text || ""));
     if (!x) return null;
-    const room = { aisles: +x[1], bays: Math.round(+x[2] / L.bay), widthM: +x[3], levels: +x[4], perShelf: +x[5], carry: x[8] ? +x[8] : null, pace: x[9] ? +x[9] : null };
+    const room = { aisles: +x[1], bays: Math.round(+x[2] / L.bay), widthM: +x[3], levels: +x[4], perShelf: +x[5], carry: x[8] ? +x[8] : null, pace: x[9] ? +x[9] : null, packing: x[10] === "l" ? "left" : x[10] === "r" ? "right" : "middle" };
     if (room.carry !== null && !(room.carry >= 1 && room.carry <= CARRY_MAX)) return null;
     if (room.pace !== null && !(room.pace >= 1 && room.pace <= PACE_MAX)) return null;
     const inside = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -98,7 +101,7 @@
   /** The state from the address (?room=, ?then=), or a guess. note: the address had a room the form cannot read. unit: the guess from the browser. */
   function startState(rc, search, products, unit) {
     const p = parseSearch(search), now = p.room ? decode(rc, p.room) : null, then = now && p.then ? decode(rc, p.then) : null;
-    const st = { unit: (now && now.unit) || unit || "m", now: now ? now.room : { ...guess(rc, products), carry: null, pace: null }, where: now && WHERE.includes(now.products) ? now.products : "unknown", change: {}, guessed: !now, note: "room" in p && !now };
+    const st = { unit: (now && now.unit) || unit || "m", now: now ? now.room : { ...guess(rc, products), carry: null, pace: null, packing: "middle" }, where: now && WHERE.includes(now.products) ? now.products : "unknown", change: {}, guessed: !now, note: "room" in p && !now };
     if (then) st.change = diffOf(st.now, then.room, then.products && then.products !== "unknown" && then.products !== "scattered" ? then.products : null);
     return st;
   }
@@ -114,11 +117,13 @@
   }
   function diffOf(now, then, products) {
     const c = {};
-    for (const k of ["aisles", "bays", "widthM", "levels", "perShelf"]) if (then[k] !== now[k]) c[k] = then[k];
+    for (const k of [...SHAPE, "packing"]) if ((then[k] ?? "middle") !== (now[k] ?? "middle")) c[k] = then[k];
     if (products) c.products = products;
     return c;
   }
-  /** The address with this room in it; every other parameter is kept as it was. */
+  // the address with the room behind the # (never sent to the host); ?room= and ?then= of an older link go
+  const addressWith = (rc, loc, st) => { const q = searchWith(rc, loc.search, st), at = q.search(/[?&]room=/); return `${loc.pathname || ""}${at > 0 ? q.slice(0, at) : ""}#${q.slice(at + 1)}`; };
+  /** The query with this room in it; every other parameter is kept as it was. */
   function searchWith(rc, search, st) {
     const keep = String(search || "").replace(/^\?/, "").split("&").filter((p) => p && !/^(room|then)(=|$)/.test(p));
     keep.push(`room=${encode(rc, st.now, [st.unit, CODE[st.where]])}`);
@@ -139,40 +144,55 @@
     }
     if (!items.length) return { error: "the file has no order rows" };
     const inputs = lab.rc.dayInputs(items), { chosen } = lab.rc.chooseDays(inputs, lab.rooms.DAYS), day = lab.rc.prepareDay(inputs, chosen[0].day);
+    // paceDay: people's first day answered (orderDay plan), the day they count a pace on.
+    const split = orders.text && lab.splitDays ? lab.splitDays(String(orders.text), { which: "largest", columns: orders.columns, dateOrder: orders.dateOrder }) : null;
+    const ask = split && split.ok ? lab.dayPlan(split, {}).asks[0] : null, paceDay = ask && inputs.days.some((d) => d.day === ask.day) ? ask.day : inputs.days.length === 1 ? inputs.days[0].day : day.day;
     const lines = new Map();
     for (const [p, t] of day.all) lines.set(p, t.lines);
     let units = 0, count = 0, rows = 0;
     for (const os of inputs.ordersByDay.values()) for (const o of os) { count++; rows += o.lines.length; for (const l of o.lines) units += l.qty; }
-    return { inputs, day, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, rows, orders: count, unitsPerOrder: count ? units / count : null };
+    return { items, inputs, day, paceDay, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, rows, orders: count, unitsPerOrder: count ? units / count : null };
   }
-  /** Where products stand in the count and the drawing: best sellers need other days; otherwise in no order. */
+  // The visitor's list (lw: listPlace.js listWhere) on room s: product -> place id; null: none, or it does not fit.
+  const listOn = (lab, lw, s) => { const p = lw && lab.listOn(lw, formOf(lab.rc, s)); return p && p.ok ? p.list : null; };
+  /** Where products stand in the count and the drawing: best sellers need other days; otherwise in no order. "I don't know" is
+   * best sellers beside packing, as in people (question.js placesFor). */
   function placesFor(where, file) {
-    if (file && !file.oneDay && where === "beside-packing") return { rule: "sellers" };
+    if (file && !file.oneDay && (where === "beside-packing" || where === "unknown")) return { rule: "sellers" };
     if (file && !file.oneDay && where === "fronts") return { rule: "fronts" };
     return { rule: "scattered", seed: 1 };
   }
   const whereCounted = (st, file) => (file && file.oneDay ? "scattered" : st.where);
 
   /** Both rooms counted for the drawing and the fit lines (countRoom only: fast enough for every key press). */
-  function countBoth(lab, st, file) {
+  function countBoth(lab, st, file, lw = null) {
     const rc = lab.rc, now = formOf(rc, st.now), then = formOf(rc, thenOf(st));
     if (!file) return { now: { places: placesIn(st.now), room: now }, then: { places: placesIn(thenOf(st)), room: then } };
-    const pl = placesFor(st.where, file), day = file.day, a = rc.countRoom(now, day, pl), to = st.change.products;
+    const list = listOn(lab, lw, st.now), pl = list ? { rule: "given", list } : placesFor(st.where, file), day = file.day, a = rc.countRoom(now, day, pl), to = st.change.products;
+    const carried = (pl.rule === "scattered" || list) && a.ok; // carried over in their order along the walk (compareRooms)
     let b;
+    // The table moved: the products stay on their shelves (roomCount compareRooms, a list of the places of the room now).
+    if (st.change.packing && a.ok) {
+      const pl0 = rc.placesOf(a.room, a.geometry), list = {};
+      for (const [p, s] of a.slotOf) list[p] = pl0.locs[Math.floor(s / a.room.productsPerShelf)].id;
+      b = rc.countRoom(then, day, { rule: "given", list });
+    } else
     // closed up as the rooms tool closes them up (roomCount closeUpOf: the products nobody ordered spread between the ordered ones)
-    if (to === "closed-up") b = pl.rule === "scattered" && a.ok ? rc.countRoom(then, day, pl, rc.closeUpOf(a)) : rc.countRoom(then, day, pl);
+    if (to === "closed-up") b = carried ? rc.countRoom(then, day, pl, rc.closeUpOf(a)) : rc.countRoom(then, day, pl);
     else if (to) b = rc.countRoom(then, day, placesFor(to, file));
-    else b = pl.rule === "scattered" && a.ok ? rc.countRoom(then, day, pl, { slotOf: a.slotOf }) : rc.countRoom(then, day, pl);
-    return { now: { places: a.fit.places, room: now, count: a }, then: { places: b.fit.places, room: then, count: b } };
+    else b = carried ? rc.countRoom(then, day, pl, { slotOf: a.slotOf }) : rc.countRoom(then, day, pl);
+    return { now: { places: a.fit.places, room: now, count: a, pl }, then: { places: b.fit.places, room: then, count: b }, list: !!list };
   }
 
   /** The first line of the rooms tool for the two rooms (rooms.js compare, roomWords.js render): slower, so asked after a pause. */
-  function lineOf(lab, lang, st, file) {
+  function lineOf(lab, lang, st, file, lw = null) {
     const w = lab.roomWords.words(lang, { page: true }), unit = st.unit;
-    const spec = (s) => ({ aisles: s.aisles, length: `${+(s.bays * lab.rc.PILOT.bayLen).toFixed(1)}m`, width: `${s.widthM}m`, shelves: s.levels, perShelf: s.perShelf });
+    const spec = (s) => ({ aisles: s.aisles, length: `${+(s.bays * lab.rc.PILOT.bayLen).toFixed(1)}m`, width: `${s.widthM}m`, shelves: s.levels, perShelf: s.perShelf, ...(s.packing && s.packing !== "middle" && { packing: s.packing }) });
     try {
       // How fast people pick goes with the room now (the same people after the change): seconds a pick from the first day there.
-      const now = lab.rooms.readRoom({ ...spec(st.now), products: whereCounted(st, file), unit, ...(st.now.pace && { pace: st.now.pace }) });
+      // "I don't know" as drawn and played (best sellers beside packing); with those moved there, from products in no order (lineSaid).
+      const listed = listOn(lab, lw, st.now) && { where: lw.where, numbering: lw.numbering }, sellers = !listed && !file.oneDay && st.where === "unknown", worth = sellers && st.change.products === "beside-packing" && Object.keys(st.change).length === 1;
+      const now = lab.rooms.readRoom({ ...spec(st.now), products: worth ? "scattered" : sellers ? "beside-packing" : whereCounted(st, file), unit, ...(st.now.pace && !worth && { pace: st.now.pace }) }); // the walk does not move with a pace
       const t = thenOf(st), all = spec(t), then = {};
       if (st.change.aisles !== undefined) then.aisles = all.aisles;
       if (st.change.bays !== undefined) then.length = all.length;
@@ -180,15 +200,27 @@
       if (st.change.levels !== undefined) then.shelves = all.shelves;
       if (st.change.perShelf !== undefined) then.perShelf = all.perShelf;
       if (st.change.products) then.products = st.change.products;
+      if (st.change.packing) then.packing = st.change.packing;
       // What people carry goes to the count as toteUnits (not chosen: the count's own tote); d.toteUnits says what was counted.
-      const carry = st.now.carry || null, d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry });
+      const carry = st.now.carry || null;
+      const d = lab.rooms.compare(file.inputs, now, lab.rooms.readRoom({ ...then, unit }, now), { toteUnits: carry, paceDay: file.paceDay, ...listed });
       const notCarried = carry !== null && d.toteUnits !== carry;
+      const assumed = worth && !d.refused && d.rules[0];
+      if (assumed) return { kind: "assumed", text: null, assumed: { verdict: assumed.verdict, pct: w.pct(assumed.pct.mean), min: w.about(w.minutes(assumed.minutes.mean)),
+        range: assumed.bySeed ? w.seedRange(w, assumed.bySeed) : w.pct(assumed.pct.mean) }, notCarried };
       if (d.refused) { const f = d.refused.fit; return { kind: "refused", text: f.holds ? w.refusedBuilding(w, d.refused.which, f, f.change, d.unit) : w.refusedHolds(w, d.refused.which, f, f.change, d.unit) }; }
       return { kind: d.verdict, text: lab.roomWords.render(d, { page: true }, lang).answer, notCarried };
     } catch (e) {
       if (e instanceof lab.rooms.RoomError) return { kind: "refused", text: lab.roomWords.errorWords(e, lang, { page: true }) };
       throw e;
     }
+  }
+
+  /** The line's words: the rooms tool's answer, or for an assumed room what was assumed and what the change is worth without it. */
+  function lineSaid(W, r) {
+    if (!r.assumed) return r.text;
+    const a = r.assumed, worth = a.verdict === "less" || a.verdict === "more" ? W.assumed[a.verdict](a.pct, a.min) : a.verdict === "unclear" ? W.assumed.unclear(a.range) : W.assumed.same;
+    return `${W.assumed.now} ${worth}`;
   }
 
   // ---------- the ready changes ----------
@@ -200,7 +232,10 @@
     const wider = n.widthM < L.widthM[1] - 1e-9 ? { widthM: r1(Math.min(L.widthM[1], n.widthM + 0.5)) } : null;
     // Best sellers need other days of the file; with one day (or best sellers there already) the products closed up instead.
     const sellers = file && !file.oneDay && st.where !== "beside-packing";
-    return [{ id: "aisle", change: aisle }, { id: "wider", change: wider }, { id: sellers ? "sellers" : "closedUp", change: file ? { products: sellers ? "beside-packing" : "closed-up" } : null }];
+    // The table moved, alone (the count refuses it together with a change of the shelves): to aisle 1's end, or back to the middle.
+    const end = (n.packing ?? "middle") === "middle";
+    return [{ id: "aisle", change: aisle }, { id: "wider", change: wider }, { id: sellers ? "sellers" : "closedUp", change: file ? { products: sellers ? "beside-packing" : "closed-up" } : null },
+      { id: end ? "tableEnd" : "tableMiddle", change: { packing: end ? "left" : "middle" } }];
   }
   const same = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
@@ -232,7 +267,7 @@
       for (let b = 0; b < room.bays; b++) { const k = `${i} ${side} ${b}`; faces.push({ x, y: y0 + b * B.bayLen, w: d, h: B.bayLen, v: value.has(k) ? value.get(k) : null }); }
     }
     const front = oy + g.rackX1 + B.frontCross, io = ox + g.ioZ, tableW = Math.min(2.4, g.widthM / 3), at = (p) => [ox + p[0], oy + p[1]];
-    const table = { x: io - tableW / 2, y: front + 2, w: tableW, h: 0.8 };
+    const table = { x: Math.min(Math.max(io - tableW / 2, ox + 0.2), ox + g.widthM - 0.2 - tableW), y: front + 2, w: tableW, h: 0.8 }; // at an end, inside the walls
     // The round: from the table to the front cross aisle, through the aisles, and back (its metres are the count's, legs at packing included).
     const route = round && round.points.length ? [[io, table.y], ...round.points.map(at), [io, table.y]] : null;
     const stand = route && round.at.length ? at(round.at[0]) : [ox + g.rows[Math.max(0, g.ioRow)], y0 + len * 0.45];
@@ -314,11 +349,11 @@
   }
 
   /** The trips of the day with what one person carries (prepared once for each number, as the count's trips depend on it). */
-  function dayFor(lab, file, carry) {
-    const n = carry || lab.rc.TOTE_UNITS;
-    if (!file.byCarry) file.byCarry = new Map([[lab.rc.TOTE_UNITS, file.day]]);
-    if (!file.byCarry.has(n)) file.byCarry.set(n, lab.rc.prepareDay(file.inputs, file.day.day, { toteUnits: n }));
-    return file.byCarry.get(n);
+  function dayFor(lab, file, carry, on = file.day.day) {
+    const n = carry || lab.rc.TOTE_UNITS, k = `${on} ${n}`;
+    if (!file.byCarry) file.byCarry = new Map([[`${file.day.day} ${lab.rc.TOTE_UNITS}`, file.day]]);
+    if (!file.byCarry.has(k)) file.byCarry.set(k, lab.rc.prepareDay(file.inputs, on, { toteUnits: n }));
+    return file.byCarry.get(k);
   }
   /** The stops of one trip in a counted room: aisle -> [least x, most x] of its products' places. */
   function stopsOf(rc, count, day, trip) {
@@ -342,7 +377,7 @@
     const rc = lab.rc;
     if (!count || !count.ok || !count.slotOf || !file) return null;
     const day = dayFor(lab, file, carry), g = count.geometry, whole = (t) => t.every(([k, at, n]) => at === 0 && n === day.orders[k].units);
-    const one = (i) => { const s = stopsOf(rc, count, day, day.trips[i]); if (!s) return null; const p = tripPath(s.stops, g); return { trip: i, orders: day.trips[i].length, metres: p.length + rc.PACKING_LEGS_M, points: p.points, at: s.at }; };
+    const one = (i) => { const s = stopsOf(rc, count, day, day.trips[i]); if (!s) return null; const p = tripPath(s.stops, g); return { trip: i, orders: day.trips[i].length, metres: p.length + g.legsM, points: p.points, at: s.at }; };
     if (trip !== undefined && trip !== null) return trip < day.trips.length ? one(trip) : null;
     const ways = [];
     for (let i = 0; i < day.trips.length && ways.length < 4000; i++) if (whole(day.trips[i])) { const s = stopsOf(rc, count, day, day.trips[i]); if (s) ways.push([rc.tripLength(s.stops, g), i]); }
@@ -366,9 +401,10 @@
   }
   const floorLine = (W, w, unit, rc, form) => { const g = rc.geometryOf(rc.normalizeRoom(form).room); return W.floor(w.len(g.widthM, unit), w.len(g.depthM, unit)); };
   /** How the shades are to be read, by where products stand in the drawing. */
-  function shadesLine(W, st, file, then) {
+  function shadesLine(W, st, file, then, listed) {
     if (!file || file.error) return W.shades.none;
     if (then && st.change.products === "closed-up") return W.shades.closedUp;
+    if (listed && !(then && st.change.products)) return W.shades.list;
     const where = then && st.change.products ? st.change.products : whereCounted(st, file);
     return where === "beside-packing" ? W.shades.sellers : where === "fronts" ? W.shades.fronts : where === "unknown" ? W.shades.unknown : W.shades.scattered;
   }
@@ -407,8 +443,8 @@
    * shown: with "What if" closed its change is empty.
    * -> { now: { fit, floor, shades, round, drawing, places }, then: {...}, ready, cannot, oneDay, intro, carry }
    */
-  function modelOf(lab, W, lang, st, file) {
-    const rc = lab.rc, w = lab.roomWords.words(lang), unit = st.unit, ok = file && !file.error ? file : null, both = countBoth(lab, st, ok);
+  function modelOf(lab, W, lang, st, file, lw = null) {
+    const rc = lab.rc, w = lab.roomWords.words(lang), unit = st.unit, ok = file && !file.error ? file : null, both = countBoth(lab, st, ok, lw);
     // the width of "Packing" in em, roughly (a Hangul letter one em, a space 0.3, the rest 0.58: on the wide side)
     const em = [...W.key.packing].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 1 : c === " " ? 0.3 : 0.58), 0);
     const view = { ...viewOf(rc, [both.now.room, both.then.room]), carry: st.now.carry, len: (m) => w.len(m, unit), unit, em };
@@ -422,19 +458,18 @@
       const best = ok && !x.count.fit.holds && x.count.change && x.count.change.best, k = best && best.to - best.from;
       const fix = !best || !["aisles", "levels", "aisleLengthM"].includes(best.key) ? null : { set: best.key === "aisleLengthM" ? { bays: Math.round(best.to / rc.PILOT.bayLen) } : { [best.key]: best.to },
         text: best.key === "aisleLengthM" ? W.makeRoom.length(w.len(k, unit)) : W.makeRoom[best.key](k) };
-      return { fit: fitLine(W, w, unit, x, ok), floor: floorLine(W, w, unit, rc, x.room), shades: shadesLine(W, st, ok, then), round, drawing: drawingOf(rc, x.room, x.count, ok, view, r),
+      return { fit: fitLine(W, w, unit, x, ok), floor: floorLine(W, w, unit, rc, x.room), shades: shadesLine(W, st, ok, then, both.list), round, drawing: drawingOf(rc, x.room, x.count, ok, view, r),
         holds: !ok || x.count.fit.holds, fix, places: x.places, picture: round ? `${picture} ${round}` : picture };
     };
     return {
       intro: file && file.error ? W.unread(file.error) : ok ? (st.guessed ? W.guessed(w.num(ok.products)) : W.yours(w.num(ok.products))) : W.noFile,
       note: st.note ? W.addressNote : null, cannot: W.cannot, oneDay: ok && ok.oneDay ? W.whereOneDay : null, askWhere: !!ok && !ok.oneDay,
       now: side(both.now, false, rNow), then: side(both.then, true, rThen), ready: readyOf(rc, st, ok).map((r) => ({ ...r, text: W.ready[r.id], pressed: !!r.change && changed(st) && same(r.change, st.change) })),
-      productsThen: st.change.products ? W.productsThen[st.change.products] : null, changed: changed(st),
+      productsThen: st.change.products ? W.productsThen[st.change.products] : st.change.packing ? W.tableThen[st.change.packing] : null, changed: changed(st),
       range: Object.fromEntries(KEYS.map((k) => [k, rangeText(rc, k, unit, w)])),
       values: { now: Object.fromEntries(KEYS.map((k) => [k, valueText(k, st.now, unit)])), then: Object.fromEntries(KEYS.map((k) => [k, valueText(k, thenOf(st), unit)])) },
-      counted: w.counted, carry: carryModel(W, w, rc, st, ok),
-      // the pace as people count it: "I don't know" is best sellers beside packing there (question.js placesFor), when the file tells them
-      pace: paceModel(W, w, lab, st, ok, ok && !ok.oneDay && st.where === "unknown" ? rc.countRoom(both.now.room, ok.day, { rule: "sellers" }) : both.now.count),
+      counted: w.counted, carry: carryModel(W, w, rc, st, ok), packing: st.now.packing ?? "middle",
+      pace: paceModel(W, w, lab, st, ok, both.now), // the room people play ("I don't know" included), on the day they count a pace
     };
   }
 
@@ -444,9 +479,9 @@
    * back when the number is far from what shelf pickers do or beyond what this room can give (said, never refused here; the
    * people count refuses the second in its own words).
    */
-  function paceModel(W, w, lab, st, file, count) {
-    const P = W.pace, asked = st.now.pace ?? null, carry = carryOf(lab.rc, st.now);
-    const here = file && count && count.ok && count.walking ? lab.pace.paceHere(dayFor(lab, file, carry), count, carry) : null;
+  function paceModel(W, w, lab, st, file, now) {
+    const P = W.pace, asked = st.now.pace ?? null, carry = carryOf(lab.rc, st.now), day = file && now.count && now.count.ok && dayFor(lab, file, carry, file.paceDay);
+    const count = day && lab.rc.countRoom(now.room, day, now.pl), here = count && count.ok && count.walking ? lab.pace.paceHere(day, count, carry) : null;
     const slowSec = here && asked !== null ? (3600 / asked - here.parts.perLine) / here.parts.shelf : 0; // seconds a pick it leaves
     const ask = asked === null ? null
       : here && asked > here.hi + 1e-9 ? P.roomHigh(w.num(asked), w.num(Math.floor(here.hi)))
@@ -561,8 +596,11 @@
     }
     const rc = lab.rc, file = readOrders(lab, orders), ok = file && !file.error ? file : null;
     const nav = typeof navigator !== "undefined" ? navigator : null, locale = o.locale !== undefined ? o.locale : nav && ((nav.languages && nav.languages[0]) || nav.language);
-    const st = startState(rc, o.address && loc ? loc.search : "", ok ? ok.products : 0, unitOf(locale, lang));
+    const st = startState(rc, o.address && loc ? `${loc.search || ""}&${(loc.hash || "").slice(1)}` : "", ok ? ok.products : 0, unitOf(locale, lang));
     let token = 0, cancel = null, settled = Promise.resolve(), drawn = null;
+    // The visitor's list (setList): { form: listForm's answer, lw: listWhere's or null }; not in the address.
+    let list = null, listView = null, listTurn = 0; // listView: roomlist.js's part, drawn again on every update; listTurn: the last file chosen
+    const lwOf = () => (list && list.lw) || null;
     // "What if I change it?" is open when asked (or when the address holds a changed room); closed, the change is kept but not shown, counted or sent.
     let open = changed(st) || !!o.whatIf, otherOn = !!st.now.carry && !CARRY.some((c) => c.units === st.now.carry);
     const live = () => (open ? st : { ...st, change: {} });
@@ -640,8 +678,21 @@
       update(paceInput);
     });
     const paceBox = el("div", { class: "rm-pace" }, el("label", { for: "rm-pace", class: "rm-field-label" }, W.pace.label), paceInput, paceHelp, paceLines, paceAsk);
+    // Where the packing table stands: three choices; the drawing, the round and the address follow.
+    const sides = SIDES.map((v) => { const r = el("input", { type: "radio", name: "rm-table", id: `rm-table-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { apply("now", { packing: v }); update(); } }); return { v, r }; });
+    const tableSet = el("fieldset", { class: "rm-where rm-table" }, el("legend", null, W.table.legend), sides.map(({ v, r }) => el("label", { for: `rm-table-${v}`, class: "rm-choice" }, r, el("span", null, W.table[v]))));
     const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; st.guessed = false; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
+    // The visitor's list of where products stand: its field here, the rest in roomlist.js, loaded when a list is chosen.
+    const listFile = el("input", { type: "file", id: "rm-list-file", accept: ".csv,.txt,.tsv,.xlsx", class: "visually-hidden", "aria-describedby": "rm-list-help" }), listBox = el("div", { class: "rm-list-box", "aria-live": "polite" });
+    const listSet = ok && el("div", { class: "rm-list" }, el("label", { for: "rm-list-file", class: "rm-field-label" }, W.list.label), el("p", { class: "rm-hint", id: "rm-list-help" }, W.list.help), listFile,
+      el("label", { for: "rm-list-file", class: "button" }, W.list.choose), listBox);
+    listFile.addEventListener("change", () => {
+      const fl = listFile.files && listFile.files[0], E = globalThis.AskEngine, turn = ++listTurn, live = () => turn === listTurn;
+      listView = null; if (list) setList(null); // another file: the one before is no longer the room's
+      if (fl) beside(doc, "roomlist.js", "script").then(() => globalThis.AskRoomList.show(listBox, fl, { api, W, lang, lab, el, live, current: () => list && list.form,
+        read: o.readFile || (E && E.text) || ((x) => x.text()), onRemove: () => { listView = null; listFile.value = ""; } })).then((r) => { if (live()) listView = r; });
+    });
     const oneDay = el("p", { class: "rm-note" });
     const ready = readyOf(rc, st, ok).map(() => el("button", { type: "button", class: "rm-ready" }));
     ready.forEach((b, i) => b.addEventListener("click", () => { const r = readyOf(rc, st, ok)[i]; if (r.change) { open = true; st.change = { ...r.change }; update(); } }));
@@ -662,17 +713,16 @@
     // Too few places for the file: the smallest change as a button, and the people button waits for it (said why).
     const makeRoom = el("button", { type: "button", class: "rm-makeroom secondary" }), peopleShort = p("rm-people-short");
     makeRoom.addEventListener("click", () => { const f = drawn && drawn.now.fix; if (f) { apply("now", f.set); update(null); } });
-    const stage = el("div", { class: "rm-stage" }, el("div", { class: "rm-stage-bar" }, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, unitButtons)), el("div", { class: "rm-drawings" }, fig.now.node, fig.then.node));
+    const stage = el("div", { class: "rm-stage" }, el("div", { class: "rm-stage-bar" }, floorP, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, unitButtons)), el("div", { class: "rm-drawings" }, fig.now.node, fig.then.node));
     const stepOf = (n, head, ...kids) => el("section", { class: "rm-stepbox", "aria-labelledby": `rm-step${n}` }, el("h3", { id: `rm-step${n}` }, head), ...kids);
 
-    // The drawing first, and it stays: on a phone at the top of the screen while the numbers go by below it (its notes after
-    // the steps); where the part is wide (a container query in room.css) at the right, beside the three steps, its notes under it.
+    // The drawing first: on a phone it stays at the top, its notes after the steps; where there is room (room.css) at the right.
     element.replaceChildren(el("section", { class: "rm", "aria-labelledby": "rm-head" },
       el("h2", { id: "rm-head" }, W.head), intro, note,
-      el("div", { class: "rm-body" }, el("div", { class: "rm-side" }, stage, el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)),
+      el("div", { class: "rm-body" }, el("div", { class: "rm-side" }, stage, el("div", { class: "rm-small" }, shadesP, key, countedP, cannotP)),
         el("div", { class: "rm-steps" },
-          stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay),
-          stepOf(2, W.steps.carry, carrySet, paceBox),
+          stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay, listSet),
+          stepOf(2, W.steps.carry, carrySet, paceBox, tableSet),
           // Step 3 is the answer: what the room holds and walks in two lines, then the question of the people it needs.
           stepOf(3, W.steps.answer, fitP, makeRoom, roundP, people && peopleShort, people && o.beforePeople, people),
           el("section", { class: "rm-stepbox rm-whatif-box" }, toggle, panel)))));
@@ -696,17 +746,22 @@
     }
     function apply(which, v) {
       if (which === "now") { Object.assign(st.now, v); for (const k of Object.keys(v)) if (st.change[k] === st.now[k]) delete st.change[k]; st.guessed = false; }
-      else for (const [k, x] of Object.entries(v)) { if (x === st.now[k]) delete st.change[k]; else st.change[k] = x; }
+      else { if (st.change.packing) delete st.change.packing; for (const [k, x] of Object.entries(v)) { if (x === st.now[k]) delete st.change[k]; else st.change[k] = x; } } // one at a time: a shelf changed drops a table moved
     }
     function payload() {
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
       // guessed: the form's own first room for the file, until a number of it is changed (or the address had a room)
-      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed, thenWhere: s.change.products || null };
+      const used = !!listOn(lab, lwOf(), s.now);
+      // then.roomNow: people place the products in the room now (its rule, or the list) and carry them into the changed room as
+      // the rooms tool does, with the room now's seconds a pick (question.js); the list goes with both rooms
+      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), ...(used && { list: list.form.where }), then: t && { ...t, carry: s.now.carry ?? null, pace: s.now.pace ?? null,
+        roomNow: { ...formOf(rc, s.now), ...(s.where && s.where !== "unknown" && { products: s.where }) } }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed && !used, thenWhere: s.change.products || null };
     }
 
     function update(typing) {
-      const s = live(), m = modelOf(lab, W, lang, s, file), w = lab.roomWords.words(lang), L = limitsOf(rc);
+      const s = live(), m = modelOf(lab, W, lang, s, file, lwOf()), w = lab.roomWords.words(lang), L = limitsOf(rc);
       intro.textContent = m.intro; note.textContent = m.note || ""; cannotP.textContent = m.cannot; countedP.textContent = ok ? m.counted : "";
+      if (listView) listView();
       for (const b of unitButtons) b.setAttribute("aria-pressed", String(b.getAttribute("data-unit") === st.unit));
       for (const u of units) u.textContent = ` (${st.unit === "ft" ? "ft" : "m"})`;
       for (const which of ["now", "then"]) for (const k of KEYS) {
@@ -719,6 +774,7 @@
       toggle.setAttribute("aria-expanded", String(open));
       stage.setAttribute("class", `rm-stage${open ? " rm-two" : ""}`);
       for (const { v, r } of where) r.checked = st.where === v;
+      for (const { v, r } of sides) r.checked = m.packing === v;
       m.carry.choices.forEach((c, i) => {
         carry[i].r.checked = otherOn ? c.id === "other" : c.checked && c.id !== "other";
         carry[i].more.textContent = [c.holds, c.orders].filter(Boolean).join(", ");
@@ -748,7 +804,7 @@
         f.node.setAttribute("class", `rm-figure${x.holds ? "" : " rm-short"}`);
       }
       drawn = m;
-      if (o.address && loc && hist && hist.replaceState) try { hist.replaceState(hist.state, "", searchWith(rc, loc.search, s) + (loc.hash || "")); } catch (_) { /* a page opened from a file may refuse */ }
+      if (o.address && loc && hist && hist.replaceState) try { hist.replaceState(hist.state, "", addressWith(rc, loc, s)); } catch (_) { /* a page opened from a file may refuse */ }
       if (o.onRoom) try { o.onRoom(payload()); } catch (_) { /* the page's own fault */ }
       askLine();
     }
@@ -768,16 +824,27 @@
           cancel = null;
           if (mine !== token) return done();
           let r;
-          try { r = lineOf(lab, lang, s, ok); } catch (e) { r = { kind: "error", text: W.countFailed(String(e && e.message || e)) }; }
-          if (mine === token) { line.textContent = r.text; line.setAttribute("class", `rm-line rm-${r.kind}`); lineNote.textContent = r.notCarried ? W.carry.notCounted(String(carryOf(rc, s.now))) : ""; }
+          try { r = lineOf(lab, lang, s, ok, lwOf()); } catch (e) { r = { kind: "error", text: W.countFailed(String(e && e.message || e)) }; }
+          if (mine === token) { line.textContent = lineSaid(W, r); line.setAttribute("class", `rm-line rm-${r.kind}`); lineNote.textContent = r.notCarried ? W.carry.notCounted(String(carryOf(rc, s.now))) : ""; }
           done();
         }, 150);
       });
     }
+    // The list's text (null: removed) and parts, numbering, columns as people take them -> listForm's answer; read, it fills the room.
+    function setList(text, settings = {}) {
+      list = null;
+      if (text !== null && ok) {
+        const f = lab.listForm(text, ok.items, settings), L = limitsOf(rc);
+        list = { form: f, lw: f.ok ? lab.listWhere(text, ok.items, settings) : null };
+        if (f.ok) { Object.assign(st.now, { aisles: clamp(f.room.aisles, L.aisles), bays: clamp(f.room.bays.taken, L.bays), levels: clamp(f.room.shelves, L.levels), perShelf: clamp(f.room.perShelf, L.perShelf) }); st.guessed = false; }
+      }
+      update(null);
+      return list && list.form;
+    }
     update(null);
-    api = { ready: true, state: () => JSON.parse(JSON.stringify(st)), open: () => open, whatIf: () => { open = true; update(null); }, payload, model: () => drawn, settle: () => settled, element };
+    api = { ready: true, state: () => JSON.parse(JSON.stringify(st)), open: () => open, whatIf: () => { open = true; update(null); }, payload, setList, model: () => drawn, settle: () => settled, element };
     return api;
   }
 
-  return { mount, unitOf, tripPath, roundOf, formOfRoom: formOf, guess, encode, decode, startState, searchWith, readOrders, countBoth, lineOf, readyOf, drawingOf, viewOf, modelOf, readValue, stepped, limitsOf, fitLine, maker };
+  return { mount, unitOf, tripPath, roundOf, formOfRoom: formOf, guess, encode, decode, startState, searchWith, addressWith, readOrders, countBoth, lineOf, lineSaid, readyOf, drawingOf, viewOf, modelOf, readValue, stepped, limitsOf, fitLine, maker };
 });

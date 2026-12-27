@@ -1,11 +1,12 @@
 "use strict";
 // Run against npm start. Stub clipboard writes so the user's clipboard stays intact.
 const assert = require("node:assert/strict");
+const { simulator } = require("./addresses");
 const { launch } = require("./cdp");
 const depotUrl = require("./depotUrl");
 
 async function run() {
-  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/").href;
+  const url = simulator("http://localhost:3001/").href;
   const browser = await launch({ bundleOrigin: url });
   const { send, ev, waitFor } = browser;
   try {

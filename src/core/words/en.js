@@ -54,6 +54,7 @@ module.exports = {
   "page.cover.loading": "Loading…",
   "page.load.failed": "The warehouse could not be loaded.",
   "page.cover.first": "Opening the warehouse…",
+  "page.nowebgl": "This device cannot show 3D, so the warehouse cannot open here. You can still put your orders in:",
   "welcome.line": "One day of a shoe warehouse ({date}): {pickers} pickers, {packers} packers, {orders} orders.",
   "welcome.note": "Real orders and building from a public dataset. The stock on the shelves is made up.",
   "welcome.still": "Motion is off on this device (reduced motion), so the day stands still. Press Play to watch.",
@@ -108,7 +109,7 @@ module.exports = {
   "room.clock": "Time {clock}",
   "room.minute": "Minute {min}",
   "room.done": "The try's end",
-  "page.title": "WMS · Warehouse operations monitor",
+  "page.title": "3D WMS Simulator",
 
   // legend
   "legend.coverage": "{picked} pick lines in total; {missing} of them ({pct}%) and {ids} layout IDs have no coordinates.",
@@ -142,8 +143,9 @@ module.exports = {
   "lang.switch.confirm": "Changing the language reloads the page, and the run starts again from the beginning. Continue?",
 
   // home
-  "home.title": "Warehouse simulator",
-  "home.tagline": "Research simulation",
+  "brand.short": "3D WMS",
+  "brand.full": "3D WMS Simulator",
+  "home.tagline": "Footwear warehouse simulation",
   "home.heading": "Choose a warehouse",
   "home.search": "Search",
   "home.search.placeholder": "Warehouse code or storage method",
@@ -155,7 +157,7 @@ module.exports = {
   "home.preview.alt": "The simulator's view of racks, picking aisles, packing benches and docks",
   "home.preview.title": "Footwear warehouse",
   "home.preview.text": "It uses public order and layout data with synthetic stock. Choose a storage method in the list to open that warehouse.",
-  "home.ask": "How many pickers do you need?",
+  "nav.orders": "My orders",
 
   // ws
   "ws.state.ready": "Ready",

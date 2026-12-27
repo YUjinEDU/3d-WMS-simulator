@@ -7,6 +7,7 @@ import { exportRows } from "./csv";
 import { bundle } from "../session/findings";
 import { t, getLang, has } from "../words";
 import { switchButton } from "../words/dom";
+import { peopleAddress } from "../people";
 
 function element(tag,label) {
   const el=document.createElement(tag);
@@ -32,7 +33,7 @@ export function bindMonitor(w,panel) {
   el.innerHTML=`
     <header class="wm_header">
       <button data-tree title="${t("mon.menu.tip")}" aria-expanded="true">☰</button>
-      <b>WMS</b>
+      <b><i class="full">${t("brand.full")}</i><i class="short">${t("brand.short")}</i></b>
       <div class="wm_tabs" role="navigation" aria-label="${t("mon.shortcuts")}">
         <button data-tab="scene">${t("mon.scene")}</button><button data-tab="floor">${t("mon.floor")}</button>
         ${Object.entries(groups).map(([k,[name]])=>'<button data-group="'+k+'">'+name+'</button>').join("")}
@@ -40,6 +41,7 @@ export function bindMonitor(w,panel) {
       <span data-depot></span>
       <button data-mobile>${t("mon.mobile")}</button>
       <button data-home>${t("mon.home")}</button>
+      <a data-orders href="${peopleAddress()}">${t("nav.orders")}</a>
       <button data-terminal title="${t("mon.pda.tip")}">PDA</button>
       <button data-sessions>${t("ws.session")}</button>
       <button data-view-all>${t("mon.enlarge")}</button>

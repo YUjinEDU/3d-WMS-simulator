@@ -7,8 +7,7 @@
   else (root.ASK_WORDS = root.ASK_WORDS || {}).en = words;
 })(this, {
   lang: "en", other: "ko", otherName: "한국어", otherLabel: "Read this page in Korean",
-  title: "How many pickers do you need?",
-  tagline: "Give it a day of your orders. It plays the day through with 1 to 8 pickers and shows when the last order is packed.",
+  title: "My orders", name: "3D WMS Simulator", home: "3D warehouse",
   skip: "Skip to the answer",
 
   exampleLabel: "Example: one day of a shoe warehouse, 12 January 2023, 1,574 pairs in 208 orders",
@@ -39,12 +38,9 @@
   tableCaption: "The same numbers as a table",
   caution: "This is not your warehouse: read the differences between crew sizes, not the exact times.",
   cautionRoom: "This is your room on a few guesses: read the differences between crew sizes as firmer than the times.",
-  moreHead: "About this answer",
 
-  assumedHead: "What was assumed",
+  assumedHead: "What it assumes, and its limits",
   notCoveredHead: "What this answer does not cover",
-  moreAssumed: (n) => `${n} more, that change the answer less`,
-  moreNotCovered: (n) => `${n} things, most of them said above`,
   notCovered: [
     "Your own warehouse, unless you describe it under \"Your warehouse\": without it the answer plays the shoe warehouse of the example.",
     "Shifts and people arriving late: everyone is there from the first order to the last. Pickers' breaks are in (see what was assumed); packers' breaks are not.",
@@ -62,8 +58,6 @@
   ],
   problemsHead: "Tries that went wrong (kept, not averaged away)",
 
-  yoursHead: "Try your own orders and warehouse",
-  stepOrders: "Your orders",
   // step 2 (page.js roomLine): which room the answer plays, and the button that opens the form
   roomStep: {
     head: "Your warehouse",
@@ -76,19 +70,20 @@
     change: "Change your warehouse",
     close: "Close the form",
     notLoaded: "The room form did not load; reload the page.",
-    deadlineHint: "A clock time such as 15:00. Without it the answer can only list the crews and when each finishes.",
+    deadlineHint: "A clock time such as 15:00. Without it the answer compares crews and says when each finishes.",
   },
-  yoursIntro: "An export from your shop or warehouse system, as CSV or Excel: one row per order line, with an order number and a product code (SKU). A time and a quantity column help, but are not needed.",
-  privacy: "Your file stays on your computer: it is read in this page and sent nowhere.",
+  help: "CSV or Excel, one row per order line with an order number and a product code. It is read in this page and sent nowhere.",
   standInNote: "This version of the page plays through only its own example files. Playing your own file through in the page comes in the next version.",
   drop: "Drop your order file here",
   choose: "Choose a file",
-  pasteLabel: "Or paste rows, with the header line",
+  pasteOpen: "Paste rows instead",
+  pasteLabel: "Rows, with the header line",
   pasteRun: "Use the pasted rows",
   deadlineLabel: "Every order packed by (optional)",
   deadlineHint: "A clock time such as 15:00",
+  deadlineExample: "e.g. 15:00",
   deadlineBad: (t) => `"${t}" is not a clock time like 15:00.`,
-  exampleFile: "Download the example file, to see what a file looks like",
+  exampleFile: "Download the example file",
 
   reading: (name) => `Reading ${name} …`,
   running: "Playing the day through with different crew sizes …",
@@ -121,7 +116,7 @@
   columnKeep: "– as read –",
   columnsRun: "Use these columns",
   columnsSame: "Choose an order and a product column, each a different one.",
-  readAs: (pairs, example) => `${example ? "The example's" : "Your"} file was read as: ${pairs.map(([field, column]) => `${field.toLowerCase()} = "${column}"`).join(", ")}.`,
+  readAs: (pairs) => `Your file was read as: ${pairs.map(([field, column]) => `${field.toLowerCase()} = "${column}"`).join(", ")}.`,
   readFix: "Read a column wrongly? Choose the columns yourself",
   askHead: "Which column is it?",
   askIntro: "The reader is not sure about a column of your file. Choose the one that is meant; the day is then played through.",
@@ -152,17 +147,10 @@
   whyShowHint: "Opens the 3D warehouse at the minute most of these orders wait.",
   whyAssumed: "What this answer assumed",
 
-  shelvesHead: "What if I move my shelves?",
-  shelvesText: "Under \"Your warehouse\" your room as it is stands beside the room you would change, on your own orders. It says whether everything fits and how far people walk, and its button plays the day in your room.",
-  shelvesOpen: "Try a change",
-  watchHead: "Watch it in 3D",
-  watchText: "The 3D warehouse shows pickers, aisles and packing as they move, at work from the moment it opens.",
   watchDay: "Watch this day in 3D",
-  watchWhat: "Plays one try of the answer above in the shoe warehouse, with the crew the answer names. The day stays in this browser: nothing is sent.",
   watchBusy: "Getting the day ready…",
   watchBlocked: "This browser did not keep the day for the 3D page (site data is switched off or full). The answer stays here: allow site data or free some space, then press the button again.",
   watchFailed: (why) => `This day could not be made ready for the 3D page (${why}).`,
-  watchLink: "Open the 3D warehouse",
 
   wordsHead: "Words used here",
   glossary: [

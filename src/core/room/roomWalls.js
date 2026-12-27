@@ -1,4 +1,5 @@
 "use strict";
+const { FOLD_TABLE_MARGIN, FOLD_WAIT_MARGIN } = require("../sim/floorPlan");
 // The walls of the visitor's room in 3D (docs/design/room-in-3d.md, "Scene"): the form's drawing, widened only by what the crew uses.
 
 /**
@@ -12,7 +13,8 @@
  */
 function wallsOf(f, pickers) {
   const z0 = Math.min(...f.racks.map((r) => r.z0)), z1 = Math.max(...f.racks.map((r) => r.z1));
-  const used = [...f.tables.slice(0, f.staffed).flatMap((t) => [t.z0 - 0.3, t.z1 + 0.3]), ...f.staging.slice(0, Math.max(1, pickers | 0)).flatMap((s) => [s.z - 0.6, s.z + 0.6])];
+  const used = [...f.tables.slice(0, f.staffed).flatMap((t) => [t.z0 - FOLD_TABLE_MARGIN, t.z1 + FOLD_TABLE_MARGIN]), ...f.staging.slice(0, Math.max(1, pickers | 0)).flatMap((s) => [s.z - FOLD_WAIT_MARGIN, s.z + FOLD_WAIT_MARGIN])];
+  // the margins are the fold's (floorPlan.js), so a crew the room holds (roomHolds) stands inside the drawing's walls
   const north = Math.min(z0, ...used), south = Math.max(z1, ...used);
   return { west: f.walls.west, east: f.walls.east, north, south, extra: +((south - north) - (z1 - z0)).toFixed(2) };
 }

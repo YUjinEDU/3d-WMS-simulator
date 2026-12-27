@@ -8,7 +8,9 @@
 //   3. the 3D page: the room's own scene, the answer's crew, the card; it moves; pictures from above, following a person and walking an
 //      aisle, at 1440 and 390 px in English and Korean; then the jump to the end, which must be the payload's: the try's last tick, its
 //      checkpoint (endOf matched) and the card's finish;
-//   4. the largest room the form takes (20 aisles of 30 m, 6 shelves, 40 to a shelf): what drawing it costs (draw calls, triangles, ms a frame).
+//   4. packing at an end of the front wall (packing=left; the form has no place for it): the answer made in Node, the 3D room with its
+//      tables in the left third, played to the payload's end;
+//   5. the largest room the form takes (20 aisles of 30 m, 6 shelves, 40 to a shelf): what drawing it costs (draw calls, triangles, ms a frame).
 // Pictures and facts.json into APPEARANCE_OUT/room3d (or scripts/e2e/out/room3d).
 // Run: node scripts/e2e/room3d.js   Env: BASE_URL (default http://localhost:3001/), CHROME_PATH, APPEARANCE_OUT, LAB_TEST_JOBS (Node's trials, default 2)
 const assert = require("node:assert/strict");
@@ -16,6 +18,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { launch } = require("./cdp");
+const { simulator, people, ON_SIMULATOR } = require("./addresses");
 
 const ROOT = path.join(__dirname, "../..");
 const OUT = path.join(process.env.APPEARANCE_OUT || path.join(__dirname, "out"), "room3d");
@@ -36,6 +39,8 @@ const ROOMS = [
   { name: "default", address: null },
   { name: "12aisles", address: "12-14.4-1.5-5-6-m-c24" },
 ];
+// Packing at the left end of the front wall: the film's room (scripts/e2e/film_room3d.js), which holds 6 pickers and 8 packers so.
+const END_ROOM = { name: "packing-left", address: "6-9.6-1.5-4-6-m", packing: "left" };
 // The room the answer was asked for (ctx.room: the rooms tool's values, lab/lib/rooms.js readRoom), as the form's address writes it.
 function addressOf(ctx) {
   const f = ctx.form, where = { "beside-packing": "b", fronts: "f", scattered: "s", "closed-up": "c" }[f.products];
@@ -50,7 +55,7 @@ function roomOf(address) {
 }
 
 async function run() {
-  const front = new URL(process.env.BASE_URL || "http://localhost:3001/"), base = new URL("3d/", front.href.endsWith("/") ? front : front.href + "/");
+  const front = people("http://localhost:3001/"), base = simulator("http://localhost:3001/");
   fs.mkdirSync(OUT, { recursive: true });
   const errors = [], facts = { rooms: {}, largest: null, notes: [] };
   const b = await launch({ bundleOrigin: base.origin, windowSize: "1440,900",
@@ -103,11 +108,20 @@ async function run() {
 
       // 2. the page's button in the room: one press from the answer to the 3D page, where the room is (step 3 at en 1440 checks its aisles)
       assert.ok(page.button, `${r.name}: no "Watch this day in 3D" under the answer in the room (${page.not})`);
+      const left = new URL(await ev("location.href")); // the answer page's address, the room behind its #
       await ev("document.querySelector('[data-watch-day]').click()");
-      await waitFor("location.pathname.endsWith('/3d/') && !!window.__room && window.__room.ready", 120000);
+      await waitFor(`${ON_SIMULATOR} && !!window.__room && window.__room.ready`, 120000);
       log.push(`${r.name}: the page's own button took the day to the 3D room`);
+      // "Back to the answer" is that address again, the room still behind the # (src/core/people.js; the answer page leaves it in the tab's session storage)
+      const back = new URL(await ev("document.querySelector('[data-day-back]').href"));
+      assert.deepEqual([back.pathname, back.hash], [left.pathname, left.hash], `${r.name}: "Back to the answer" is not the answer page's address (${back.href}, left ${left.href})`);
 
       const room3d = { address: page.address, answer: page.head, crew: [payload.scenario.pickers, payload.scenario.packers], endTick: payload.trial.endTick, minute: payload.trial.minute, shots: [] };
+      // the first visit as the button makes it: ms from the navigation to the first picture and to the first one that moved, bytes fetched
+      await waitFor("window.__room.timing && window.__room.timing.firstMoveMs !== null", 60000);
+      room3d.firstVisit = await read("__room.timing");
+      room3d.drawMs = await read("__room.drawMs(10)"); // a picture drawn to the end in CI's software WebGL, from above
+      log.push(`${r.name}: first picture ${room3d.firstVisit.firstPictureMs} ms, first move ${room3d.firstVisit.firstMoveMs} ms, ${(room3d.firstVisit.bytes / 1000).toFixed(0)} kB fetched`);
       for (const lang of ["en", "ko"]) for (const width of [1440, 390]) {
         const tag = `${r.name}-${lang}-${width}`;
         await size(width);
@@ -125,6 +139,10 @@ async function run() {
         else assert.match(seen.line, new RegExp(`피커 ${room3d.crew[0]}명`));
         const t0 = seen.facts.tick;
         await sleep(2500);
+        // it moves: CI's Chrome draws in software, a picture can take a second there, so a slow start is waited for (and written down)
+        const still = Date.now();
+        try { await waitFor(`__room.player.sim.tickCount > ${t0}`, 15000); } catch (e) { /* the assert says it */ }
+        if (Date.now() - still > 500) log.push(`${tag}: the first move after 2.5 s and ${((Date.now() - still) / 1000).toFixed(1)} s more`);
         const t1 = Number(await ev("__room.player.sim.tickCount"));
         assert.ok(t1 > t0, `${tag}: the day does not move (${t0} -> ${t1}); the page threw: ${errors.map((e) => String(e).split("\n").slice(0, 3).join(" / ")).join(" | ") || "nothing"}`);
         await ev("__room.jump(1200), true"); // twenty minutes in: people out in the aisles
@@ -132,11 +150,26 @@ async function run() {
         const over = await read("__room.facts()");
         room3d.fill = room3d.fill || {}; room3d.fill[tag] = over.fill; room3d.wider = over.wider;
         assert.ok(over.fill && (over.fill[0] >= 0.7 || over.fill[1] >= 0.8), `${tag}: from above the room takes only ${JSON.stringify(over.fill)} of the picture`);
-        await ev("__room.view('follow', 0), true"); await sleep(600);
-        await shot(`${tag}-follow`);
+        // following a person (docs/design/room-in-3d.md): one picture with somebody at the packing tables, one in the cross way in front of
+        // the shelves, one inside an aisle; the day stands still for the picture, so the person is still there when it is taken
+        room3d.follow = room3d.follow || {};
+        for (const zone of ["table", "cross", "aisle"]) {
+          let k = -1;
+          for (let i = 0; i < 120 && k < 0; i++) { k = (await read("__room.zones()")).indexOf(zone); if (k < 0) await ev("__room.jump(6), true"); }
+          if (k < 0) { log.push(`${tag}: nobody ${zone === "table" ? "at the tables" : zone === "cross" ? "in the cross way" : "in an aisle"} for 12 minutes of the day`); continue; }
+          await ev(`__room.pause(true), __room.view('follow', ${k}), true`); await sleep(400);
+          await shot(`${tag}-follow-${zone}`); room3d.shots.push(`${tag}-follow-${zone}`);
+          const fol = await read("__room.facts()");
+          room3d.follow[`${tag}-${zone}`] = { who: k, gap: fol.followGap, clear: fol.followClear, zone: fol.followZone };
+          // near enough to see the hands, and the person and the label over the head below the header and the card (at 390 px the card covered them, run 52080260045)
+          assert.ok(fol.followGap !== null && fol.followGap < 6, `${tag}: following, the camera is ${fol.followGap} m from the person`);
+          assert.ok(fol.followClear !== null && fol.followClear > 0, `${tag}: following, the label over the person is ${fol.followClear} px under the header or the card`);
+          await ev("__room.pause(false), true");
+        }
         // the camera keeps up with the person it follows while the day plays at 20 times (8 % a frame left it metres behind)
+        await ev("__room.view('follow', 0), true"); await sleep(600);
         const gap = await read("__room.facts().followGap");
-        assert.ok(gap !== null && gap < 6, `${tag}: following, the camera is ${gap} m from the person`);
+        assert.ok(gap !== null && gap < 6, `${tag}: following while the day plays, the camera is ${gap} m from the person`);
         await ev(`__room.view('aisle', ${Math.floor(seen.facts.room.aisles / 2)}), true`); await sleep(1500);
         await shot(`${tag}-aisle`);
         await ev("__room.view('over'), true");
@@ -161,7 +194,34 @@ async function run() {
       facts.rooms[r.name] = room3d;
     }
 
-    // 4. the largest room: what drawing it costs
+    // 4. packing at an end of the front wall (command line only: the form draws it in the middle), the answer made in Node as the page's
+    //    button makes it, then the 3D room: the tables in the left third, the answer's crew, the end equal to the payload's
+    await size(1440);
+    {
+      const races = [], room = { ...roomOf(END_ROOM.address), packing: END_ROOM.packing };
+      const answer = await PEOPLE.run({ file: EXAMPLE, room }, { baseDir: ROOT, jobs: JOBS, onRace: (i, x) => { races[i] = x; } });
+      const text = await watchDay({ race: races[0], answer, versions, runTrials: async (list) => ({ records: list.map((f) => runJob(f.job, f.inputs)) }) });
+      const payload = JSON.parse(text), crew = [payload.scenario.pickers, payload.scenario.packers];
+      assert.equal(payload.floor.packing, "front-" + END_ROOM.packing, "the payload says where packing stands");
+      await handOver("en", text);
+      const seen = await read("__room.facts()");
+      assert.equal(seen.room.packing, "front-" + END_ROOM.packing);
+      assert.deepEqual([seen.crew.pickers, seen.crew.packers], crew);
+      assert.equal(seen.tables.length, crew[1], "one table for each packer");
+      assert.ok(seen.tables.every((z) => z < 1 / 3), `packing at the left: the tables stand at ${JSON.stringify(seen.tables)} of the room's width`);
+      await ev("__room.jump(1200), true"); await shot(`${END_ROOM.name}-en-1440-over`);
+      for (let i = 0; i < 200 && !(await ev("!!__room.end")); i++) await ev("__room.jump(1800), true");
+      const end = await read("({ end: __room.end, tick: __room.player.sim.tickCount, facts: __room.facts() })");
+      assert.ok(end.end && end.end.matched, `${END_ROOM.name}: the 3D room did not end where the answer's try ended`);
+      assert.equal(end.tick, payload.trial.endTick);
+      await shot(`${END_ROOM.name}-en-1440-end`);
+      facts.rooms[END_ROOM.name] = { address: END_ROOM.address, packing: seen.room.packing, answer: answer.text.split("\n").find((l) => /picker/.test(l)) || null, crew, tables: seen.tables, endTick: end.tick,
+        "end-en": { tick: end.tick, clock: end.end.clock, minute: end.end.minute, drawCalls: end.facts.drawCalls, triangles: end.facts.triangles } };
+      log.push(`${END_ROOM.name}: room ${END_ROOM.address} packing ${END_ROOM.packing}, crew ${crew.join("+")}, tables at ${seen.tables.join(", ")} of the width, end at tick ${end.tick}, matched`);
+      await ev("__room.stop(), true");
+    }
+
+    // 5. the largest room: what drawing it costs
     await size(1440);
     const big = { aisles: 20, aisleLengthM: 30, aisleWidthM: 2.4, levels: 6, productsPerShelf: 40 };
     const q = open(readTextInfo(EXAMPLE, ROOT), { file: EXAMPLE, room: big }, null), day = q.forDay(q.asks[0]);
@@ -171,18 +231,21 @@ async function run() {
     const record = runJob(job, inputs), { warehouse } = floor(job, inputs);
     const bigText = makeDay({ job, inputs, orders: ownOrders(job, inputs, warehouse), record, versions, origin: day.origin });
     await handOver("en", bigText);
+    await waitFor("window.__room.timing && window.__room.timing.firstMoveMs !== null", 60000);
+    const bigVisit = await read("__room.timing");
     await ev("__room.jump(1200), true");
     const cost = await read(`(() => { const r = __room.renderer, t0 = performance.now(); for (let i = 0; i < 30; i++) __room.view('over'); const ms = (performance.now() - t0) / 30; return { ...__room.facts(), msPerFrame: +ms.toFixed(1) }; })()`);
+    cost.drawMs = await read("__room.drawMs(5)");
     await shot("largest-en-1440-over");
     await ev("__room.view('aisle', 10), true"); await sleep(1200); await shot("largest-en-1440-aisle");
-    facts.largest = { room: cost.room, shelves: cost.shelves, products: cost.products, boxes: cost.boxes, drawCalls: cost.drawCalls, triangles: cost.triangles, msPerFrame: cost.msPerFrame, payloadKB: +(bigText.length / 1000).toFixed(1) };
+    facts.largest = { room: cost.room, shelves: cost.shelves, products: cost.products, boxes: cost.boxes, drawCalls: cost.drawCalls, triangles: cost.triangles, msPerFrame: cost.msPerFrame, drawMs: cost.drawMs, firstVisit: bigVisit, payloadKB: +(bigText.length / 1000).toFixed(1) };
     log.push(`largest: ${JSON.stringify(facts.largest)}`);
     facts.notes.push("msPerFrame: CI's Chrome without a GPU (software WebGL), 30 renders of the view from above; a visitor's GPU draws it far faster.");
 
     for (const e of errors) assert.fail("exception: " + String(e).split("\n")[0]);
     fs.writeFileSync(path.join(OUT, "facts.json"), JSON.stringify(facts, null, 1));
     console.log(log.join("\n"));
-    console.log("room in 3D: the form's room, the answer, the button (or its steps), the 3D room playing the answer's try, the end equal to the payload's; three rooms, two languages, 1440 and 390; the largest room's cost");
+    console.log("room in 3D: the form's room, the answer, the button (or its steps), the 3D room playing the answer's try, the end equal to the payload's; three rooms, two languages, 1440 and 390; packing at the left end; the largest room's cost");
   } finally { await b.close(); }
 }
 run().catch((e) => { console.error(e); process.exit(1); });

@@ -19,10 +19,11 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
+const { PATHS } = require("./addresses");
 const ROOT = path.resolve(__dirname, "../..");
 // Everything the film relies on in the page. When the page changes, change it here.
 const PAGE = {
-  path: "/",                                             // the answer page under dist/: the home page since the front door (the old /ask/ forwards)
+  path: PATHS.people,                                    // the people page under dist/ ("My orders"; the simulator is the root)
   query: (lang) => `?lang=${lang}`,
   ready: "!!document.querySelector('[data-ready]')",     // page.js sets data-ready once the state the address asks for is drawn
   drop: "#ask-drop",                                     // the drop zone: dragenter/dragover/drop with a DataTransfer
@@ -145,7 +146,8 @@ async function record() {
       await send("Page.navigate", { url: url + PAGE.path + PAGE.query(lang) });
       await waitFor(`document.readyState === 'complete' && ${PAGE.ready}`, 30000);
       await ev("document.fonts.ready.then(() => true)");
-      if (!(await ev("!!window.AskEngine"))) throw Error("the page has no engine (dist/ask/engine.js did not load)");
+      // the engine loads once the page is drawn (page.js ready), so it may come a moment after data-ready
+      try { await waitFor("!!window.AskEngine", 30000); } catch (e) { throw Error("the page has no engine (dist/ask/engine.js did not load)"); }
       // The engine's own promise tells when the answer is final; its progress, when trials end.
       await ev(`(() => { const e = window.AskEngine, ask = e.ask; window.__film = { final: null, trials: 0 };
         e.ask = (f, o, p) => ask(f, o, (d, x) => { window.__film.trials = d; if (p) p(d, x); }).then((a) => { window.__film.final = performance.now(); window.__film.answer = a && a.answer; return a; }); return true; })()`);

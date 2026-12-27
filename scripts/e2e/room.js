@@ -27,6 +27,8 @@ const { rows, csv } = require("../../src/ask/make/footwear_csv");
 const HOSTILE = ['<img src=x onerror="document.title=1">', "<script>document.title=2</script>", '<svg onload="document.title=3">'];
 const FILES = {
   example: fs.readFileSync(path.join(ROOT, "src/ask/examples/footwear-2023-01-12.csv"), "utf8"),
+  // a web shop of two days and its list of where products stand (the list goes in the form's list field: list:places)
+  webshop: fs.readFileSync(path.join(ROOT, "lab/samples/people/webshop.csv"), "utf8"), places: fs.readFileSync(path.join(ROOT, "lab/samples/people/webshop_places.csv"), "utf8"),
   week: csv(rows(["2023-01-09", "2023-01-10", "2023-01-11", "2023-01-12", "2023-01-13"]).list),
   // A candle shop in a garage (src/ask/make/candles_csv.js): a made-up web shop before Christmas, 65 products, 5 days of 158 to 236 orders.
   candles: require("../../src/ask/make/candles_csv").csv(),
@@ -72,11 +74,15 @@ const STATES = [
   ["ko-week", "?file=week&lang=ko", "where:beside-packing ready:1", "some"],
   ["candles", "?file=candles&room=4-3.6-1.2-3-6-m-u", null, "all"],
   ["candles-whatif", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:1", "some"],
-  ["candles-sellers", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:2", "all"], // the README's third question (its film: docs/img/film/page-whatif-*)
+  ["candles-sellers", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:2", "all"], // the README's third question
   ["candles-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", null, "all"], // the Korean README's room picture
   ["candles-sellers-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", "ready:2", "all"], // and its changed room
   ["candles-guess", "?file=candles", "carry:basket", "some"],
   ["example-pace", "?file=example", "carry:cart pace:400", "some"],
+  ["example-table", "?file=example", "table:left", "some"],
+  ["example-table-moved", "?file=example", "ready:3", "some"],
+  ["webshop-list", "?file=webshop", "list:places", "some"],
+  ["ko-webshop-list", "?file=webshop&lang=ko", "list:places", "some"],
   ["us", "?file=example&locale=en-US", null, "narrow"],
   ["hostile", `?file=hostile&room=${encodeURIComponent(HOSTILE[0])}&then=${encodeURIComponent(HOSTILE[1])}`, null, "narrow"],
 ];
@@ -110,13 +116,16 @@ else (async () => {
     };
     const click = (selector) => ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); if (!b || b.disabled) return false; b.click(); return true; })()`);
     // typed without focus: a focused field is scrolled under the sticky drawing on a phone, and the state is shot from the top
+    // a list file chosen in the list's field, as a visitor chooses one (fetched from this server, given to the input)
+    const listIn = async (name) => (await ev(`(async () => { const i = document.getElementById('rm-list-file'); if (!i) return false; const t = await (await fetch('files/${name}.csv')).text();
+      const d = new DataTransfer(); d.items.add(new File([t], '${name}.csv', { type: 'text/csv' })); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`)) && waitFor("!!document.querySelector('.rm-list-remove')", 20000).then(() => true);
     const typeIn = (id, v) => ev(`(() => { const i = document.getElementById(${JSON.stringify(id)}); if (!i) return false; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     const act = async (todo) => {
       for (const a of (todo || "").split(" ").filter(Boolean)) {
         const [k, v] = a.split(":");
         if ((k === "ready" || k === "whatif") && await ev("document.querySelector('.rm-whatif').getAttribute('aria-expanded') !== 'true'")) await click(".rm-whatif");
         const done = k === "ready" ? await click(`.rm-readies .rm-ready:nth-of-type(${+v + 1})`) : k === "where" ? await click(`#rm-where-${v}`) : k === "unit" ? await click(`.rm-unit-choice[data-unit="${v}"]`)
-          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "pace" ? await typeIn("rm-pace", v) : k === "whatif";
+          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "pace" ? await typeIn("rm-pace", v) : k === "table" ? await click(`#rm-table-${v}`) : k === "list" ? await listIn(v) : k === "whatif";
         assert.ok(done, `${a}: nothing to press`);
         await waitFor(settled, 20000);
       }
@@ -226,7 +235,7 @@ else (async () => {
     // Hostile address: ignored, said, and the guess shown; nothing of it in the page.
     await open(STATES.find((s) => s[0] === "hostile")[1], 360, "light");
     assert.ok(await ev("!document.body.textContent.includes('<img') && !document.body.textContent.includes('<script') && /could not be read/.test(document.body.textContent)"), "hostile address: shown or not said");
-    assert.ok(await ev("/[?&]room=\\d/.test(location.search) && !/%3C|</.test(location.search)"), `hostile address: the address was not replaced by the room (${await ev("location.search")})`);
+    assert.ok(await ev("/[#&]room=\\d/.test(location.hash) && !/room=/.test(location.search) && !/%3C|</.test(location.search + location.hash)"), `hostile address: the address was not replaced by the room (${await ev("location.search")})`);
 
     // + and - move the drawing and the address; the second room follows the first while it is unchanged.
     await open("?file=example", 1440, "light");
@@ -238,7 +247,7 @@ else (async () => {
     const after = await faces(), [a0, a1] = [before, after].map((x) => +x.split(" ")[0]);
     assert.equal(a1 - a0, 2 * bays, `aisles +: ${before} -> ${after} shelf faces`);
     assert.equal(after.split(" ")[0], after.split(" ")[1], "aisles +: the second room did not follow the first");
-    assert.ok(await ev("new URLSearchParams(location.search).get('room').startsWith(document.getElementById('rm-now-aisles').value + '-')"), "aisles +: the address does not hold the room");
+    assert.ok(await ev("new URLSearchParams(location.hash.slice(1)).get('room').startsWith(document.getElementById('rm-now-aisles').value + '-')"), "aisles +: the address does not hold the room");
     // A length typed in feet is counted in whole shelf bays and said back so.
     await click('.rm-unit-choice[data-unit="ft"]'); await waitFor(settled, 20000);
     await ev("(() => { const i = document.getElementById('rm-now-length'); i.focus(); i.value = '40'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
@@ -247,15 +256,15 @@ else (async () => {
     // A ready change fills the second room in and the line of the rooms tool comes; the first room is left as it is.
     await click(".rm-readies .rm-ready:nth-of-type(2)"); await waitFor(settled, 20000);
     assert.ok(await ev("/wide instead of/.test(document.querySelector('.rm-line').textContent) && document.querySelector('.rm-readies .rm-ready:nth-of-type(2)').getAttribute('aria-pressed') === 'true'"), "wider aisles: no line, or not pressed");
-    assert.ok(await ev("document.getElementById('rm-then-width').value !== document.getElementById('rm-now-width').value && new URLSearchParams(location.search).has('then')"), "wider aisles: the second room or the address did not change");
+    assert.ok(await ev("document.getElementById('rm-then-width').value !== document.getElementById('rm-now-width').value && new URLSearchParams(location.hash.slice(1)).has('then')"), "wider aisles: the second room or the address did not change");
     // How fast people pick: the room's own as the placeholder; typed, in the address, and the drawing does not move with it.
     const plan = () => ev("[...document.querySelectorAll('svg.rm-plan')].map((s) => s.outerHTML).join('')"), drawnBefore = await plan();
     assert.ok(await ev("/^about \\d+ here$/.test(document.getElementById('rm-pace').placeholder)"), `pace: the placeholder is "${await ev("document.getElementById('rm-pace').placeholder")}"`);
     await typeIn("rm-pace", "90"); await waitFor(settled, 20000);
-    assert.ok(await ev("/-p90$/.test(new URLSearchParams(location.search).get('room'))"), "pace: not in the address");
+    assert.ok(await ev("/-p90$/.test(new URLSearchParams(location.hash.slice(1)).get('room'))"), "pace: not in the address");
     assert.equal(await plan(), drawnBefore, "pace: the drawing changed with it");
-    // The address alone gives the same rooms again (sent to a colleague).
-    const sent = await ev("location.search"), line = await ev("document.querySelector('.rm-line').textContent");
+    // The address alone gives the same rooms again (sent to a colleague): the room behind the #, the rest in the query.
+    const sent = await ev("location.search + location.hash"), line = await ev("document.querySelector('.rm-line').textContent");
     await open(sent, 1440, "light");
     assert.equal(await ev("document.querySelector('.rm-line').textContent"), line, "the address does not give the same rooms again");
     assert.equal(await ev("document.getElementById('rm-pace').value"), "90", "the address does not give the pace again");

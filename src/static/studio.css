@@ -9,7 +9,6 @@ body { font:14px/1.45 "Pretendard Variable","Segoe UI","Malgun Gothic",sans-seri
 .footwear :focus-visible, .studio_home :focus-visible { outline:2px solid #747471; outline-offset:-2px; }
 .wm_header { display:flex; position:fixed; z-index:7; inset:0 0 auto; height:52px; padding:0 18px; background:#fff; color:var(--ink); border-bottom:1px solid #bdbdb9; align-items:center; gap:12px; }
 
-.wm_header strong { font-size:15px; font-weight:600; padding-left:14px; border-left:1px solid #91918e; }
 .wm_header span { margin-left:auto; }
 .wm_header a.home_ask { color:inherit; font-weight:550; text-decoration:underline; text-underline-offset:3px; white-space:nowrap; }
 .wm_header button { background:transparent; color:white; border-color:#747471; }
@@ -123,7 +122,6 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 .wm_lines button,.wm_links button { color:#565653; }
 @media(max-width:1100px) {
   .wm_header { gap:8px; }
-  .wm_header strong { padding-left:8px; }
   .wm_query input[type=search] { width:130px; }
   .wm_header span { max-width:210px; }
   .studio_home { grid-template-columns:1fr; }
@@ -139,7 +137,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 @media(max-width:720px) {
   .wm_monitor [data-mobile] { display:block; }
   .wm_header { padding:0 5px; gap:5px; }
-  .wm_header strong,.wm_header [data-home] { display:none; }
+  .wm_header [data-home] { display:none; }
   .wm_header button { font-size:11px; padding:4px; }
   .studio_intro { padding:12px; }
   #SceneDepotSelection { padding:80px 8px 8px; }
@@ -156,13 +154,23 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 
 /* Work tabs and document view */
 
-.wm_header b { display:flex; align-items:center; gap:7px; font-size:20px; font-weight:850; letter-spacing:-.65px; margin-right:10px; }
+.wm_header b { display:flex; align-items:center; gap:7px; font-size:20px; font-weight:850; letter-spacing:-.65px; margin-right:10px; white-space:nowrap; }
+/* The wordmark, one for both headers (the list's in index.html, the simulator's in Monitor.js): the full name where there is room for it with the longest words (English): from 1280 px, and from
+   800 to 1100 px, where the tabs are gone; "3D WMS" between and below; the mark alone on a phone. <i>, not <span>: the header's spans are its flexible notes. */
+.wm_header b i { font-style:normal; }
+.wm_header b .short { display:none; }
+@media(max-width:1279px) { .wm_header b .full { display:none; } .wm_header b .short { display:inline; } }
+@media(min-width:800px) and (max-width:1100px) { .wm_header b .full { display:inline; } .wm_header b .short { display:none; } }
+@media(max-width:480px) { .wm_header b .short { display:none; } }
 .wm_header b::before { content:""; width:21px; height:20px; background:linear-gradient(to right,transparent 29%,white 29% 36%,transparent 36% 64%,white 64% 71%,transparent 71%),linear-gradient(to top,#373834 45%,transparent 45% 54%,#373834 54%); clip-path:polygon(0 54%,36% 54%,36% 0,100% 0,100% 100%,0 100%); }
-.wm_header strong { font-size:14px; border-color:var(--edge); }
 .wm_header span { color:#696965; font-size:12px; }
 .wm_header button { color:inherit; border:0; padding:6px; white-space:nowrap; font-weight:550; }
 .wm_header button[data-tree] { font-size:17px; }
 .wm_header [data-sessions] { border-left:1px solid var(--edge); padding-left:16px; border-radius:0; }
+.no_webgl { max-width:34rem; margin:18vh auto 0; padding:0 1.2rem; font:16px/1.6 "Pretendard Variable",system-ui,sans-serif; color:#262724; }
+.no_webgl a { color:#ad3906; font-weight:600; }
+.wm_header a[data-orders] { color:inherit; padding:6px; white-space:nowrap; font-weight:550; text-decoration:none; }
+.wm_header a[data-orders]:hover { text-decoration:underline; text-underline-offset:3px; }
 .wm_tabs { display:flex; height:100%; align-items:stretch; }
 .wm_tabs button[data-tab] { position:relative; font-size:14px; font-weight:550; padding:0 clamp(9px,1vw,21px); border-radius:0; }
 .wm_tabs button[data-group] { position:relative; font-size:14px; font-weight:550; padding:0 clamp(9px,1vw,21px); border-radius:0; }
@@ -217,7 +225,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 @media(max-width:1340px) { .wm_monitor .wm_header span { font-size:0; } }
 @media(max-width:1450px) { .wm_monitor .wm_header { gap:6px; padding:0 12px; } .wm_tabs button[data-tab] { padding:0 8px; } .wm_monitor .wm_header>button { padding:6px 4px; } }
 @media(max-width:1210px) { .wm_tabs button[data-tab] { padding:0 8px; font-size:13px; } }
-@media(max-width:920px) { .wm_tabs { display:none; } }
+@media(max-width:1100px) { .wm_tabs { display:none; } } /* the menu (☰) has the same entries; with "My orders" in the header they no longer fit below this width */
 @media(max-width:1000px) { .wm_full .wm_sheet { padding:0 8px; } }
 @media(max-width:720px) { .wm_full .wm_head { flex-wrap:wrap; padding:8px 0; gap:2px; } .wm_full .wm_head button { padding:4px; font-size:12px; } .wm_full .wm_head strong { font-size:15px; margin-right:auto; } .wm_full .wm_query { padding:6px; margin-bottom:6px; } .wm_header b { margin:0; font-size:16px; } .wm_header b::before { display:none; } .wm_header [data-sessions] { padding-left:6px; } }
 
@@ -238,11 +246,20 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
   .wm_header b { margin-right:4px; }
   .wm_tabs button[data-tab],.wm_tabs button[data-group] { font-size:13px; padding:0 8px; }
   .wm_header button { font-size:13px; padding:6px 5px; }
+  .wm_header a[data-orders] { font-size:13px; padding:6px 5px; }
 }
 @media(max-width:720px) {
   .wm_monitor .wm_header .lang_switch { display:none; } /* the switch of the home page is there; here a reload would also restart the run */
   .wm_header { gap:3px; }
-  .wm_header button,.wm_header select { font-size:10px; padding:3px; }
+  .wm_header button,.wm_header select,.wm_header a[data-orders] { font-size:10px; padding:3px; }
+}
+/* "My orders" is one more entry of the header: on a phone the wordmark is its mark alone (the rule above that hides the mark is for the words beside it), and the room around the entries,
+   the divider's and the role choice's goes before an entry does (390 px, English, the longest words) */
+@media(max-width:480px) {
+  .wm_header b::before { display:block; }
+  .wm_header { gap:1px; padding:0 3px; }
+  .wm_monitor .wm_header>button,.wm_monitor .wm_header>a[data-orders] { padding:3px 2px; } /* as specific as the rule at 1450 px that gives them 6px 4px */
+  .wm_header select { max-width:70px; }
 }
 .wm_crew header :is(strong,span,button) { white-space:nowrap; }
 [data-act="walk"] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0 M5 12l2-4 5-1 4 5h4 M12 7l-2 7 5 3v5 M10 14l-2 4-4 3'/%3E%3C/svg%3E"); }

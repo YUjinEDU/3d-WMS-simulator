@@ -15,6 +15,12 @@
 //                       room names, and how many tries it took (exploratory; the answer should not hang on the first seed)
 //   --out=<folder>  where the trials and results are kept (default: room-decisions/ under the system's temp folder)
 //
+// The 18 pairs again, as `people --room` answers them (two-rooms.md, "The 18 pairs again"; plan fixed before the run):
+//   node scripts/room_decisions.js --people-count            the count's verdicts on people's day, a tote of 4 (no simulation)
+//   node scripts/room_decisions.js --people [--jobs=2]       each room's crew searched as people searches (its day, its
+//                                                            question, the map carried), then both rooms at the room now's crew
+//   node scripts/room_decisions.js --people-report           the table
+//
 // Each trial is kept by its key (day, rule, room, pickers, packers, seed), so a stopped run goes on where it stopped.
 const fs = require("node:fs");
 const os = require("node:os");
@@ -176,9 +182,116 @@ function category(count, sim) {
   return "contradicts";
 }
 
+// ---------- the 18 pairs as people --room answers them ----------
+// The same days, rooms, pairs, seeds, margins and classes; what differs is the day and the search. Each room is opened as a
+// visitor gives it to people (the room as text, products=scattered where the plan has scattered), so the day is people's: the
+// shop's start and cutoff, a tote of 4, the file's own products, and people's question (its "little", the day that climbs
+// when every order is there at the start). The search is people's own loop (crew.js nextTrials / decide) run here, because
+// people draws a new scattered map in every room it is given, while the plan carries the room now's map over: the changed
+// room's layout is filled from the room now's map carried (compareRooms' moves, a given list), as dayOf does. The crew is the
+// one the answer names first (decision.shown pickers, decision.packers). The count's verdict is compareRooms on people's day.
+const roomText = (r, places) => `aisles=${r.aisles} length=${r.aisleLengthM} width=${r.aisleWidthM} shelves=${r.levels} per-shelf=${r.productsPerShelf}${places.rule === "scattered" ? " products=scattered" : ""}`;
+function peopleDay(d) {
+  const { open, fillRoom, rc } = lib(), D = dayOf(d), text = fs.readFileSync(path.join(root, "lab/samples", d.file), "utf8");
+  const opened = (room) => {
+    const q = open({ text, encoding: null }, { room: roomText(room, d.places), ...(d.day && { day: d.day }) }, null);
+    const ask = q.asks.find((a) => !d.day || a?.day === d.day) ?? q.asks[0], day = q.forDay(ask);
+    return { q, ask, day, opts: { day: day.day?.used ?? null, read: {}, start: q.start, cutoff: q.cutoff, toteUnits: day.room.data.carry } };
+  };
+  const now = opened(D.now), places = { rule: now.day.room.data.places.rule === "scattered" ? "scattered" : "sellers", seed: 1 };
+  // The replication is checked: the room now filled here is the layout people runs.
+  const fillNow = fillRoom({ ...D.now }, text, { ...now.opts, places });
+  if (JSON.stringify(fillNow.layout) !== JSON.stringify(now.day.room.layout)) throw Error(`${d.key}: the room now is not filled as people fills it`);
+  const rooms = [{ key: roomKey(D.now), room: D.now, layout: now.day.room.layout }], pairs = [];
+  for (const p of D.pairs) {
+    if (!p.changed) { pairs.push({ key: p.key, refused: p.refused }); continue; }
+    const cmp = rc.compareRooms(D.now, p.changed, fillNow.day, places);
+    const carried = places.rule === "sellers" ? places : { rule: "given", list: Object.fromEntries(cmp.moves.map((m) => [m.product, m.to])) };
+    const ch = opened(p.changed), layout = fillRoom({ ...p.changed }, text, { ...ch.opts, places: carried }).layout;
+    if (places.rule === "sellers" && JSON.stringify(layout) !== JSON.stringify(ch.day.room.layout)) throw Error(`${d.key} | ${p.key}: not filled as people fills it`);
+    const key = roomKey(p.changed);
+    if (!rooms.some((r) => r.key === key)) rooms.push({ key, room: p.changed, layout });
+    const share = cmp.diff.metres / cmp.now.walking.metres;
+    pairs.push({ key: p.key, label: p.label, changed: p.changed, changedKey: key,
+      count: { nowM: cmp.now.walking.metres, changedM: cmp.changed.walking.metres, share, verdict: share < -0.02 ? "changed" : share > 0.02 ? "now" : "same", planned: p.count } });
+  }
+  return { D, now, places, rooms, pairs };
+}
+const peopleTrialKey = (dayKey, room, t) => `people|${dayKey}|${room}|${t.pickers}/${t.packers}|${t.seed}`;
+function peopleSearch(P, R, trials, append) {
+  const { freeze, E, crew } = lib(), { q, day } = P.now;
+  const deadline = q.deadlineOf(day, "first order");
+  const question = { lo: 1, hi: 8, seeds: SEEDS, packers: null, little: null, deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival, climb: deadline === null && day.lastArrival <= 0 };
+  const run = (t) => {
+    const key = peopleTrialKey(P.D.d.key, R.key, t);
+    let r = trials.get(key);
+    if (r) return r;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "room-decisions-")), name = "day.csv";
+    fs.writeFileSync(path.join(tmp, name), day.text);
+    const { job, inputs } = freeze({ ...q.base(name, day, { packers: null }), pickers: t.pickers, packers: t.packers, seed: t.seed, layout: R.layout }, tmp);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    const c0 = process.cpuUsage();
+    let rec;
+    try { rec = E.runJob(job, inputs); } catch (e) { rec = { status: "error", error: e.message.split("\n")[0] }; }
+    const c = process.cpuUsage(c0);
+    r = { key, pickers: t.pickers, packers: t.packers, seed: t.seed, summary: crew.summarize(rec, day.arrivals, day.pairsOf), cpuSec: (c.user + c.system) / 1e6 };
+    trials.set(key, r); append(r);
+    return r;
+  };
+  const seen = [];
+  for (let next = crew.nextTrials(question, seen); next.length; next = crew.nextTrials(question, seen)) for (const t of next) seen.push({ ...t, summary: run(t).summary });
+  const d = crew.decide(question, seen);
+  return { decision: d, crew: d.shown === null || d.packers === null ? null : { pickers: d.shown, packers: d.packers }, mode: d.mode ?? null, limit: d.limit?.kind ?? null, tries: seen.length, run };
+}
+function peopleShard(i, n) {
+  const file = path.join(OUT, `people-trials-${i}.jsonl`), trials = new Map();
+  for (const f of fs.readdirSync(OUT).filter((f) => /^people-trials.*\.jsonl$/.test(f))) for (const l of fs.readFileSync(path.join(OUT, f), "utf8").split("\n")) if (l) { const t = JSON.parse(l); trials.set(t.key, t); }
+  const append = (r) => fs.appendFileSync(file, JSON.stringify(r) + "\n");
+  for (let k = i; k < DAYS.length; k += n) {
+    const P = peopleDay(DAYS[k]), found = new Map();
+    for (const R of P.rooms) found.set(R.key, peopleSearch(P, R, trials, append));
+    const nowS = found.get(P.rooms[0].key), c = nowS.crew, pairs = [];
+    for (const p of P.pairs) {
+      if (p.refused) { pairs.push(p); continue; }
+      const chS = found.get(p.changedKey);
+      const at = c ? SEEDS.map((seed) => ({ seed, now: nowS.run({ ...c, seed }).summary, changed: chS.run({ ...c, seed }).summary })) : [];
+      pairs.push({ key: p.key, label: p.label, count: p.count, changedRoom: p.changed, nowCrew: c, changedCrew: chS.crew, nowMode: nowS.mode, changedMode: chS.mode, nowLimit: nowS.limit, changedLimit: chS.limit, tries: [nowS.tries, chS.tries], at });
+    }
+    fs.appendFileSync(path.join(OUT, "people.jsonl"), JSON.stringify({ day: DAYS[k].key, file: DAYS[k].file, places: P.places.rule, products: P.D.products, now: P.D.now, climb: P.now.day.lastArrival <= 0, pairs }) + "\n");
+    console.log(`${DAYS[k].key} done`);
+  }
+}
+
 // ---------- main ----------
 fs.mkdirSync(OUT, { recursive: true });
-if (process.argv.includes("--count")) {
+if (arg("people-shard") !== undefined) {
+  const [i, n] = arg("people-shard").split("/").map(Number);
+  peopleShard(i, n);
+} else if (process.argv.includes("--people-count")) {
+  for (const d of DAYS) {
+    const P = peopleDay(d), m = P.pairs.find((p) => p.count)?.count.nowM;
+    console.log(`${d.key}: room now ${roomKey(P.D.now)}, ${P.places.rule}, ${m?.toFixed(0)} m`);
+    for (const p of P.pairs) console.log(p.refused ? `  ${p.key}: refused (${p.refused})` : `  ${p.key} (${roomKey(p.changed)}): ${(100 * p.count.share).toFixed(1)} % ${p.count.verdict} (planned on the calendar day: ${(100 * p.count.planned.share).toFixed(1)} % ${p.count.planned.verdict})`);
+  }
+} else if (process.argv.includes("--people")) {
+  const jobs = Math.min(2, Number(arg("jobs", 2)));
+  fs.rmSync(path.join(OUT, "people.jsonl"), { force: true }); // the days again; the trials kept are reused
+  for (let i = 0; i < jobs; i++) spawn(process.execPath, [__filename, `--people-shard=${i}/${jobs}`, `--out=${OUT}`], { stdio: "inherit" });
+} else if (process.argv.includes("--people-report")) {
+  const days = fs.readFileSync(path.join(OUT, "people.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)), tally = new Map();
+  const crewS = (c) => (c ? `${c.pickers}+${c.packers}` : "-");
+  for (const d of DAYS) {
+    const r = days.find((x) => x.day === d.key);
+    if (!r) { console.log(`${d.key}: not reached`); continue; }
+    for (const p of r.pairs) {
+      if (p.refused) { console.log(`${d.key} | ${p.key} | refused: ${p.refused}`); continue; }
+      const s = simDecision(p), cat = category(p.count.verdict, s), f = s.finish;
+      tally.set(cat, (tally.get(cat) ?? 0) + 1);
+      console.log(`| ${d.key} | ${p.key} | ${(100 * p.count.share).toFixed(1)} % ${p.count.verdict} | ${crewS(p.nowCrew)} -> ${crewS(p.changedCrew)} | ${f.meanMin === undefined ? f.why : `${f.meanMin >= 0 ? "+" : ""}${f.meanMin.toFixed(1)} min [${f.lo.toFixed(1)}, ${f.hi.toFixed(1)}], margin ${f.margin.toFixed(1)}`} | ${s.decision} | ${cat} |`);
+    }
+  }
+  console.log([...tally].map(([k, n]) => `${k}: ${n}`).join("; "));
+} else if (process.argv.includes("--count")) {
   for (const d of DAYS) {
     const D = dayOf(d);
     console.log(`${d.key}: ${D.products} products, ${D.rooms[0].fill.day.orders.length} orders, ${D.rooms[0].fill.day.units} units; room now ${roomKey(D.now)}`);

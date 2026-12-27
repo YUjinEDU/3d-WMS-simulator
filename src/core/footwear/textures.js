@@ -120,6 +120,21 @@ export function wireDeckTexture() {
   }, true);
 }
 
+// safety-orange step beam of one shelf bay with its white location label (a barcode on it) in the middle; repeated per bay
+export function beamLabelTexture() {
+  return make("beamlabel", 256, 32, (g, w, h) => {
+    g.fillStyle = "#ec6d16";
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "rgba(0,0,0,0.12)"; // the beam's lower lip
+    g.fillRect(0, h - 5, w, 5);
+    const lw = 60, lh = 20, x = (w - lw) / 2, y = 4;
+    g.fillStyle = "#f7f7f2";
+    g.fillRect(x, y, lw, lh);
+    g.fillStyle = "#222";
+    for (let i = 0; i < 10; i++) g.fillRect(x + 6 + i * 5, y + 4, 2 + (i % 3 === 0 ? 1 : 0), lh - 8);
+  }, true);
+}
+
 // insulated metal wall panel with vertical ribs
 export function wallPanelTexture() {
   return make("wall", 256, 256, (g, w, h) => {
@@ -167,23 +182,26 @@ export function hazardTexture() {
   }, true);
 }
 
+// text on a board: the hall's signs (signTexture) and the room's aisle numbers (src/core/room/roomSigns.js) paint it so
+export function paintSign(g, text, { bg = "#0d3b66", fg = "#ffffff", w = 512, h = 192, font = 'bold 110px "Pretendard Variable", Arial', x = 0, y = 0 } = {}) {
+  g.fillStyle = bg;
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = fg;
+  g.lineWidth = 8;
+  g.strokeRect(x + 8, y + 8, w - 16, h - 16);
+  g.fillStyle = fg;
+  g.font = font;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  let size = parseInt(font.match(/(\d+)px/)[1], 10);
+  while (g.measureText(text).width > w - 50 && size > 20) {
+    size -= 6;
+    g.font = font.replace(/\d+px/, `${size}px`);
+  }
+  g.fillText(text, x + w / 2, y + h / 2 + 4);
+}
+
 // text sign
 export function signTexture(text, { bg = "#0d3b66", fg = "#ffffff", w = 512, h = 192, font = 'bold 110px "Pretendard Variable", Arial' } = {}) {
-  return make(`sign:${text}:${bg}:${fg}:${w}x${h}`, w, h, (g) => {
-    g.fillStyle = bg;
-    g.fillRect(0, 0, w, h);
-    g.strokeStyle = fg;
-    g.lineWidth = 8;
-    g.strokeRect(8, 8, w - 16, h - 16);
-    g.fillStyle = fg;
-    g.font = font;
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    let size = parseInt(font.match(/(\d+)px/)[1], 10);
-    while (g.measureText(text).width > w - 50 && size > 20) {
-      size -= 6;
-      g.font = font.replace(/\d+px/, `${size}px`);
-    }
-    g.fillText(text, w / 2, h / 2 + 4);
-  });
+  return make(`sign:${text}:${bg}:${fg}:${w}x${h}`, w, h, (g) => paintSign(g, text, { bg, fg, w, h, font }));
 }

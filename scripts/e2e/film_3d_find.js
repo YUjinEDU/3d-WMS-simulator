@@ -32,7 +32,8 @@ function runner(pickers) {
 
 function candidates(pickers, hours) {
   const {sim, initial, tick} = runner(pickers), T = sim.traffic;
-  const out = {wait:[], pick:[], line:[], routes:[]};
+  const out = {wait:[], pick:[], line:[], routes:[], lift:[]};
+  const lifting = new Set(); // forklifts in a lift at the rack
   const open = new Map(); // waiter -> episode
   const travel = new Map(); // picker -> ticks walking in the same aisle without stop
   for (let n = 1; n <= hours * 3600 / FIXED_DT; n++) {
@@ -63,6 +64,12 @@ function candidates(pickers, hours) {
         travel.delete(p.id);
       } else travel.delete(p.id);
     }
+    // A reach truck refilling a shelf: the moment it starts to lift at the rack (service replenish).
+    for (const fl of sim.forklifts) {
+      const up = fl.phase === "lift" && fl.service === "replenish";
+      if (up && !lifting.has(fl.id)) out.lift.push({forklift:fl.id, tick:k, x:+fl.x.toFixed(1), z:+fl.z.toFixed(1), aisle:T.aisleIdAt(fl.x, fl.z), sec:+(fl.duration || 0).toFixed(1), y:+(fl.targetLiftY || 0).toFixed(2)});
+      if (up) lifting.add(fl.id); else lifting.delete(fl.id);
+    }
     // Several pickers on their routes at once.
     if (k % 40 === 0) {
       const going = sim.pickers.filter((p) => p.active && p.phase !== "to_staging" && p.orderedStops && p.orderedStops.length - p.stopCursor >= 4).length;
@@ -87,7 +94,7 @@ function frame(name, every) {
   if (!shot) throw Error("no shot " + name);
   const {sim, tick} = runner(RUN.pickers);
   while (sim.tickCount < shot.tick) tick();
-  const at = (id) => sim.pickers.find((p) => p.id === id) || (sim.line && sim.line.workers.find((d) => d.id === id)) || null;
+  const at = (id) => sim.pickers.find((p) => p.id === id) || (sim.line && sim.line.workers.find((d) => d.id === id)) || sim.forklifts.find((d) => d.id === id) || null;
   const w = {building:{bounds:sim.bounds}, sim}, S = {lib:filmLib(at), shot}, fps = shot.fps || FPS, n = Math.round(shot.sec * fps);
   const [W, H] = shot.size, cam = new PerspectiveCamera(50, W / H, 0.05, 900);
   // What switches on when the camera comes below the eaves (building.js): lamps at 8.2 m, sprinkler mains at 8.75 m.

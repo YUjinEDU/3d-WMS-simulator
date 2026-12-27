@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>warehouse-whatif</title>
+  <title>3D WMS Simulator</title>
   <rect width="64" height="64" rx="14" fill="#e65318"/>
   <g fill="#fff">
     <rect x="7" y="8" width="8" height="48"/>

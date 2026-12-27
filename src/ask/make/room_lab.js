@@ -34,5 +34,7 @@ self.AskRoomLab = {
   roomWords: require("../../../lab/lib/roomWords"),
   pace: require("../../../lab/lib/pace"),
   readTable: require("../../../lab/lib/orders").readTable,
+  splitDays: require("../../../lab/lib/orderDay").splitDays, dayPlan: require("../../../lab/lib/orderDay").plan, // the day people count a pace on
   ...require("../../../lab/lib/listForm"), // listForm, partsSetting
+  ...require("../../../lab/lib/listPlace"), // listWhere, listOn: the list read once and placed on each room the form counts
 };

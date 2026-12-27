@@ -14,7 +14,7 @@
 const { buildDefaultParams, pickMeanSec } = require("../../src/core/sim/parameters");
 const { VISIT_UNIT_SEC } = require("../../src/core/sim/visitUnit");
 const { _internals: { clippedLognormalMoments } } = require("../../src/core/sim/planning/predictors");
-const { placesOf, tripLength, PACKING_LEGS_M, WALK_SPEED } = require("./roomCount");
+const { placesOf, tripLength, WALK_SPEED } = require("./roomCount");
 
 // The seconds a pick may take: below about 3 s nobody finds, takes and scans a box; above 60 s it is not shelf picking.
 // The seconds a pick the arithmetic takes: 3 to 120 (the engine's pickSec takes up to 120, scenario.js); above `slow` it is
@@ -67,7 +67,7 @@ function paceParts(day, counted, params = buildDefaultParams()) {
         if (!v) stops.set(loc.aisle, [loc.x, loc.x]); else { if (loc.x < v[0]) v[0] = loc.x; if (loc.x > v[1]) v[1] = loc.x; }
       }
     }
-    metres += tripLength(stops, counted.geometry) + PACKING_LEGS_M;
+    metres += tripLength(stops, counted.geometry) + counted.geometry.legsM; // the legs at packing of this room's folded floor (roomCount packingLegsOf)
     setup += setupMean * Math.min(1, Math.max(0.4, units / 18)); // dispatch.js: the setup draw scaled by the trip's stops
     unload += Math.max(6, Math.max(1, orders.size) * (params.unloadPerTote || 6.5)); // picking.js: a tote's unloading
   }

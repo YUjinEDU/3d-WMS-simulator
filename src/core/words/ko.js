@@ -19,6 +19,7 @@ module.exports = {
   "page.cover.loading": "불러오는 중…",
   "page.load.failed": "창고를 불러오지 못했습니다.",
   "page.cover.first": "창고를 여는 중…",
+  "page.nowebgl": "이 기기는 3D를 보여 줄 수 없어 창고를 열 수 없습니다. 주문은 여기서 넣어 볼 수 있습니다:",
   "welcome.line": "신발 물류센터의 하루({date}): 피커 {pickers}명, 포장 작업자 {packers}명, 주문 {orders}건.",
   "welcome.note": "주문과 건물은 공개 데이터입니다. 선반의 재고는 가상입니다.",
   "welcome.still": "이 기기는 움직임 줄이기가 켜져 있어 화면이 멈춰 있습니다. 재생을 눌러 보세요.",
@@ -73,7 +74,7 @@ module.exports = {
   "room.clock": "시각 {clock}",
   "room.minute": "{min}분",
   "room.done": "시도의 끝",
-  "page.title": "WMS · 창고 운영 모니터",
+  "page.title": "3D WMS 시뮬레이터",
 
   // legend
   "legend.coverage": "전체 {picked}라인 중 {missing}라인({pct}%)과 배치 ID {ids}건에 좌표가 없습니다.",
@@ -107,8 +108,9 @@ module.exports = {
   "lang.switch.confirm": "언어를 바꾸면 페이지를 다시 불러오며 실행이 처음부터 다시 시작됩니다. 계속할까요?",
 
   // home
-  "home.title": "물류센터 시뮬레이터",
-  "home.tagline": "연구용 시뮬레이션",
+  "brand.short": "3D WMS",
+  "brand.full": "3D WMS 시뮬레이터",
+  "home.tagline": "신발 물류센터 시뮬레이션",
   "home.heading": "물류센터 선택",
   "home.search": "검색어",
   "home.search.placeholder": "센터 코드 또는 배치 방식",
@@ -120,7 +122,7 @@ module.exports = {
   "home.preview.alt": "랙과 피킹 통로, 포장대 및 도크가 보이는 시뮬레이터 전경",
   "home.preview.title": "신발 물류센터",
   "home.preview.text": "공개 주문·배치 데이터와 합성 재고를 사용합니다. 목록에서 배치 방식을 선택하면 해당 창고가 열립니다.",
-  "home.ask": "피커가 몇 명 필요한가요?",
+  "nav.orders": "내 주문",
 
   // ws
   "ws.state.ready": "준비",
