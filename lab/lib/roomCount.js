@@ -37,10 +37,10 @@
 // and the walk may cross to the back along that aisle as the engine does. With "middle" it stands at the middle of the
 // front; with an even number of aisles that is level with a rack, and no crossing is offered there.
 // The packing legs are counted once a trip, PACKING_LEGS_M below: from the first waiting place to I/O, from I/O to the
-// table, and back to the waiting place, as the pilot walks them. The pilot stands the tables and waiting places centred on
-// I/O (floorPlan.js buildBlockFloor), so the legs are the same in every room; they are those of one picker at the first
-// table. With more tables staffed the waiting places stand further out (17.0 m a trip from the first table with 2, 24.2 m
-// with 4; also the same in every room); that part is not counted.
+// table, and back to the waiting place, as the pilot walks them. The pilot stands the tables centred on I/O and the waiting
+// places at fixed places beside it (floorPlan.js buildBlockFloor), so the legs are the same in every room and with any
+// number of packers; they are those of the first picker at the first table. Not counted: the walk to a table further out
+// (with 3 or more packers, when the first two are busy) and from a waiting place further out (the third picker and on).
 // What is not counted: picking time in the walking, the keep-right lanes of the cross aisles (at most 0.6 m a leg),
 // waiting for others. The time each aisle is occupied (occupancy: visits,
 // further units and the least walking inside it) is counted apart, with the seconds at a place that prepareDay is given.
@@ -57,17 +57,18 @@ const PILOT = Object.freeze({
   tableFromWall: 0.6,   // m, the packing table's centre from the wall beyond packing (BLOCK.tableFromWall)
   unloadFromTable: 0.9, // m, the unload place before the table (BLOCK.unloadFromTable)
   tablePitch: 1.8,      // m between tables; the first is half of it beside I/O (BLOCK.tablePitch)
-  stagingGap: 1.2,      // m, the first waiting place beyond the first table (buildBlockFloor)
+  stagingGap: 1.2,      // m from I/O's row to the first waiting place (BLOCK.stagingGap)
+  stagingFromCross: 0.5, // m into the packing strip: the column of the waiting places (BLOCK.stagingFromCross)
   walkway: 1.3,         // m from the front cross aisle's edge: the line people walk in the packing strip (BLOCK.walkway)
   lead: 1.6,            // m, the last leg to the table goes straight from this far short of it (subsystems/picking.js)
 });
-// One trip's packing legs, in metres (13.44): waiting place to I/O (across to I/O's row along the walkway, then to I/O),
-// I/O to the unload place (along I/O's row to `lead` short of it, then straight), back to the waiting place (to the
-// walkway, along it, back). lab/test/test_room_count.js measures it on the pilot's floor; room_metres.js in the engine.
+// One trip's packing legs, in metres (10.84): waiting place to I/O (east to the walkway, along it to I/O's row, west to
+// I/O), I/O to the unload place (along I/O's row to `lead` short of it, then straight), back to the waiting place (to the
+// walkway, along it, west to the place). lab/test/test_room_count.js measures it on the pilot's floor; room_metres.js in the engine.
 const PACKING_LEGS_M = (() => {
   const P = PILOT, dx = P.frontCross / 2 + P.packDepth - P.tableFromWall - P.unloadFromTable, dz = P.tablePitch / 2;
-  const toWalkway = P.packDepth - P.tableFromWall - P.unloadFromTable - P.walkway;
-  return (dx + dz + P.stagingGap) + (dx - P.lead + Math.hypot(P.lead, dz)) + (2 * toWalkway + P.stagingGap);
+  const toWalkway = P.packDepth - P.tableFromWall - P.unloadFromTable - P.walkway, inStrip = P.walkway - P.stagingFromCross;
+  return (inStrip + P.stagingGap + P.frontCross / 2 + P.walkway) + (dx - P.lead + Math.hypot(P.lead, dz)) + (toWalkway + Math.abs(P.stagingGap - dz) + inStrip);
 })();
 const LIMITS = Object.freeze({ aisles: [4, 12], bays: [3, 10], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
 const WALK_SPEED = 1.2;  // m/s with a tote (the task's number; the pilot's TOTE.speed is a setting, walkSpeedTote)

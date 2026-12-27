@@ -119,7 +119,9 @@ const BLOCK = Object.freeze({
   tableFromWall: 0.6, // m, table centre from the east wall (a 1.6 x 0.8 m table against it)
   unloadFromTable: 0.9, // m west of a table's centre: where the picker stands to unload its tote
   tablePitch: 1.8,   // m between tables along z, centred on the front of the block, the middle ones first
-  stagingPitch: 0.9, // m between waiting places of idle pickers, in the column of the unload places beyond the tables
+  stagingPitch: 0.9, // m between waiting places of idle pickers along their column
+  stagingGap: 1.2,   // m from I/O's row to the first waiting place, south (the second one as far north)
+  stagingFromCross: 0.5, // m into the packing strip from the front cross aisle's edge: the column of the waiting places
   tableW: 0.8,       // m, a table from the wall (x); 1.6 m along it (z)
   tableL: 1.6,
   walkway: 1.3,      // m from the front cross aisle's edge: the line people walk along in the packing strip
@@ -158,11 +160,14 @@ function buildBlockFloor({ aisles, bays, aisleWidth, tables: staffed = BLOCK.tab
     const x = eastWall - B.tableFromWall, z = mid + off;
     return { x, z, x0: x - B.tableW / 2, x1: x + B.tableW / 2, z0: z - B.tableL / 2, z1: z + B.tableL / 2 };
   });
-  // Idle pickers wait in the column of the unload places, beyond the staffed tables: south, north, south, ...
-  const n = Math.max(1, Math.min(B.tables, staffed)), used = tables.slice(0, n), unloadX = eastWall - B.tableFromWall - B.unloadFromTable;
-  const zMax = Math.max(...used.map((t) => t.z)), zMin = Math.min(...used.map((t) => t.z));
-  const staging = Array.from({ length: B.staging }, (_, k) => ({ x: unloadX, z: k % 2 ? zMin - 1.2 - (k - 1) / 2 * B.stagingPitch : zMax + 1.2 + k / 2 * B.stagingPitch }));
-  const north = Math.min(0, ...staging.map((s) => s.z - 0.6)), south = Math.max(depth, ...staging.map((s) => s.z + 0.6));
+  // Idle pickers wait at fixed places, whatever the staffing and the room (two-rooms.md, "the waiting places"): a column 0.5 m
+  // into the packing strip, 1.2 m south of I/O's row, 1.2 m north, then 0.9 m further each. West of where anybody walks to a
+  // table (picking.js leads along I/O's row to 1.6 m short of the unload place, 0.9 m into the strip, then straight) and of
+  // the walkway people come back along (1.3 m into the strip); a packer more staffs a table, it moves nobody's place.
+  const n = Math.max(1, Math.min(B.tables, staffed));
+  const staging = Array.from({ length: B.staging }, (_, k) => ({ x: packX0 + B.stagingFromCross, z: io.z + (k % 2 ? -1 : 1) * (B.stagingGap + Math.floor(k / 2) * B.stagingPitch) }));
+  // The hall holds the block, all eight tables and the waiting places, so it does not change with the staffing either.
+  const north = Math.min(0, ...tables.map((t) => t.z0 - 0.3), ...staging.map((s) => s.z - 0.6)), south = Math.max(depth, ...tables.map((t) => t.z1 + 0.3), ...staging.map((s) => s.z + 0.6));
   const walls = { west: 0, east: eastWall, north, south }; // the hall; bounds one wall column further out (see BLOCK)
   const bounds = { west: -B.wallColumn, east: eastWall, north: north - B.wallColumn, south: south + B.wallColumn };
   const corridor = (id, x, width) => ({ id, x, zs: rows.slice(), z0: id === "CC" ? north : 0, z1: id === "CC" ? south : depth, width });
