@@ -79,8 +79,57 @@ function number(text, sep = ",") {
 }
 
 // A date with the day and month first: "22/12/2026 09:10", "12/22/2026 09:10 AM", "22.12.2026".
-const PART = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4})(?:[T ,]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s*([AaPp])\.?[Mm]\.?)?)?$/;
+const PART = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?:[T ,]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s*([AaPp])\.?[Mm]\.?)?)?$/;
 const YEAR_FIRST = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s*([AaPp])\.?[Mm]\.?)?(?: ?(?:Z|UTC|[+-]\d{2}:?\d{2}))?)?$/;
+// Years written with two digits are read as 20yy (said in a warning when a file uses them). A letter before a year-first date ("D.2026-11-06") is dropped.
+const fullYear = (y) => (y < 100 ? 2000 + y : y);
+// Month names, as the languages of the word lists write them: every prefix of 3 or more letters that belongs to one month alone is a name of it
+// (accents off), so "Sep", "Sept", "sep." and "září" all work and a prefix two months share (jui: juin, juillet) is no name.
+const MONTH_NAMES = `january february march april may june july august september october november december
+  januar februar marz april mai juni juli august september oktober november dezember
+  janvier fevrier mars avril mai juin juillet aout septembre octobre novembre decembre
+  enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre
+  janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro
+  gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre
+  januari februari maart april mei juni juli augustus september oktober november december
+  januar februar marts april maj juni juli august september oktober november december
+  januari februari mars april maj juni juli augusti september oktober november december
+  styczen luty marzec kwiecien maj czerwiec lipiec sierpien wrzesien pazdziernik listopad grudzien
+  stycznia lutego marca kwietnia maja czerwca lipca sierpnia wrzesnia pazdziernika listopada grudnia
+  leden unor brezen duben kveten cerven cervenec srpen zari rijen listopad prosinec
+  ledna unora brezna dubna kvetna cervna cervence srpna zari rijna listopadu prosince
+  ocak subat mart nisan mayis haziran temmuz agustos eylul ekim kasim aralik
+  januari februari maret april mei juni juli agustus september oktober november desember
+  января февраля марта апреля мая июня июля августа сентября октября ноября декабря`.split("\n").map((l) => l.trim().split(/\s+/));
+const MONTH_EXTRA = [["setiembre", 9], ["mars", 3], ["desember", 12], ["des", 12], ["mei", 5], ["sept", 9]]; // more ways of writing a month: Spanish, Norwegian and Danish, Indonesian
+const MONTH = new Map();
+{
+  const fold = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const claim = (w, m) => { if (MONTH.has(w) && MONTH.get(w) !== m) MONTH.set(w, null); else if (!MONTH.has(w)) MONTH.set(w, m); };
+  const add = (name, m) => { const w = fold(name); claim(w, m); for (let n = 3; n < w.length; n++) claim(w.slice(0, n), m); };
+  for (const list of MONTH_NAMES) { if (list.length !== 12) throw Error("month list of " + list.length); list.forEach((name, k) => add(name, k + 1)); }
+  for (const [name, m] of MONTH_EXTRA) add(name, m);
+  MONTH.fold = fold;
+}
+const monthOf = (token) => MONTH.get(MONTH.fold(token.replace(/\.$/, ""))) ?? null;
+const CLOCK = "(?:[T ,]+(\\d{1,2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?(?:\\s*([AaPp])\\.?[Mm]\\.?)?)?";
+const DAY_MON_YEAR = new RegExp(`^(\\d{1,2})\\.?[\\s/-]*([^\\d\\s/.,-]{3,12}\\.?)[\\s/,-]*(\\d{4}|\\d{2})${CLOCK}$`, "u");
+const MON_DAY_YEAR = new RegExp(`^([^\\d\\s/.,-]{3,12}\\.?)[\\s/-]*(\\d{1,2})(?:st|nd|rd|th)?[\\s,/-]+(\\d{4}|\\d{2})${CLOCK}$`, "u");
+const YEAR_MON_DAY = new RegExp(`^(\\d{4})[\\s/-]*([^\\d\\s/.,-]{3,12}\\.?)[\\s/-]*(\\d{1,2})${CLOCK}$`, "u");
+const EAST_ASIAN = /^(\d{4})\s*[년年]\s*(\d{1,2})\s*[월月]\s*(\d{1,2})\s*[일日]?(?:\s*(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/u;
+// A date with a month name or in the East Asian way: { y, mo, d, h, mi, s, ap, short } or null. short: the year had two digits.
+function namedDate(text) {
+  let m;
+  if ((m = EAST_ASIAN.exec(text))) return { y: +m[1], mo: +m[2], d: +m[3], h: +(m[4] || 0), mi: +(m[5] || 0), s: +(m[6] || 0), ap: undefined, short: false, clock: m[4] !== undefined };
+  let day, mon, year, at;
+  if ((m = DAY_MON_YEAR.exec(text))) { [day, mon, year] = [m[1], m[2], m[3]]; at = 4; }
+  else if ((m = MON_DAY_YEAR.exec(text))) { [mon, day, year] = [m[1], m[2], m[3]]; at = 4; }
+  else if ((m = YEAR_MON_DAY.exec(text))) { [year, mon, day] = [m[1], m[2], m[3]]; at = 4; }
+  else return null;
+  const mo = monthOf(mon);
+  if (!mo) return null;
+  return { y: fullYear(+year), mo, d: +day, h: +(m[at] || 0), mi: +(m[at + 1] || 0), s: +(m[at + 2] || 0), ap: m[at + 3], short: year.length === 2, clock: m[at] !== undefined };
+}
 // Minutes since the epoch of a calendar date and clock time, NaN when either is not real. ap: "a", "p" or undefined.
 function stamp(y, mo, d, h, mi, s, ap) {
   if (ap) { if (h < 1 || h > 12) return NaN; h = (h % 12) + (/p/i.test(ap) ? 12 : 0); }
@@ -103,16 +152,24 @@ function when(text, order) {
     const t = h * 60 + mi + s / 60;
     return { t, day: null, clock: t, kind: "clock" };
   }
-  let y, mo, d, h, mi, s, ap;
-  if ((m = YEAR_FIRST.exec(text))) { [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0)); ap = m[7]; }
-  else if ((m = PART.exec(text)) && order) {
-    const [a, , b, yy, hh, mm, ss] = [m[1], m[2], m[3], m[4], m[5], m[6], m[7]].map((x) => Number(x || 0));
-    [y, mo, d, h, mi, s, ap] = order === "mdy" ? [yy, a, b, hh, mm, ss, m[8]] : [yy, b, a, hh, mm, ss, m[8]];
-  } else return NOT;
+  let y, mo, d, h, mi, s, ap, hasClock, short = false;
+  const named = namedDate(text);
+  if (named) { ({ y, mo, d, h, mi, s, ap, short } = named); hasClock = named.clock; }
+  else {
+    const plain = /^[A-Za-z]{1,2}[.:_ -]?(?=\d{4}[-/.]\d)/.exec(text), body = plain ? text.slice(plain[0].length) : text; // "D.2026-11-06": a letter before the date
+    if ((m = YEAR_FIRST.exec(body))) { [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0)); ap = m[7]; hasClock = m[4] !== undefined; }
+    else if ((m = PART.exec(text)) && order) {
+      const [a, , b, yy, hh, mm, ss] = [m[1], m[2], m[3], m[4], m[5], m[6], m[7]].map((x) => Number(x || 0));
+      short = m[4].length === 2;
+      [y, mo, d, h, mi, s, ap] = order === "mdy" ? [fullYear(yy), a, b, hh, mm, ss, m[8]] : [fullYear(yy), b, a, hh, mm, ss, m[8]];
+      hasClock = m[5] !== undefined;
+    } else return NOT;
+  }
   const t = stamp(y, mo, d, h, mi, s, ap);
   if (Number.isNaN(t)) return NOT;
-  const hasClock = YEAR_FIRST.test(text) ? m[4] !== undefined : m[5] !== undefined;
-  return { t, day: `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, clock: hasClock ? t - Date.UTC(y, mo - 1, d) / 60000 : null, kind: "date" };
+  const out = { t, day: `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`, clock: hasClock ? t - Date.UTC(y, mo - 1, d) / 60000 : null, kind: "date" };
+  if (short) out.short = true; // the year had two digits: said in a warning
+  return out;
 }
 const minutes = (text, order) => when(text, order).t;
 // The calendar day of a time cell as "YYYY-MM-DD", or null when it has none or is not a real date. order as for minutes().
@@ -145,7 +202,7 @@ function dateOrder(cells, forced) {
   if (second) return { order: "mdy", why: `the second number goes above 12 (${ex((m) => +m[3] > 12)})` };
   if (dots === n) return { order: "dmy", why: `the numbers are separated by dots, which are written day first (${example})` };
   const span = (order) => {
-    const days = all.map((m) => Date.UTC(+m[4], (order === "mdy" ? +m[1] : +m[3]) - 1, order === "mdy" ? +m[3] : +m[1]) / 864e5);
+    const days = all.map((m) => Date.UTC(fullYear(+m[4]), (order === "mdy" ? +m[1] : +m[3]) - 1, order === "mdy" ? +m[3] : +m[1]) / 864e5);
     return Math.max(...days) - Math.min(...days);
   };
   const dmy = span("dmy"), mdy = span("mdy");

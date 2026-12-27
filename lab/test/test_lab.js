@@ -496,6 +496,28 @@ test("columns: with no name known the cells give the candidates and never the re
   assert.deepEqual(few.ask.map((a) => a.field), ["sku"]);
 });
 
+test("dates: month names in the languages of the word lists, two-digit years (said in a warning), a letter before the date, East Asian dates", () => {
+  const { when, dateOrder } = require("../lib/csv"), { readTable } = require("../lib/orders");
+  const day = (c, o) => when(c, o).day;
+  assert.deepEqual(["Sep-08-26", "8 Sep 2026", "08-Sep-26 09:10", "2026-Sep-08", "Sept 8, 2026", "8. září 2026", "8 set 2026", "3 ocak 2026", "12 Dez 2026", "20 Okt. 2026", "5 mai 2026", "D.2026-09-08", "2026년 9월 8일"].map((c) => day(c)),
+    ["2026-09-08", "2026-09-08", "2026-09-08", "2026-09-08", "2026-09-08", "2026-09-08", "2026-09-08", "2026-01-03", "2026-12-12", "2026-10-20", "2026-05-05", "2026-09-08", "2026-09-08"]);
+  assert.equal(when("08-Sep-26 09:10").clock, 550);
+  // Not dates: a code with a month in it, a prefix two months share ("jui": juin, juillet), a name that is no month.
+  assert.deepEqual(["SKU-12 Sep", "jui 3 2026", "8 Foo 2026", "Order 12 2026"].map((c) => when(c).kind), [null, null, null, null]);
+  // Two-digit years with numbers only: day or month first is asked as for four digits.
+  assert.equal(when("11/3/26", "mdy").day, "2026-11-03");
+  assert.equal(when("11/3/26", "dmy").day, "2026-03-11");
+  assert.match(dateOrder(["11/3/26"]).error, /can be day first or month first/);
+  assert.equal(dateOrder(["25/3/26", "9/4/26"]).order, "dmy");
+  const csv = (rows) => ["order,sku,qty,date", ...rows].join("\n") + "\n";
+  const t = readTable(csv(["1,A,1,Sep-08-26", "1,B,2,Sep-08-26", "2,A,1,Sep-09-26"]));
+  assert.deepEqual([t.errors, t.items.map((i) => i.day)], [[], ["2026-09-08", "2026-09-08", "2026-09-09"]]);
+  assert.match(t.warnings.join("\n"), /Years written with two digits \(like "Sep-08-26"\) were read as 20xx/);
+  const d = readTable(csv(["1,A,1,25/3/26", "2,A,1,9/4/26"]));
+  assert.match(d.warnings.join("\n"), /Dates like "25\/3\/26" were read day first/);
+  assert.deepEqual(readTable(csv(["1,A,1,2026-09-08"])).warnings.filter((w) => /two digits/.test(w)), []);
+});
+
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {
   const { readColumns, readingSentence, askSentence } = require("../lib/columns"), { when } = require("../lib/csv");
   const cellOf = (c) => { const a = when(c, "dmy"); return a.kind ? a : when(c, "mdy"); };

@@ -108,7 +108,7 @@ function readTable(text, options = {}) {
     const decided = dateOrder(rows.map((r) => r.cells[at.time] ?? "").filter(Boolean), forcedOrder);
     if (decided.error) { errors.push(decided.error); return table; }
     order = table.dateOrder = decided.order;
-    if (order) warnings.push(`Dates like "${rows.find((r) => /^\d{1,2}[-/.]\d{1,2}[-/.]\d{4}/.test(r.cells[at.time]))?.cells[at.time]}" were read ${order === "dmy" ? "day" : "month"} first, because ${decided.why}.`);
+    if (order) warnings.push(`Dates like "${rows.find((r) => /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/.test(r.cells[at.time]))?.cells[at.time]}" were read ${order === "dmy" ? "day" : "month"} first, because ${decided.why}.`);
   }
   const timeCache = new Map(), reading = (cell) => { let r = timeCache.get(cell); if (r === undefined) timeCache.set(cell, r = when(cell, order)); return r; };
 
@@ -122,7 +122,7 @@ function readTable(text, options = {}) {
     previous = orderId || previous;
     // A quantity that is not a number is the row's error. A return (negative) or an empty line (0) is left out and counted.
     const qty = at.qty === undefined ? 1 : number(get("qty"), sep);
-    if (!Number.isInteger(qty)) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}${/^\d{1,3}([.,]\d{3})+$/.test(get("qty")) ? " (written like that it could be a thousands mark or a decimal one; write it without)" : ""}`); return; }
+    if (!Number.isInteger(qty)) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}${/^\d{1,3}([.,]\d{3})+$/.test(get("qty")) ? " (written like that it could be a thousands mark or a decimal one; write it without)" : /^[+-]?\d+[.,]\d+$/.test(get("qty")) ? " (a quantity with decimals is a weight, a length or a volume, not a number of pieces: the engine picks whole pieces, so give a column with the pieces, or round them yourself)" : ""}`); return; }
     if (qty < 0) { negative++; negativeUnits -= qty; return; }
     if (qty === 0) { zero++; return; }
     if (qty > MAX_QTY && !keepBig) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}`); return; } // keepBig: the caller decides, per day (orderDay.js)
@@ -141,6 +141,8 @@ function readTable(text, options = {}) {
     total += qty;
     items.push({ line, row, w: when_, order: orderId, sku: size ? `${base}|${size}` : base, qty, time: at.time === undefined ? null : when_.t, day: when_.day, wave: get("wave") });
   });
+  const shortYear = items.find((i) => i.w.short);
+  if (shortYear) warnings.push(`Years written with two digits (like "${rows[shortYear.row].cells[at.time]}") were read as 20xx.`);
   if (inherited) warnings.push(`${inherited} rows had no order number and were counted with the order above them (as Odoo exports write continuation lines).`);
   if (negative || zero) warnings.push(`Left out: ${[negative && `${negative} rows with a negative quantity (returns or cancellations; ${negativeUnits} units)`, zero && `${zero} rows with quantity 0`].filter(Boolean).join(" and ")}.`);
   table.leftOut = { negativeRows: negative, negativeUnits, zeroRows: zero };
