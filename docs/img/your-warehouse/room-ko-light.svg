@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 580" width="820" height="580" font-family="Noto Sans KR, Malgun Gothic, Apple SD Gothic Neo, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">방 재기: 걸으면서 일곱 가지</title><desc id="d">1. 통로: 선반이 아니라 걸어 다니며 꺼내는 통로를 세세요. 마주 보는 선반 두 줄 사이가 통로 하나입니다. 2. 길이: 통로 한쪽 선반의 길이(m). 걸음으로 재도 됩니다: 한 걸음은 약 0.75 m. 3. 너비: 마주 보는 선반 사이의 빈 바닥 너비(m). 4. 선반 칸: 위아래로 쌓인 선반 칸 수. 손이 닿는 높이까지(1~6). 5. 한 칸에: 선반 1.2 m 안에 나란히 놓인 서로 다른 상품 수. 6. 포장대: 도구는 포장대를 앞쪽 벽 가운데에 둡니다. 7. 들고 가는 양: 한 사람이 한 번에 들고 다니는 양을 신발 상자(33×20×12 cm) 개수로.</desc>
+<rect width="820" height="580" fill="#ffffff"/>
+<text x="30" y="26" font-size="13" font-weight="600" fill="#57606a" text-anchor="start">도구가 계산하는 방: 한 덩어리</text>
+<rect x="30" y="40" width="440" height="360" fill="#f6f8fa" stroke="#57606a" stroke-width="2"/>
+<rect x="31" y="41" width="438" height="33" fill="#eef1f4"/>
+<rect x="31" y="290" width="438" height="36" fill="#eef1f4"/>
+<text x="250" y="61" font-size="11" font-weight="400" fill="#57606a" text-anchor="middle">뒤쪽 가로 통로</text>
+<text x="250" y="312" font-size="11" font-weight="400" fill="#57606a" text-anchor="middle">앞쪽 가로 통로</text>
+<rect x="62" y="74" width="16" height="216" fill="#c9d1d9" stroke="#8c959f" stroke-width="1"/>
+<line x1="62" y1="110" x2="78" y2="110" stroke="#8c959f" stroke-width="1"/>
+<line x1="62" y1="146" x2="78" y2="146" stroke="#8c959f" stroke-width="1"/>
+<line x1="62" y1="182" x2="78" y2="182" stroke="#8c959f" stroke-width="1"/>
+<line x1="62" y1="218" x2="78" y2="218" stroke="#8c959f" stroke-width="1"/>
+<line x1="62" y1="254" x2="78" y2="254" stroke="#8c959f" stroke-width="1"/>
+<rect x="130" y="74" width="16" height="216" fill="#c9d1d9" stroke="#8c959f" stroke-width="1"/>
+<line x1="130" y1="110" x2="146" y2="110" stroke="#8c959f" stroke-width="1"/>
+<line x1="130" y1="146" x2="146" y2="146" stroke="#8c959f" stroke-width="1"/>
+<line x1="130" y1="182" x2="146" y2="182" stroke="#8c959f" stroke-width="1"/>
+<line x1="130" y1="218" x2="146" y2="218" stroke="#8c959f" stroke-width="1"/>
+<line x1="130" y1="254" x2="146" y2="254" stroke="#8c959f" stroke-width="1"/>
+<rect x="198" y="74" width="16" height="216" fill="#c9d1d9" stroke="#8c959f" stroke-width="1"/>
+<line x1="198" y1="110" x2="214" y2="110" stroke="#8c959f" stroke-width="1"/>
+<line x1="198" y1="146" x2="214" y2="146" stroke="#8c959f" stroke-width="1"/>
+<line x1="198" y1="182" x2="214" y2="182" stroke="#8c959f" stroke-width="1"/>
+<line x1="198" y1="218" x2="214" y2="218" stroke="#8c959f" stroke-width="1"/>
+<line x1="198" y1="254" x2="214" y2="254" stroke="#8c959f" stroke-width="1"/>
+<rect x="266" y="74" width="16" height="216" fill="#c9d1d9" stroke="#8c959f" stroke-width="1"/>
+<line x1="266" y1="110" x2="282" y2="110" stroke="#8c959f" stroke-width="1"/>
+<line x1="266" y1="146" x2="282" y2="146" stroke="#8c959f" stroke-width="1"/>
+<line x1="266" y1="182" x2="282" y2="182" stroke="#8c959f" stroke-width="1"/>
+<line x1="266" y1="218" x2="282" y2="218" stroke="#8c959f" stroke-width="1"/>
+<line x1="266" y1="254" x2="282" y2="254" stroke="#8c959f" stroke-width="1"/>
+<rect x="334" y="74" width="16" height="216" fill="#c9d1d9" stroke="#8c959f" stroke-width="1"/>
+<line x1="334" y1="110" x2="350" y2="110" stroke="#8c959f" stroke-width="1"/>
+<line x1="334" y1="146" x2="350" y2="146" stroke="#8c959f" stroke-width="1"/>
+<line x1="334" y1="182" x2="350" y2="182" stroke="#8c959f" stroke-width="1"/>
+<line x1="334" y1="218" x2="350" y2="218" stroke="#8c959f" stroke-width="1"/>
+<line x1="334" y1="254" x2="350" y2="254" stroke="#8c959f" stroke-width="1"/>
+<rect x="402" y="74" width="16" height="216" fill="#c9d1d9" stroke="#8c959f" stroke-width="1"/>
+<line x1="402" y1="110" x2="418" y2="110" stroke="#8c959f" stroke-width="1"/>
+<line x1="402" y1="146" x2="418" y2="146" stroke="#8c959f" stroke-width="1"/>
+<line x1="402" y1="182" x2="418" y2="182" stroke="#8c959f" stroke-width="1"/>
+<line x1="402" y1="218" x2="418" y2="218" stroke="#8c959f" stroke-width="1"/>
+<line x1="402" y1="254" x2="418" y2="254" stroke="#8c959f" stroke-width="1"/>
+<rect x="210" y="372" width="80" height="18" fill="#d8dee4" stroke="#57606a" stroke-width="1.5"/>
+<text x="300" y="358" font-size="11" font-weight="400" fill="#57606a" text-anchor="start">포장 (앞쪽 벽)</text>
+<polyline points="250,370 250,308 172,308 172,110 172,308 376,308 376,150 376,308 250,308 250,370" fill="none" stroke="#bf8700" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="240" cy="200" r="10" fill="#0969da"/>
+<text x="240" y="204.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<line x1="46" y1="74" x2="46" y2="290" stroke="#0969da" stroke-width="1.5"/><line x1="40" y1="74" x2="52" y2="74" stroke="#0969da" stroke-width="1.5"/><line x1="40" y1="290" x2="52" y2="290" stroke="#0969da" stroke-width="1.5"/>
+<circle cx="46" cy="182" r="10" fill="#0969da"/>
+<text x="46" y="186.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<line x1="282" y1="228" x2="334" y2="228" stroke="#0969da" stroke-width="1.5"/><line x1="282" y1="222" x2="282" y2="234" stroke="#0969da" stroke-width="1.5"/><line x1="334" y1="222" x2="334" y2="234" stroke="#0969da" stroke-width="1.5"/>
+<circle cx="308" cy="250" r="10" fill="#0969da"/>
+<text x="308" y="254.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<circle cx="274" cy="120" r="10" fill="#0969da"/>
+<text x="274" y="124.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<circle cx="138" cy="262" r="10" fill="#0969da"/>
+<text x="138" y="266.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<circle cx="316" cy="381" r="10" fill="#0969da"/>
+<text x="316" y="385.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<circle cx="136" cy="372" r="5" fill="#1f2328"/><rect x="127" y="379" width="18" height="12" rx="2" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<circle cx="112" cy="381" r="10" fill="#0969da"/>
+<text x="112" y="385.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="30" y="428" font-size="12" font-weight="600" fill="#57606a" text-anchor="start">한 칸, 1.2 m</text>
+<rect x="60" y="440" width="180" height="100" fill="none" stroke="#8c959f" stroke-width="2"/>
+<line x1="60" y1="465" x2="240" y2="465" stroke="#8c959f" stroke-width="2"/>
+<rect x="63" y="446" width="24" height="17" rx="2" fill="#54aeff" opacity="1"/>
+<rect x="93" y="446" width="24" height="17" rx="2" fill="#54aeff" opacity="1"/>
+<rect x="123" y="446" width="24" height="17" rx="2" fill="#54aeff" opacity="1"/>
+<rect x="153" y="446" width="24" height="17" rx="2" fill="#54aeff" opacity="1"/>
+<rect x="183" y="446" width="24" height="17" rx="2" fill="#54aeff" opacity="1"/>
+<rect x="213" y="446" width="24" height="17" rx="2" fill="#54aeff" opacity="1"/>
+<line x1="60" y1="490" x2="240" y2="490" stroke="#8c959f" stroke-width="2"/>
+<rect x="63" y="471" width="39" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="108" y="471" width="39" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="153" y="471" width="39" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="198" y="471" width="39" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<line x1="60" y1="515" x2="240" y2="515" stroke="#8c959f" stroke-width="2"/>
+<rect x="63" y="496" width="30" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="99" y="496" width="30" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="135" y="496" width="30" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="171" y="496" width="30" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="207" y="496" width="30" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<line x1="60" y1="540" x2="240" y2="540" stroke="#8c959f" stroke-width="2"/>
+<rect x="63" y="521" width="24" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="93" y="521" width="24" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="123" y="521" width="24" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="153" y="521" width="24" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="183" y="521" width="24" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<rect x="213" y="521" width="24" height="17" rx="2" fill="#54aeff" opacity="0.45"/>
+<line x1="60" y1="548" x2="240" y2="548" stroke="#0969da" stroke-width="1.5"/><line x1="60" y1="543" x2="60" y2="553" stroke="#0969da" stroke-width="1.5"/><line x1="240" y1="543" x2="240" y2="553" stroke="#0969da" stroke-width="1.5"/>
+<text x="150" y="559" font-size="11" font-weight="400" fill="#57606a" text-anchor="middle">1.2 m</text>
+<circle cx="268" cy="452" r="10" fill="#0969da"/>
+<text x="268" y="456.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<circle cx="268" cy="502" r="10" fill="#0969da"/>
+<text x="268" y="506.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<line x1="256" y1="502" x2="244" y2="502" stroke="#0969da" stroke-width="1.5"/>
+<line x1="256" y1="452" x2="244" y2="452" stroke="#0969da" stroke-width="1.5"/>
+<text x="288" y="456" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start">나란히 6가지</text>
+<text x="288" y="506" font-size="12" font-weight="400" fill="#1f2328" text-anchor="start">선반 4칸</text>
+<circle cx="512" cy="48" r="10" fill="#0969da"/>
+<text x="512" y="52.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
+<text x="532" y="52" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">통로</text>
+<text x="532" y="69" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">선반이 아니라 걸어 다니며 꺼내는 통로를</text>
+<text x="532" y="84" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">세세요. 마주 보는 선반 두 줄 사이가</text>
+<text x="532" y="99" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">통로 하나입니다.</text>
+<circle cx="512" cy="124" r="10" fill="#0969da"/>
+<text x="512" y="128.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
+<text x="532" y="128" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">길이</text>
+<text x="532" y="145" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">통로 한쪽 선반의 길이(m). 걸음으로</text>
+<text x="532" y="160" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">재도 됩니다: 한 걸음은 약 0.75</text>
+<text x="532" y="175" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">m.</text>
+<circle cx="512" cy="200" r="10" fill="#0969da"/>
+<text x="512" y="204.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+<text x="532" y="204" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">너비</text>
+<text x="532" y="221" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">마주 보는 선반 사이의 빈 바닥</text>
+<text x="532" y="236" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">너비(m).</text>
+<circle cx="512" cy="261" r="10" fill="#0969da"/>
+<text x="512" y="265.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">4</text>
+<text x="532" y="265" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">선반 칸</text>
+<text x="532" y="282" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">위아래로 쌓인 선반 칸 수. 손이 닿는</text>
+<text x="532" y="297" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">높이까지(1~6).</text>
+<circle cx="512" cy="322" r="10" fill="#0969da"/>
+<text x="512" y="326.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+<text x="532" y="326" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">한 칸에</text>
+<text x="532" y="343" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">선반 1.2 m 안에 나란히 놓인 서로</text>
+<text x="532" y="358" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">다른 상품 수.</text>
+<circle cx="512" cy="383" r="10" fill="#0969da"/>
+<text x="512" y="387.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">6</text>
+<text x="532" y="387" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">포장대</text>
+<text x="532" y="404" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">도구는 포장대를 앞쪽 벽 가운데에</text>
+<text x="532" y="419" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">둡니다.</text>
+<circle cx="512" cy="444" r="10" fill="#0969da"/>
+<text x="512" y="448.5" font-size="13" font-weight="700" fill="#ffffff" text-anchor="middle">7</text>
+<text x="532" y="448" font-size="14" font-weight="600" fill="#1f2328" text-anchor="start">들고 가는 양</text>
+<text x="532" y="465" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">한 사람이 한 번에 들고 다니는 양을</text>
+<text x="532" y="480" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">신발 상자(33×20×12 cm)</text>
+<text x="532" y="495" font-size="12.5" font-weight="400" fill="#57606a" text-anchor="start">개수로.</text>
+</svg>
