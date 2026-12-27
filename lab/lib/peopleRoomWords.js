@@ -23,7 +23,7 @@ const EN = {
     oneDay: (seed) => `The file has one day, so its best sellers cannot be told from other days: products stand in no order (one map, seed ${seed}). Say products=beside-packing with a file of several days.`,
   },
   products: (file, kept) => kept ? `${num(kept)} products stand in the room: the file's ${num(file)}, and the others you keep in between.` : `The room holds the file's ${num(file)} products and no others (say --products if you keep more).`,
-  slow: (s) => `If people lose 6 s whenever somebody else is in their aisle, ${s.pickers} pickers would be needed instead of ${s.was}.`,
+  slow: (s) => `If people lose 6 s whenever somebody else is in their aisle, ${s.late ? `${s.was} pickers miss the deadline` : `a picker more than ${s.was} saves ${s.saves} min, more than the ${s.little} min below which one more saves little`}: then ${s.pickers} pickers rather than ${s.was}.`,
   error: {
     perShoeBoxRoom: "With a room, say what one person carries on a trip as carry= in the room (the shoe boxes), not perShoeBox.",
     productsNeedRoom: "products (how many products you keep) goes with a room: give room as well.",
@@ -43,7 +43,7 @@ const KO = {
     oneDay: (seed) => `파일이 하루뿐이라 다른 날로 잘 팔리는 상품을 알 수 없어, 상품을 순서 없이 놓았습니다(지도 하나, 시드 ${seed}). 여러 날의 파일이면 products=beside-packing 을 쓸 수 있습니다.`,
   },
   products: (file, kept) => kept ? `방에 상품 ${num(kept)}가지가 있습니다: 파일의 ${num(file)}가지와, 그 사이에 두는 나머지.` : `방에는 파일의 상품 ${num(file)}가지만 있습니다(더 두면 --products).`,
-  slow: (s) => `통로에 다른 사람이 있을 때마다 6초씩 잃는다면 피커 ${s.was}명이 아니라 ${s.pickers}명이 필요합니다.`,
+  slow: (s) => `통로에 다른 사람이 있을 때마다 6초씩 잃는다면 ${s.late ? `피커 ${s.was}명으로는 마감을 넘기므로` : `피커를 ${s.was}명보다 한 명 늘리면 ${s.saves}분 줄어 '조금'의 기준 ${s.little}분보다 많으므로`}, 피커 ${s.was}명이 아니라 ${s.pickers}명입니다.`,
   error: {
     perShoeBoxRoom: "방이 있으면 한 사람이 한 번에 나르는 양은 perShoeBox 가 아니라 방의 carry= (신발 상자 수)로 알려 주세요.",
     productsNeedRoom: "products(두는 상품 가짓수)는 방과 함께 씁니다: room 도 주세요.",
@@ -61,7 +61,25 @@ function roomSentences(r, lang = "en") {
     w.trips(r.linesPerWave, r.waveWindowMin, r.carry), pl, w.products(r.products, r.kept), ...(r.slow ? [w.slow(r.slow)] : [])];
 }
 
+/**
+ * The answer's assumptions with the room's sentences in the place of `replace` (crewWords' "the warehouse is not yours", for
+ * people), or right after `after` (the stock sentence, for why, which says no layout with a room). One place for the tool and
+ * for the page's answer worded again (answerWords.js). open: the page's open flags beside them (the room's: what it guessed).
+ */
+function withRoom(assumptions, room, lang = "en", { replace = null, after = null, open = null } = {}) {
+  const said = roomSentences(room, lang), r = replace === null ? -1 : assumptions.indexOf(replace), a = after === null ? -1 : assumptions.indexOf(after);
+  if (r < 0 && a < 0) throw Error("withRoom: neither the sentence to replace nor the one to follow is among the assumptions");
+  const i = r >= 0 ? r : a + 1, drop = r >= 0 ? 1 : 0;
+  const out = { assumptions: [...assumptions.slice(0, i), ...said, ...assumptions.slice(i + drop)] };
+  if (open) out.open = [...open.slice(0, i), ...roomOpen(room), ...open.slice(i + drop)];
+  return out;
+}
+// Open on the page: the sentences of what was guessed (people passing freely, what people carry, where products stand).
+function roomOpen(r) {
+  return [false, ...r.notes.map(() => false), true, !r.carryGiven, false, !r.places.given || r.places.oneDay, false, ...(r.slow ? [true] : [])];
+}
+
 /** A refusal of this block's own (null: not one of them; roomWords.js words the room's). */
 const errorWords = (e, lang = "en") => words(lang).error[e.code] ?? null;
 
-module.exports = { roomSentences, words, errorWords, CART };
+module.exports = { roomSentences, withRoom, roomOpen, words, errorWords, CART };
