@@ -211,6 +211,14 @@ class FootwearSimulator {
     else this.flyTo(p.pos, p.target);
   }
 
+  // The first view a visitor gets (Page.welcome): low in the packing area, the benches and the take-away line in front of the lens, the racks behind (where the film of the arrival ends)
+  goWelcome() {
+    this.focus = null;
+    this.nav.goTo(new Vector3(22.8, 2.7, 10.6), new Vector3(17, 1.05, 5.0));
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
+  }
+
   flyTo(pos, target) {
     this.nav.clearFollow();
     this.nav.setMode("orbit");

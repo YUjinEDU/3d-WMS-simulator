@@ -3,6 +3,7 @@
 // roles, after a reset, on a narrow screen), one stage at a time, slow playback, replay and the experiment table.
 const assert = require("node:assert/strict");
 const {launch} = require("./cdp");
+const depotUrl = require("./depotUrl");
 const {reproduce} = require("../session");
 (async()=>{
   const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
@@ -13,9 +14,7 @@ const {reproduce} = require("../session");
   const shot = name=>process.env.SHOT_DIR && b.shot("scanning-"+name);
   try {
     await size(1280,800);
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-DEDICATED').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-DEDICATED")});
     await waitFor("!!window.__wms?.timeline");
     await ev("window.q=s=>document.querySelector(s);window.w=__wms;window.t=w.timeline;t.setPickerCount(6);q('[data-play]').click();t.update(200);t.paused=true;t.display();q('[data-tab=floor]').click();q('[data-row=P1]').click()");
     // The original rule: the window opens from the header and from the plan, and says what it cannot show.
@@ -114,8 +113,7 @@ const {reproduce} = require("../session");
     // Open again after the page is loaded anew, where it was; saved nonsense falls back to the start values.
     for (const [saved,left,name] of [['{"open":true,"follow":false,"id":"P3","x":200,"y":150}',200,"P3 PDA"],['{"open":true,"id":"P99","x":null,"y":"a"}',16,"P1 PDA"]]) {
       await ev("localStorage.setItem('wms.terminal','"+saved+"');window.__old=true;location.reload()");
-      await waitFor("!window.__old && !!document.querySelector('#Depots li')");
-      await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-DEDICATED').click()");
+      await waitFor("!window.__old && !!window.__wms?.timeline");
       await waitFor("!!document.querySelector('.wm_terminal:not([hidden]) header b')?.textContent");
       assert.deepEqual(await ev("(b=>[b.getBoundingClientRect().left,b.querySelector('header b').textContent])(document.querySelector('.wm_terminal'))"),[left,name]);
     }
