@@ -44,10 +44,15 @@ turn them. Each term is the engine's own mean, where the engine spends it:
 A line costs more than its pick: in a room of 6 aisles of 7.2 m with a tote of 4, on morning_peak, 34 s of a line's 50 s
 are not at the shelf. That is why the asked pace has bounds.
 
-**The bounds.** `pickSec` must lie between 3 s (nobody finds, takes and scans a box faster) and 60 s (slower is not shelf
-picking). `paceBounds` gives the lines an hour these allow in the visitor's room with his carrier. Above the highest, the
-words say that so many lines cannot be picked here with this carrier: more must go on a trip, or the walk must be shorter,
-and they give the highest the room allows. Below the lowest, they say it is slower than shelf picking and give the lowest.
+**The bounds.** `pickSec` must lie between 3 s (nobody finds, takes and scans a box faster) and 120 s (the most the
+engine's `pickSec` takes, `scenario.js`). `paceBounds` gives the lines an hour these allow in the visitor's room with his
+carrier. Above the highest, the words say that so many lines cannot be picked here with this carrier: more must go on a
+trip, or the walk must be shorter (on the page: what people carry, or shorter aisles, in the form), and they give the
+highest the room allows. Below the lowest, they say it would leave more than two minutes a pick and give the lowest.
+**Slow, not refused (2026-12-27).** Between 60 s (`PICK_SEC.slow`) and 120 s a pace is counted, and one sentence says the
+seconds for each product taken from a shelf, that this is slow for shelf picking, and to count the hours of picking only:
+60 lines an hour is an ordinary pace of a small shop picking by hand, and a visitor who gives a true number must not be
+told it is impossible. (Until then 60 s was the bound: in a small room the usual 50 was refused.)
 With a tote of 4 in 10 aisles of 12 m, 85 lines an hour is the most; the usual 50 to 100 do not all fit every room.
 
 **Checked against the engine** (`lab/test/room_pace.js`, by hand, one process, about 40 s): 3 files (morning_peak,
@@ -113,15 +118,19 @@ said under it and counts as not said.
   It follows the room and the carrier, and `test_ask_room.js` holds it and the bounds to people's own within one line an
   hour. Without a file there is no count and no placeholder.
 - **Asked back, never refused.** Under 15 lines an hour; above 150 with a basket or a crate, above 300 with a cart (more
-  than 12 pieces a round, as the drawing draws a cart); `docs/data/pick-rates.md`. Beyond the room's own bounds (under 3 s
-  or over 60 s left at the shelf) the line says the most or the least the room gives and that the people cannot be counted
+  than 12 pieces a round, as the drawing draws a cart); `docs/data/pick-rates.md`. Over 60 s a pick it says the seconds and
+  that this is slow for shelf picking, and counts it. Beyond the room's own bounds (under 3 s or over 120 s left at the
+  shelf) the line says the most or the least the room gives and that the people cannot be counted
   with it as it is; the people button stays and people refuse it in words. The number is kept either way.
 - **Where it goes.** `pace` (lines an hour, or null) in the room of `onRoom` and `payload()`, the same in the changed room
   (the same people); `-p72` at the end of `?room=` (not in `?then=`); the rooms tool's line counts it in the room now
   (section 3, rooms). `src/ask/roomstep.js` passes it to people only when said, and keeps it from the address.
 - **The drawing does not change with it**, nor the fit or the round.
 
-Weak point: in a small room with short walks the usual 50 lines an hour can be under the room's least (the example room
-with a basket allows 66 to 153), because more than 60 s would be left for each pick. Such a visitor is told so, and the
-count of people refuses the number; the hour of a real picker holds what ours does not (section 2), and the bound of 60 s
-is where the arithmetic stops being about picking.
+- **What a line is** is said beside the field with the file's own numbers ("Your file has 1574 lines in 208 orders: a line
+  is one row of it, whatever its quantity"): a visitor counts picks, orders or pieces, and a product in several sizes is
+  several rows.
+
+Weak point: in a small room with short walks the usual 50 lines an hour leaves over 60 s a pick (the example room with a
+basket gives 41 to 153, slow under about 66): counted and said to be slow. The time a real picker's hour holds that ours
+does not (section 2) goes into the pick, so such a crew errs on the side of one too many.

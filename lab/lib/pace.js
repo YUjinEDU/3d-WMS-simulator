@@ -17,7 +17,9 @@ const { _internals: { clippedLognormalMoments } } = require("../../src/core/sim/
 const { placesOf, tripLength, PACKING_LEGS_M, WALK_SPEED } = require("./roomCount");
 
 // The seconds a pick may take: below about 3 s nobody finds, takes and scans a box; above 60 s it is not shelf picking.
-const PICK_SEC = Object.freeze({ lo: 3, hi: 60 });
+// The seconds a pick the arithmetic takes: 3 to 120 (the engine's pickSec takes up to 120, scenario.js); above `slow` it is
+// counted and said to be slow for picking from shelves (a small shop picking by hand, or hours that hold other work).
+const PICK_SEC = Object.freeze({ lo: 3, hi: 120, slow: 60 });
 const triMean = (a, b, c) => (a + b + c) / 3;
 
 /**
