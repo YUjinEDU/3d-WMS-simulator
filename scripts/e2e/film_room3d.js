@@ -13,7 +13,7 @@
 // Then a WebP (film_webp.py), a still (a picture of cut 3) and room3d.json (the answer, the crew, the end tick, what was made).
 //
 //   node scripts/e2e/film_room3d.js [--lang=en,ko] [outDir]    pictures, films and room3d.json in outDir (scripts/e2e/out/film-room3d)
-//   node scripts/e2e/film_room3d.js --publish [outDir]         room3d-*.webp|jpg and room3d.json into docs/img/film/
+//   node scripts/e2e/film_room3d.js --publish [outDir]         room3d-*.webp and room3d.json into docs/img/film/
 // Needs dist/ built, Chrome (CHROME_PATH), Python with Pillow (PYTHON), ffmpeg.
 // Exit 1 when a film is over its limit, not 8 to 10 s long, shows another room or crew than the answer's, or has pictures that do
 // not belong between their neighbours.
@@ -196,7 +196,7 @@ function encode(lang, keep) {
 async function main() {
   if (args.includes("--publish")) {
     const to = path.join(ROOT, "docs/img/film");
-    const files = fs.readdirSync(out).filter((f) => /^room3d(-(en|ko)\.(webp|jpg)|\.json)$/.test(f));
+    const files = fs.readdirSync(out).filter((f) => /^room3d(-(en|ko)\.webp|\.json)$/.test(f));
     for (const f of files) fs.copyFileSync(path.join(out, f), path.join(to, f));
     console.log(`room3d: ${files.length} files into docs/img/film: ${files.join(", ")}`);
     return;

@@ -15,7 +15,7 @@
 //   npm run build && npm run film:page                      everything (Chrome via CHROME_PATH, ffmpeg and Python with Pillow)
 //   node scripts/e2e/film_page.js [--lang=en,ko] [outDir]
 //   node scripts/e2e/film_page.js --assemble [outDir]       the films again from the pictures kept in outDir, without Chrome
-//   node scripts/e2e/film_page.js --publish [outDir]        copy the films of outDir into docs/img/film/ (page-*.webp|jpg, page.json)
+//   node scripts/e2e/film_page.js --publish [outDir]        copy the films of outDir into docs/img/film/ (page-*.webp, page.json)
 // outDir defaults to scripts/e2e/out/film-page. Exit 1 when the page gives no answer or a film is over its limits.
 "use strict";
 const fs = require("fs");
@@ -292,7 +292,7 @@ async function film(cdp, url, name, device, scheme, lang, keep) {
     await hold(3, "the answer");
     // The button under the answer that takes this day to the room in 3D: the pointer on it, not pressed.
     if (await view(PAGE.watch)) {
-      await go(await aim([PAGE.watch], { pad: 40 }), 0.5, "to the button to 3D");
+      await go(await aim([PAGE.head, PAGE.watch], { pad: 18 }), 0.5, "to the button to 3D"); // the whole answer line and the button
       const b = await view(PAGE.watch), to = { x: b.x + b.w * 0.5, y: b.y + b.h * 0.55 }, from = { x: to.x + 120, y: to.y + 90 };
       await move(0.5, (u) => setPointer((pointer = { ...pointer, show: 1, card: 0, press: -1, x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u })), "the button to 3D");
       await hold(1.5);
@@ -424,7 +424,7 @@ function publish() {
   for (const d of dirs) {
     const r = JSON.parse(fs.readFileSync(path.join(d, "page.json"), "utf8"));
     report = report ? { ...report, films: { ...report.films, ...r.films }, problems: [...report.problems, ...(r.problems || [])] } : { ...r, problems: [...(r.problems || [])] };
-    for (const f of fs.readdirSync(d).filter((f) => /^page-.*\.(webp|jpg)$/.test(f))) { fs.copyFileSync(path.join(d, f), path.join(to, f)); n++; }
+    for (const f of fs.readdirSync(d).filter((f) => /^page-.*\.webp$/.test(f))) { fs.copyFileSync(path.join(d, f), path.join(to, f)); n++; }
   }
   fs.writeFileSync(path.join(to, "page.json"), JSON.stringify(report, null, 1) + "\n");
   console.log(`copied ${n} films to docs/img/film/ and page.json (${Object.keys(report.films).length} films, ${report.problems.length} problems)`);
