@@ -11,7 +11,7 @@ const { TOOLS, call } = require("./lib/tools");
 const { check } = require("./lib/schema");
 const { checkText, quote } = require("./lib/checkWords");
 const { toolHelp } = require("./lib/toolHelp");
-const { peoplePage } = require("./lib/terminalPage");
+const { peoplePage, whyPage } = require("./lib/terminalPage");
 const store = require("./lib/store");
 // the command as the person started it: `npx <package>` from the package command (bin/cli.js), else the script of a checkout
 const CMD = process.env.WAREHOUSE_LAB_CMD || "node lab/cli.js";
@@ -41,9 +41,12 @@ const help = () => `Warehouse lab: drop in a day of orders, see what happens bef
       how the file is read, before anything runs
   ${CMD} why orders.csv --pickers 2
       why the last order is packed when it is
+  ${CMD} rooms orders.csv --now "aisles=8 length=12 shelves=5" --then aisles=9
+      whether a change to the room makes people walk less (a count, no sim)
 
 The file is CSV or Excel, one row per order line. Options:
   --column "order=Order No"   which column is which: order, sku, qty, time
+  --where-column "product=Style"  the same for the list given with --where: product, place, qty
   --deadline 11:30, --start 08:00, --maxPickers 6, ...
                               any field of the tool (people --help lists them)
   --json                      the whole answer as JSON
@@ -158,7 +161,7 @@ const options = (tool, plain) => {
   const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
   return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
 };
-const EXAMPLE = { deadline: "11:30", start: "08:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", perShoeBox: "2", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", columns: "'{\"order\": \"Nr\"}'" };
+const EXAMPLE = { deadline: "11:30", start: "08:00", cutoff: "15:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", perShoeBox: "2", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", now: '"aisles=8 length=12 shelves=5"', then: '"aisles=9 length=10.8"', products: "800", pass: "no", columns: "'{\"order\": \"Nr\"}'" };
 // An option the tool does not take: the nearest it does (--column among them), else where the list is; one line either way.
 function unknownOption(arg, tool, first, takes = tool ? options(tool, !!tool.fromFile) : []) {
   if (!tool) return wrong(`unknown option ${arg}.${first ? ` Start with a tool: ${CMD} people orders.csv` : ""}`);
@@ -190,7 +193,7 @@ function unknownTool(name, arg) {
 }
 
 async function main(argv) {
-  const args = [], flags = {}, fields = {}, columns = {}, tool = TOOLS.find((t) => t.name === argv[0]);
+  const args = [], flags = {}, fields = {}, columns = {}, whereColumns = {}, tool = TOOLS.find((t) => t.name === argv[0]);
   // A tool name that is not one is said first, whatever options follow it.
   if (!tool && argv[0] !== undefined && !argv[0].startsWith("-") && argv[0] !== "/?" && !["mcp", "wms-connect"].includes(argv[0]) && !argv.some((a) => ["--help", "-h", "--version", "-v"].includes(a)))
     throw unknownTool(argv[0], argv[1]?.startsWith("-") ? undefined : argv[1]);
@@ -199,11 +202,12 @@ async function main(argv) {
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1; // --deadline=11:30 is --deadline 11:30
     if (eq > 2) [arg, given] = [arg.slice(0, eq), arg.slice(eq + 1)];
     const key = arg.slice(2), next = given ?? argv[i + 1];
-    const takes = arg === "--jobs" || arg === "--out" || arg === "--column", field = arg.startsWith("--") && tool && !OWN.includes(key) && next !== undefined && (given !== undefined || !next.startsWith("--"));
+    const takes = arg === "--jobs" || arg === "--out" || arg === "--column" || arg === "--where-column", field = arg.startsWith("--") && tool && !OWN.includes(key) && next !== undefined && (given !== undefined || !next.startsWith("--"));
     if (takes || field) {
-      if (next === undefined || (given === undefined && next.startsWith("--"))) throw wrong(`${arg} needs a value, e.g. ${arg === "--column" ? "--column order=Nr" : arg === "--jobs" ? "--jobs 2" : arg === "--out" ? "--out answer.txt" : `${arg} <value>`}.`);
+      if (next === undefined || (given === undefined && next.startsWith("--"))) throw wrong(`${arg} needs a value, e.g. ${arg === "--column" ? "--column order=Nr" : arg === "--where-column" ? "--where-column product=Style" : arg === "--jobs" ? "--jobs 2" : arg === "--out" ? "--out answer.txt" : `${arg} <value>`}.`);
       if (given === undefined) i++;
       if (arg === "--column") { const [k, v] = column(next); columns[k] = v; }
+      else if (arg === "--where-column") { const [k, v] = column(next); whereColumns[k] = v; }
       else if (field) fields[key] = value(next); else flags[key] = next;
     } else if (arg === "--help" || arg === "-h" || arg === "/?") flags.help = true;
     else if (arg === "--schema") flags.schema = true;
@@ -235,6 +239,11 @@ async function main(argv) {
     if (json !== undefined && (typeof json !== "object" || json === null || Array.isArray(json))) throw wrong('--columns must be JSON like {"order": "Nr"}; --column order=Nr is the same without quotes inside.');
     fields.columns = { ...json, ...columns };
   }
+  // --where-column fills whereColumns: the columns of the list given with --where (rooms, people, why), as --column for the order file.
+  if (Object.keys(whereColumns).length) {
+    if (!Object.hasOwn(tool.schema.properties || {}, "whereColumns")) throw wrong(`--where-column goes with a list of where products stand: ${CMD} rooms orders.csv --now "length=12" --where stock.csv --where-column product=Style`);
+    fields.whereColumns = { ...(fields.whereColumns ?? input?.whereColumns), ...whereColumns };
+  }
   if (plain) checkFile(arg);
   else if (arg === undefined && tool.fromFile) throw wrong(`${tool.name} needs an order file: ${CMD} ${tool.name} orders.csv`);
   // An option the tool does not take, with the nearest one it does. With a plain file the tool places the options itself
@@ -250,12 +259,13 @@ async function main(argv) {
   try { check(tool.schema, request, name); } catch (e) { throw wrong(plain ? refusedValue(tool, fields, e) : `${e.message}. ${CMD} ${name} --help shows what it takes.`); }
   // Ctrl+C: say what is kept. Trials that finished are saved one by one and are not run again when the same is asked.
   process.once("SIGINT", () => { process.stderr.write("\nStopped. Trials that finished are kept; ask the same again and it goes on from there.\n"); process.exit(130); });
-  const answer = await call(name, request, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
+  const answer = await call(name, request, { baseDir, cmd: CMD, fileShown: plain ? quote(arg) : undefined, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
   // Text for a plain file (people and why write their own; check_orders in checkWords.js); JSON with --json, an --out ending in .json, or JSON input.
   const asJson = !plain || flags.json || /\.json$/i.test(flags.out ?? "");
-  // people: laid out for the window (terminalPage.js); its text field and --json are left as they are.
+  // people and why: laid out for the window (terminalPage.js); their text field and --json are left as they are.
   const screen = !flags.out && process.stdout.isTTY === true, width = screen ? process.stdout.columns || 80 : 80;
   const words = name === "people" && plain && !asJson ? peopleText(answer, { width, screen, all: flags.all })
+    : name === "why" && plain && !asJson ? whyPage(answer, { width, words: require("./lib/whyWords").words("en"), also: require("./lib/crewWords").words("en").also })
     : typeof answer.text === "string" ? answer.text : name === "check_orders" ? checkText(answer, { cmd: CMD, file: arg, columns: fields.columns, day: fields.day, which: fields.which }) : null;
   const text = asJson || words === null ? JSON.stringify(plain || flags.json ? { ...answer, versions: answer.versions ?? versionsNow() } : answer, null, 2) + "\n" : words;
   if (flags.out) { try { fs.writeFileSync(flags.out, text); } catch (e) { throw plainError(e, flags.out); } process.stderr.write(`The answer is in ${path.resolve(flags.out)}\n`); }
@@ -274,7 +284,7 @@ function value(text) {
 // Output into a pipe that closes early (| more, | head): stop quietly.
 process.stdout.on("error", (e) => { if (e.code !== "EPIPE") process.stderr.write(`Error: the answer could not be written (${e.message}).\n`); process.exit(e.code === "EPIPE" ? 0 : 1); });
 main(process.argv.slice(2)).catch((e) => {
-  const shown = e instanceof WrongUse ? e : plainError(e);
+  const shown = e instanceof WrongUse ? e : e.usage ? wrong(e.message) : plainError(e); // a tool's usage: true is wrong use too (rooms: a room it cannot read)
   process.stderr.write(`Error: ${shown.message}\n`);
   process.exitCode = shown instanceof WrongUse ? 2 : 1;
 });

@@ -28,6 +28,44 @@ decision; pure), `lab/lib/whyWords.js` (every sentence), `lab/tools/why.js` (the
 5. **At least three tries.** A try with nothing late has no say. The answer gives the number of tries the largest share
    agrees on, and says "no single cause" when fewer than half do.
 
+6. **The moment to look at** (2026-12-27, `peakOf` in `why.js`, from the segments the order clock already traced: no new trial).
+   The stretch of step 4 is long (the example's is 07:38 to 14:54, the whole day) and its beginning shows nothing: on the 3D view
+   the first minute of "waiting for a free picker" is an empty hall. So the answer also names one minute inside the stretch: the
+   middle of the first time the number of the stretch's late orders waiting at its place is largest (`decision.stretch.peak`:
+   `{ sec, tick, count }`; the page's `moment.peak`). For a stretch at an aisle or the bench that is the minute at which most
+   wait *there*; for "waiting for a free picker" it is the minute most late orders wait for one. The example: 11:50, tick
+   60,783, when all 85 late orders are waiting (the simulation holds 89 orders waiting at that tick, the late ones among them).
+   A stretch at a place the floor has no view for (a corridor, open floor) has a peak but no 3D view: the button is not
+   offered. Mutating the clock (`mutate_why.js`) cannot move it unseen: `test_watch_day.js` plays the example's try to that tick
+   and counts what waits in the simulation.
+
+## The 3D view of the answer: "Show me in 3D"
+
+"The 3D view opens at that moment" (`product.md`). The button is under the stretch of the answer to "And if you stay at 2 pickers?"
+(`src/ask/view.js`, `why3d`), and for the example it leaves `src/ask/days/why.json` (`node src/ask/make/whyday.js`; `--check`) under
+the key of the day hand-over (`docs/design/see-your-day.md`) and opens `3d/?lang=…`. The payload is the same day payload plus
+`moment: { tick, kind: "start" | "packing" | "aisle", place, deadline }`; without a moment it opens as before.
+
+- **Which try.** The answer's own: the seed of the stretch (`decision.stretch.seed`) with the crew of the question, the base try the
+  answer counted its late orders on. `whyday.js` runs that try again and refuses when it has other late orders than the answer
+  says (`decision.tries`), so a stale answer is found, not shown. The 3D page plays it to its last tick and says whether it ended where
+  the answer's try ended (the same end check as the day).
+- **What the page does.** It plays the day to the moment's tick with nothing drawn, in pieces of 25 ms between frames, and the card says how far it is
+  ("Getting to 11:50: 43 %"); the camera is already where it happens: the whole floor for "waiting for a picker" (to see that all are out),
+  the benches (the welcome's view) for the bench, the aisle's end looking along it for an aisle. Then it stands there and plays on at **5 times life**
+  (the speed of a day from its first minute is 20). Reset and Replay come back to the moment. The card says, in one sentence, what one sees and when, with the numbers
+  counted in the simulation at that tick (`OwnDay.momentNow`), not taken from the answer: "11:50: 89 orders wait for a free picker. All 2 pickers are out on trips."
+  The stages are those of the order clock: orders in a wave not out yet or a batch not taken (start); picked orders not yet at a bench, and the benches that are packing
+  (packing); pickers the run log has waiting in that aisle (aisle). "Back to the answer" stays on the card.
+- **How long it takes to get there** (Node, `scripts/test_watch_day.js` prints it): the example's moment, tick 60,783 of 105,800, 0.9 s; the browser's time
+  from the click to the card is printed by `yourday.js`. The largest day the page takes (2 million characters, a week of sim time at most) would take
+  tens of seconds: so the progress is not optional.
+- **One picture per cause**, from files the lab can make in seconds (`scripts/e2e/why_days.js`, from `lab/test/why_cases.js`): the example (pickers: start), one packer for
+  eight pickers (the benches), every order needing four products of one shelf (an aisle). `yourday.js` makes them with the code it tests, opens each in both languages
+  and checks the sentence, the count against the simulation, the speed, Reset, the end. The pictures are in the artifact `yourday` (`why-*-en-1440.png`).
+- **Not offered.** A visitor's own file has no why answer on the page (the follow-up is the example's); when it has, `watchDay.js` `whyDayFrom` makes its payload the same
+  way. A visitor's own room gets no button until the room page is merged (`floorOf`).
+
 Hand-made cases with a known cause are lab tests (`lab/test/why_cases.js`):
 - one packer for eight pickers gives packing;
 - one picker for a morning gives pickers;

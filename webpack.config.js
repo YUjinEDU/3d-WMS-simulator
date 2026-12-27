@@ -2,7 +2,7 @@ const { join, relative, resolve } = require("path");
 const { execFileSync } = require("child_process");
 const webpack = require("webpack");
 const CopyPlugin = require("copy-webpack-plugin");
-const { STRATEGIES, FILES, splitFootwear } = require("./src/core/footwearLayout");
+const { STRATEGIES, FILES, splitFootwear, firstDay } = require("./src/core/footwearLayout");
 
 // Stamped into the bundle and shown in the page footer (src/app.js), so a screenshot says which build it is.
 function buildInfo() {
@@ -18,6 +18,9 @@ function buildInfo() {
     builtAt: new Date().toISOString(),
   };
 }
+
+// Where the build is written: dist/ (dist-package/ for the npm package); WMS_OUT_DIR is for scripts/test_static_site.js, which builds the page as pages.yml does into a folder of its own
+const outDir = (env) => (process.env.WMS_OUT_DIR ? resolve(process.env.WMS_OUT_DIR) : join(__dirname, env.package ? "dist-package" : "dist"));
 
 // What a link to the page shows, and the page for a missing address (scripts/lib/pagesMeta.js): relative, or absolute when PAGES_BASE_URL says where the site will be
 const pagesMeta = require("./scripts/lib/pagesMeta");
@@ -52,6 +55,8 @@ const copied = [
   // the 3D page, in 3d/ (it carries <base href="../">: its scripts, styles and data stay where they are, at the root); ask/ forwards to the root
   ["src/static/index.html", "3d/index.html", { transform: stampPage("3d/") }],
   ["src/static/og.jpg", "og.jpg"],
+  ["src/static/favicon.svg", "favicon.svg"],
+  ["src/static/apple-touch-icon.png", "apple-touch-icon.png"],
   ["src/static/404.html", "404.html", { transform: (content) => pagesMeta.notFound(content.toString("utf8"), publicSite) }],
   ["src/static/ask-forward.html", "ask/index.html"],
   ["src/static/page.css", "page.css"],
@@ -72,6 +77,8 @@ const splitFiles = [
   { to: FILES.base, pick: (parts) => parts.base },
   ...STRATEGIES.map((name) => ({ to: FILES.strategy(name), pick: (parts) => parts.strategies[name] })),
 ].map(({ to, pick }) => ({ from: "data/footwear.json", to, transform: (content) => JSON.stringify(pick(splitFootwear(JSON.parse(content)))) }));
+// the welcome plays one day: waves.json cut to its first day (21 kB, not 2.4 MB), see firstDay()
+splitFiles.push({ from: "data/waves.json", to: FILES.wavesFirst, noErrorOnMissing: true, transform: (content) => JSON.stringify(firstDay(JSON.parse(content))) });
 
 // `--env package` builds dist-package/, the web part of the npm package (docs/design/package.md): the same page, without the three
 // whole data files (the server of the package sends them from data/, which the package holds anyway) and with the fonts the page can
@@ -93,7 +100,7 @@ const site = (env) => ({
   // words.js writes the tag of the language file of the visit (words-en.js or words-ko.js) before app.js: one table per visit, not both inside app.js and comparison.js
   entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js", words: "./src/core/words/loader.js", "words-en": "./src/core/words/file.en.js", "words-ko": "./src/core/words/file.ko.js" },
   // clean: dist/ is what is served and packed; a chunk of an older build must not stay in it
-  output: { filename: "[name].js", path: join(__dirname, env.package ? "dist-package" : "dist"), clean: true },
+  output: { filename: "[name].js", path: outDir(env), clean: true },
   plugins: [
     new webpack.DefinePlugin({ __BUILD_INFO__: JSON.stringify(buildInfo()) }),
     // the page reads its tables from the language file of the visit, not from inside the bundle (src/core/words/tables.browser.js)
@@ -117,8 +124,9 @@ function askEngine(env) {
     name: "ask",
     dependencies: ["site"],
     mode: "production",
-    entry: { engine: "./src/ask/engine/index.js", trial: "./src/ask/engine/trial.worker.js" },
-    output: { filename: "[name].js", path: join(__dirname, env.package ? "dist-package" : "dist", "ask"), clean: false, globalObject: "self" },
+    // roomlab: the room form's count (src/ask/room.js loads it), the lab's pure room files and the order reader only
+    entry: { engine: "./src/ask/engine/index.js", trial: "./src/ask/engine/trial.worker.js", roomlab: "./src/ask/make/room_lab.js" },
+    output: { filename: "[name].js", path: join(outDir(env), "ask"), clean: false, globalObject: "self" },
     plugins: [
       new webpack.NormalModuleReplacementPlugin(/^node:(fs|path|crypto|zlib|vm)$/, (r) => { r.request = shim(r.request.slice(5)); }),
       new webpack.NormalModuleReplacementPlugin(/trials(\.js)?$/, (r) => { if (/^lab[\\/]lib[\\/]trials(\.js)?$/.test(relative(__dirname, resolve(r.context, r.request)))) r.request = join(__dirname, "src/ask/engine/trials.js"); }),

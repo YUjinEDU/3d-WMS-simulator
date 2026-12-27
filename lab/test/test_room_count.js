@@ -2,7 +2,7 @@
 // lab/lib/roomCount.js, about ten seconds: node lab/test/test_room_count.js
 // The hand cases (room_count_cases.js), then: the engine's own route on the same places, a brute-force shortest tour, the
 // relations that must hold, the pilot's geometry when it is in this tree, the time a key press takes, the published
-// formulas, and three planted errors that these checks must catch (mutate_room_count.js).
+// formulas, and four planted errors that these checks must catch (mutate_room_count.js).
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -30,22 +30,23 @@ function randomTrip(room, g, r, n) {
   return { places, stops };
 }
 const ROOMS = [];
-for (const aisles of [4, 5, 7, 8, 12]) for (const aisleLengthM of [3.6, 7.2, 12]) for (const aisleWidthM of [1.2, 1.8, 2.4]) ROOMS.push({ aisles, aisleLengthM, aisleWidthM, levels: 2 });
+// Over the form's range (1 to 20 aisles of 2.4 to 30 m since 2026-12-27) and inside it.
+for (const aisles of [1, 2, 3, 4, 5, 7, 8, 12, 13, 20]) for (const aisleLengthM of [2.4, 3.6, 7.2, 12, 30]) for (const aisleWidthM of [1.2, 1.8, 2.4]) ROOMS.push({ aisles, aisleLengthM, aisleWidthM, levels: 2 });
 
 run("the engine's route (routing.js planWaveRoute) on the same places: equal", () => {
   // One block as planWaveRoute reads it: LC is the back line, CC the front, no third line (every place is west of CC).
   let n = 0;
-  for (const input of ROOMS) {
-    const room = rc.normalizeRoom(input).room, g = rc.geometryOf(room), r = rng(room.aisles * 1000 + room.bays * 10 + room.aisleWidthM * 10);
+  for (const input of ROOMS) for (const packing of rc.PACKING_SIDES) {
+    const room = rc.normalizeRoom({ ...input, packing }).room, g = rc.geometryOf(room), r = rng(room.aisles * 1000 + room.bays * 10 + room.aisleWidthM * 10 + rc.PACKING_SIDES.indexOf(packing));
     const floor = { corridors: [{ x: g.backX }, { x: g.frontX }, { x: Infinity }] }, T = { x: (v) => v, z: (v) => v };
     for (let t = 0; t < 60; t++) {
       const { places, stops } = randomTrip(room, g, r, 1 + (t % 4));
       const engine = planWaveRoute(places.map((p, k) => ({ loc: { sx: p.x, aisleY: g.rows[p.aisle], id: String(k) }, slot: { x: p.x } })), floor, T, { x: g.frontX, z: g.ioZ }).totalDistance;
-      near(rc.tripLength(stops, g), engine, 1e-6, `${JSON.stringify(input)} trip ${t}`);
+      near(rc.tripLength(stops, g), engine, 1e-6, `${JSON.stringify(input)} packing ${packing} trip ${t}`);
       n++;
     }
   }
-  console.log(`     ${n} random trips in ${ROOMS.length} rooms: the count equals the engine's route to 1e-6 m`);
+  console.log(`     ${n} random trips in ${ROOMS.length} rooms, the table in the middle and at both ends: the count equals the engine's route to 1e-6 m`);
 });
 
 // The shortest tour on the walking graph, by a different program: nodes on the two cross-aisle lines and the places,
@@ -74,8 +75,8 @@ function shortestTour(room, g, places) {
 
 run("a brute-force shortest tour is never longer; the count's gap to it is printed", () => {
   let n = 0, longer = 0, worst = 0, sumGap = 0, sumBest = 0;
-  for (const input of ROOMS) for (const packingAt of ["pilot", "middle"]) {
-    const room = rc.normalizeRoom({ ...input, packingAt }).room, g = rc.geometryOf(room), r = rng(7 + room.aisles * 31 + room.bays + (packingAt === "middle" ? 99 : 0));
+  for (const input of ROOMS) for (const [packingAt, packing] of [["pilot", "middle"], ["middle", "middle"], ["pilot", "left"], ["pilot", "right"]]) {
+    const room = rc.normalizeRoom({ ...input, packingAt, packing }).room, g = rc.geometryOf(room), r = rng(7 + room.aisles * 31 + room.bays + (packingAt === "middle" ? 99 : 0) + (packing === "middle" ? 0 : packing === "left" ? 7 : 13));
     for (let t = 0; t < 40; t++) {
       const { places, stops } = randomTrip(room, g, r, 1 + (t % 4));
       const count = rc.tripLength(stops, g), best = shortestTour(room, g, places);
@@ -101,7 +102,7 @@ const ANSWER = "2026-01-05";
 run("relations: equal rooms give exactly 0, for every rule", () => {
   const day = prep(randomFile(1));
   for (const room of [FOUR, NARROW, WIDE, { aisles: 12, aisleLengthM: 12, aisleWidthM: 2.4, levels: 6 }]) {
-    for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 1 }, { rule: "scattered", seed: 2 }]) {
+    for (const places of [{ rule: "sellers" }, { rule: "fronts" }, { rule: "scattered", seed: 1 }, { rule: "scattered", seed: 2 }]) {
       const c = rc.compareRooms(room, { ...room }, day, places);
       for (const [k, v] of Object.entries(c.diff)) assert.ok(v === 0, `${places.rule}: ${k} differs by ${v}`);
     }
@@ -176,7 +177,7 @@ run("relations: the difference in two parts, from the number of places and from 
   const rooms = [{ aisles: 8, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 9, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 3 }, { aisles: 8, aisleLengthM: 8.4, aisleWidthM: 2.0, levels: 3 },
     { aisles: 7, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4 }];
   let n = 0;
-  for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 2 }, { rule: "scattered", seed: 7 }]) for (const now of rooms) for (const changed of rooms) {
+  for (const places of [{ rule: "sellers" }, { rule: "fronts" }, { rule: "scattered", seed: 2 }, { rule: "scattered", seed: 7 }]) for (const now of rooms) for (const changed of rooms) {
     const c = rc.compareRooms(now, changed, day, places);
     // The parts add up to the whole, to 1e-9 m.
     for (const k of ["metres", "perOrderM", "perTripM", "minutes"]) near(c.parts.places[k] + c.parts.shape[k], c.diff[k], 1e-9, `${places.rule}: parts of ${k}`);
@@ -188,7 +189,7 @@ run("relations: the difference in two parts, from the number of places and from 
     if (c.now.fit.places === c.changed.fit.places) assert.ok(c.parts.exact);
     // Best sellers already stand closed up from packing: the close-up gain is 0. (The places part is not 0 under best
     // sellers: the middle room has shorter aisles than the larger room.)
-    if (places.rule === "sellers" && c.closeUp) assert.equal(c.closeUp.diff.metres, 0);
+    if ((places.rule === "sellers" || places.rule === "fronts") && c.closeUp) assert.equal(c.closeUp.diff.metres, 0);
     n++;
   }
   console.log(`     ${n} pairs of rooms: the parts add up, equal places give 0 for the first part, equal rooms 0 for both`);
@@ -210,16 +211,35 @@ run("relations: longer aisles and wider aisles never walk less for the same plac
   console.log(`     best sellers, 6 aisles of 3.6 / 6 / 8.4 / 12 m: ${s.map((m) => m.toFixed(1)).join(" / ")} m`);
 });
 
+run("relations: best sellers, either reading, never walk more than scattered on days that sell like the days before", () => {
+  // randomFile draws every day from the same sales, so the answered day sells like the others. Each reading against the
+  // shortest of five scattered maps; the busiest aisle's share under each is printed.
+  let worst = { sellers: 0, fronts: 0 };
+  const share = { sellers: [], fronts: [], scattered: [] };
+  for (const seed of [1, 2, 3]) for (const room of [FOUR, NARROW, { aisles: 8, aisleLengthM: 12, aisleWidthM: 1.5, levels: 2 }, { aisles: 12, aisleLengthM: 3.6, aisleWidthM: 1.5, levels: 2 }]) {
+    const day = prep(randomFile(seed)), sc = [1, 2, 3, 4, 5].map((k) => rc.countRoom(room, day, { rule: "scattered", seed: k }));
+    const best = Math.min(...sc.map((c) => c.walking.metres));
+    share.scattered.push(...sc.map((c) => c.occupancy.busiest.share));
+    for (const rule of ["sellers", "fronts"]) {
+      const c = rc.countRoom(room, day, { rule });
+      assert.ok(c.walking.metres <= best, `${rule}, ${room.aisles} aisles, file ${seed}: ${c.walking.metres} m against ${best} m scattered`);
+      worst[rule] = Math.max(worst[rule], c.walking.metres / best); share[rule].push(c.occupancy.busiest.share);
+    }
+  }
+  const pct = (x) => `${(100 * x.reduce((a, b) => a + b, 0) / x.length).toFixed(0)} %`;
+  console.log(`     at most ${(100 * worst.sellers).toFixed(0)} % (beside packing first) and ${(100 * worst.fronts).toFixed(0)} % (fronts) of the best scattered map; busiest aisle's share ${pct(share.sellers)} / ${pct(share.fronts)} / ${pct(share.scattered)}`);
+});
+
 run("relations: the order of rows and the names of products change nothing", () => {
   const rows = randomFile(3), day = prep(rows), r = rng(33);
   const shuffled = prep(shuffle(rows, r));
   const room = { aisles: 7, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 4 };
-  for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 4 }]) {
+  for (const places of [{ rule: "sellers" }, { rule: "fronts" }, { rule: "scattered", seed: 4 }]) {
     assert.equal(rc.countRoom(room, shuffled, places).walking.metres, rc.countRoom(room, day, places).walking.metres, `${places.rule}: shuffled rows`);
   }
   // Names that keep their order (a prefix): exactly equal under every rule.
   const renamed = prep(rows.map(([o, p, ...rest]) => [o, "shop-" + p, ...rest]));
-  for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 4 }]) {
+  for (const places of [{ rule: "sellers" }, { rule: "fronts" }, { rule: "scattered", seed: 4 }]) {
     assert.equal(rc.countRoom(room, renamed, places).walking.metres, rc.countRoom(room, day, places).walking.metres, `${places.rule}: renamed`);
   }
   // Names in another order: a name decides only between products that sold exactly alike (units, rows, first sale); what
@@ -252,21 +272,31 @@ run("the pilot's geometry, when its branch is in this tree", () => {
   const floorFile = path.join(root, "src/core/sim/floorPlan.js"), layoutFile = path.join(root, "src/core/sim/blockLayout.js");
   const plan = require(floorFile);
   if (!plan.buildBlockFloor || !fs.existsSync(layoutFile)) { console.log("     skipped: src/core/sim/floorPlan.js has no buildBlockFloor yet (branch YUjinEDU/product-layout-study is not merged); PILOT is written from it by hand"); return; }
-  for (const k of ["faceDepth", "bayLen", "backCross", "frontCross", "packDepth"]) assert.equal(rc.PILOT[k], plan.BLOCK[k], `BLOCK.${k}`);
+  for (const k of ["faceDepth", "bayLen", "backCross", "frontCross", "packDepth", "tableFromWall", "unloadFromTable", "tablePitch", "walkway", "stagingGap", "stagingFromCross"]) assert.equal(rc.PILOT[k], plan.BLOCK[k], `BLOCK.${k}`);
+  const { ToteGrid } = require(path.join(root, "src/core/sim/movement/toteGrid.js"));
+  const { polylineLength } = require(path.join(root, "src/core/footwear/routing.js"));
+  const legs = [];
   const { buildBlockLayout, CELLS_PER_SHELF } = require(layoutFile);
   assert.equal(rc.PILOT.productsPerShelf, CELLS_PER_SHELF);
-  for (const input of ROOMS) {
-    const room = rc.normalizeRoom({ ...input, levels: 4 }).room, g = rc.geometryOf(room), f = plan.buildBlockFloor({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM });
+  // Every room with the table in the middle and at both ends of the front wall (floorPlan.js packing front-middle/-left/-right).
+  for (const input of ROOMS) for (const side of rc.PACKING_SIDES) {
+    const packing = "front-" + side, room = rc.normalizeRoom({ ...input, levels: 4, packing: side }).room, g = rc.geometryOf(room), f = plan.buildBlockFloor({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, packing });
     assert.deepEqual([g.rows, g.backX, g.frontX, g.ioZ, g.widthM, g.rackX0, g.rackX1], [f.aisles.map((a) => a.z), f.corridors[0].x, f.corridors[1].x, f.io.z, f.racks.at(-1).z1, f.racks[0].x0, f.racks[0].x1]);
     near(g.depthM, f.walls.east - f.walls.west, 1e-9, "west wall to the front wall");
     // The same places in the same order: the pilot fills by demand; give it a demand that is the walk order.
     const pl = rc.placesOf(room, g), n = pl.slots, refs = Array.from({ length: n }, (_, k) => "R" + k), demand = Object.fromEntries(refs.map((x, k) => [x + "|1", n - k]));
-    const { layout } = buildBlockLayout({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, levels: 4 }, refs, demand);
+    const { layout } = buildBlockLayout({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, levels: 4, packing }, refs, demand);
     const at = new Map();
     for (const l of layout.locs) for (const [ref] of l.cells) at.set(ref, l.id);
     for (let k = 0; k < n; k += 7) assert.equal(at.get(k), pl.locs[Math.floor(k / room.productsPerShelf)].id, `place ${k}`);
+    // The packing legs of one trip on the pilot's floor with one table (room_metres.js: U + A + B - D, picking.js' lead).
+    const one = buildBlockLayout({ aisles: room.aisles, bays: room.bays, aisleWidth: room.aisleWidthM, levels: 4, tables: 1, packing }, [], {}).layout;
+    const t = new ToteGrid(one); t.packTables = one.floor.tables.slice(0, 1);
+    const io = one.floor.io, spot = t.packingQueueSpot(0), dx = Math.abs(spot.x - io.x), dz = Math.abs(spot.z - io.z);
+    const m = polylineLength(t.stagingApproachWaypoints(0)) + (dx - rc.PILOT.lead) + Math.hypot(rc.PILOT.lead, dz) + polylineLength([spot, ...t.stagingReturnWaypoints(0, spot.x, spot.z)]);
+    near(m, rc.PACKING_LEGS_M, 1e-9, `packing legs, ${room.aisles} aisles of ${room.aisleWidthM} m, packing ${side}`); legs.push(m);
   }
-  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms`);
+  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms, each with the table in the middle and at both ends; the packing legs ${rc.PACKING_LEGS_M.toFixed(4)} m a trip in all of them (${Math.min(...legs).toFixed(9)} to ${Math.max(...legs).toFixed(9)})`);
 });
 
 run("a key press: 2,000 order rows in a room of 8,640 places, well under 50 ms", () => {
@@ -284,8 +314,8 @@ run("a key press: 2,000 order rows in a room of 8,640 places, well under 50 ms",
 
 run("published formulas: the closed forms against random places", () => formulas.check());
 
-// Three planted errors: each must make the cases above fail.
-for (const mutant of ["front-cross-aisle", "one-way", "hindsight"]) {
+// Four planted errors: each must make the cases above fail.
+for (const mutant of ["front-cross-aisle", "one-way", "hindsight", "packing-legs"]) {
   run(`a planted error is caught: ${mutant}`, () => {
     const r = spawnSync(process.execPath, [path.join(__dirname, "mutate_room_count.js"), mutant], { encoding: "utf8" });
     assert.equal(r.status, 0, `the cases did not catch it:\n${r.stdout}${r.stderr}`);

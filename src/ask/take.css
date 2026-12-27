@@ -1,0 +1,48 @@
+/* The answer to take along (take.js): the quiet line under a finished answer, and the page printed. Loaded by take.js, so not in
+   the first download.
+   Printed, on one or two A4 pages: the title, the answer with its chart, the room's drawing when the answer was asked in a room,
+   the numbers and what was assumed, unfolded (take.js prepare), and the source of the example. No form, no buttons, no day played
+   through, no 3D section. Light colours whatever the screen uses; the chart's dots and lines are backgrounds, kept in print. */
+.take { margin-top: 0.75rem; }
+.take p { margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.take textarea { width: 100%; margin-top: 0.5rem; font: inherit; font-size: 0.85rem; }
+.take-room { display: none; }
+
+@media print {
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  html:root {
+    --bg: #ffffff; --panel: #ffffff; --text: #000000; --muted: #3d424a; --line: #c4c8ce; --series: #257de0; --range: #84b9f3;
+    --accent: #1757ac; --warn-bg: #ffffff; --warn-line: #b07800; --bad-bg: #ffffff; --bad-line: #b3261e; --focus: #1757ac;
+    --rm-floor: #faf7f1; --rm-wall: #3b4049; --rm-strip: #f1e6cf; --rm-table: #b08e57; --rm-face: #d9dde3; --rm-empty: #eef0f3; --rm-rack: #7d8693; --rm-shadow: #00000022;
+    --rm-s0: #c9dcf3; --rm-s1: #94bdeb; --rm-s2: #5e9be0; --rm-s3: #2f74cc; --rm-s4: #154e9e; --rm-person: #e0662b; --rm-head: #7a2e0a; --rm-route: #e0662b; --rm-ink: #4a505a;
+    color-scheme: light; background: #ffffff; color: #000000; font-size: 9.5pt;
+  }
+  body { background: #ffffff; }
+  .page { max-width: none; padding: 0; }
+  main, #ask-main { display: block; margin: 0.5rem 0 0; }
+  main > section, .answer, .more { background: none; border-radius: 0; padding: 0; margin: 0 0 0.75rem; }
+  .answer { border-left: 0; }
+  .skip, .lang, .tojump, .yours, #ask-room, #ask-race, #ask-why, .coming, .watch, .glossary, .take, .reading, #ask-times, .said .actions, .said form, .uncovered, #ask-status { display: none !important; }
+  .top { padding-bottom: 0.4rem; }
+  * { outline: none !important; } /* the headline has the focus after an answer */
+  h1 { font-size: 15pt; }
+  .headline { font-size: 13pt; }
+  .caution a { color: inherit; text-decoration: none; }
+  .take-room { display: block; margin-top: 0.75rem; break-inside: avoid; }
+  .take-room .rm-figure { display: block; margin: 0 0 0.5rem; }
+  .take-room .rm-cap { display: block; }
+  .take-room .rm-plan { width: auto; max-width: 100%; max-height: 60mm; margin: 0 auto; }
+  .crow { grid-template-columns: 6.5rem minmax(0, 1fr) 10rem; }
+  .crews .crow { grid-template-columns: 10.5rem minmax(0, 1fr) 10rem; } /* "10:06 · named above" whole */
+  .chart, .crow, figure, tr, li, .part { break-inside: avoid; }
+  .chart, .chart * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .tablewrap { overflow: visible; }
+  table { min-width: 0; width: 100%; font-size: 8pt; }
+  th, td { padding: 0.1rem 0.3rem; }
+  td { white-space: nowrap; }
+  details > summary { list-style: none; font-weight: 600; break-after: avoid; }
+  .lists { font-size: 8.5pt; gap: 0.5rem; }
+  .lists li { margin-bottom: 0.1rem; }
+  details > summary::-webkit-details-marker { display: none; }
+  footer { font-size: 8pt; }
+}

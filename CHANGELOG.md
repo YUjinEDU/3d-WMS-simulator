@@ -5,36 +5,76 @@ is under Unreleased.
 
 ## [Unreleased]
 
-The first release. It answers one question from your own order file: how many pickers you need, and why orders are late.
+The first release. You give it a day of your orders and your room, and it plays the day through, person by person, to answer: how many
+pickers and packers you need, why orders are late, and whether moving shelves would change how far people walk.
 
 **What you can do**
-- Drop a day of orders (CSV or Excel, from a shop or a WMS) on the answer page and read the smallest crew that packs every order,
-  with the range over three tries, a chart by crew size, and everything that was assumed. With a deadline: which orders are late
-  and where their time went. The file is read and computed in your browser; nothing is uploaded.
-- Ask the same in a terminal: `node lab/cli.js people orders.csv` and `node lab/cli.js why orders.csv --pickers 2`, with no
-  install step. Same file, same answer, on every machine.
-- Watch the day in a 3D warehouse, drive the same engine from Python or an AI agent (MCP).
+- **Drop a day of orders** (CSV or Excel, from a shop or a WMS) on the answer page and read the crew that packs every order by your deadline (without a deadline: up to three crews and when each is done),
+  with the range over three tries, a chart by crew size, and everything that was assumed. *Copy as text* and *Print* take the answer along. With a deadline: which orders are late and
+  where their time went. The day is played through with 2, 3 and 4 pickers side by side under one clock. The file is read and computed
+  in your browser; nothing is uploaded. English or Korean.
+- **Describe your own warehouse** in a form on that page: aisles, their length and width, shelves, how many products stand on a shelf,
+  what one person carries, how many order lines one person picks in an hour, where your best sellers stand. The plan is drawn as you type, it says whether your products fit, and the
+  button *How many people does this room need?* answers for your room. *What if I change it?* puts a second room beside it (one aisle
+  more, wider aisles, best sellers next to packing), counts how far people walk in each, and *How many people would the changed room need?* asks the same of it. Rooms of 1 to 20 aisles of 2.4 to 30 m.
+  What to measure and what does not fit: `docs/your-warehouse.md`.
+- **Ask the same in a terminal**, with no install step beyond Node: `node lab/cli.js people orders.csv`, `why`, `rooms` (does a
+  change to your room make people walk less?) and `check_orders` (how your file is read). Add `--room "aisles=8 length=12 shelves=3"`
+  for your room (`pace=50` says how many order lines one person picks in an hour; `packing=left` or `right` puts the packing table at an end of the front wall), `--where stock.csv` for your own list of where each product stands, `--lang ko` for Korean. Same file, same answer,
+  on every machine.
+- **Shop exports are read as they come**: columns found by the parts of their names (published shop words in more than 25 languages), dates
+  with month names and two-digit years, Excel workbooks, files of months (it answers for a normal day and your busiest day).
+  Orders placed round the clock wait for the morning: you say when work starts and when the day's orders close, and the answer says
+  how many hours each crew is paid.
+- **Watch the day in a 3D warehouse**: `/3d/` opens by itself on a warehouse already at work, on a phone too. Drive the same engine
+  from Python or an AI agent (MCP). Under an answer for your own orders and room, *Watch this day in 3D* opens **your** room as the form drew it, with your crew and your orders coming in at their times.
+- How fast do people really pick, and what does our picker do beside them: `docs/data/pick-rates.md`.
 
 **What it does not do**
-- Your own building: the orders are played in one footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in
-  the middle), with 1 to 8 pickers and 4 packers. Compare crew sizes with each other rather than reading the clock times as a forecast.
-- Stock: every ordered product is assumed to be on its shelf. Which products to move, and the comparison of your room with the same
-  room after moving shelves, are not built yet.
+- Every room is **one rectangular block** of parallel aisles with packing at the front wall (in the middle, or at either end on the command line): two blocks, an L, packing
+  at the side, pallets on the floor and two storeys are not drawn, and `docs/your-warehouse.md` says which way the answer errs for each.
+  People pass each other in the aisles at no cost. 1 to 8 pickers and as many packers; a person carries 1 to 24 boxes (more is refused: a trip is closed after 24 units of orders).
+- The 3D view of your own room has no door, windows or columns, the shelves are the engine's (bays of 1.2 m, a shoe box of one size to a product), they are empty at the end because nobody refills, and a cart is a picture.
+  An answer for a file without a room is played in the footwear warehouse of the example (three corridors, 1.47 m aisles, packing in the middle); compare crew sizes with each other rather than reading the
+  clock times as a forecast.
+- Moving shelves is counted in steps walked. The crew and the finish of the changed room come from asking the question of it (a second day played), and no single answer sets the two finishes side by side with a range.
+- Stock: every ordered product is assumed to be on its shelf; nobody refills.
 
 **Known faults**
-- Crowding costs too much: against a real pick log, a colleague in the same aisle costs 7 s a pick here and 2 s there
-  (`docs/data/model-check.md`). Read a crowding loss as a worst case for narrow aisles.
+- The rooms line "closing up all N products on the N places nearest packing would walk X % less" counts only the products in your file unless you say how
+  many you keep (`--products`); it says so, but the form has no place for the number yet, so do not act on it when you keep many more.
+- The form has no place for your own list of where products stand (`--where`) or for the place of the packing table; the terminal has.
+- Crowding costs too much in the example warehouse: against a real pick log, a colleague in the same aisle costs 7 s a pick here and
+  2 s there (`docs/data/model-check.md`). Read a crowding loss as a worst case for narrow aisles.
 - The order reader can be wrong without saying so: 2 of 51 test files with real programs' column names. Check the columns named
   at the start of every answer.
 - How much of a trolley one piece takes moves the answer most, and the choices offered for it are guesses.
 - Packers do not rest in the model; a small step ("a fourth picker saves little") can hide a larger gain from two more.
-- The answer for your own file in the terminal is in English only.
 
 ### Changed
 - The front door: `/` is the answer page, the 3D page is at `/3d/`, and `/ask/` forwards to `/` with the query string kept. The two pages link to each other;
   every address stays relative (root of a host, sub-path, npm package). `docs/design/static-site.md`.
 
 ### Added
+- Orders that the file itself says are cancelled (a filled cancellation date such as "Cancelled at", or a status that plainly says cancelled) are left out before anything is counted, and the first note says how many and by which column, in English and Korean; a file of only cancelled orders is refused; `--column "cancelled=none"` keeps them. A Shopify export with a voided order gave 3 orders and 12 units where 2 orders and 4 units are right (`lab/README.md`, "Your orders").
+- Your own warehouse: the room form on the answer page (`src/ask/room.js`), `people --room` and `rooms --now / --then` in the terminal, with the room's
+  own sentences in English and Korean; a block of 1 to 20 aisles of 2.4 to 30 m is filled with your products and walked.
+  `docs/your-warehouse.md` (and `.ko.md`) says what to measure, shows three runs and what does not fit; `docs/design/two-rooms.md`.
+- `--where stock.csv` in `people`, `why` and `rooms`: your own list of where each product stands, read with the parts of a place code asked, never guessed;
+  the answer says how many ordered products the list places and how its bays were taken (`docs/data/locations.md`, `docs/your-warehouse.md`).
+- The visitor's pace is an input: the form asks "How many order lines does one person pick in an hour?" and `pace=` takes it in `--room` (people, why, rooms, MCP). It becomes the seconds of a pick by arithmetic from the room and the carrier, checked within 3 % against the engine; without it the answer says how many lines an hour the simulation's own pace makes in your room, and with it that the crew errs on the side of one too many (`docs/design/pace.md`).
+- The answer says how one code of your list of places was read ("B-02-3" was read as aisle B, bay 2, shelf 3: ...), and what it could not know.
+- The packing table at the left or the right end of the front wall (`packing=left|right`), and `--then packing=…` to count a move of the table alone.
+- A crew counts one more person from 15 minutes saved; a day without a deadline names up to three crews; the first sentence of an answer is the crew.
+- *Copy as text* and *Print* under a finished answer (print fits one or two pages); the 3D view of a *why* answer opens at the minute most late orders wait.
+- The race on the answer page: the same orders with three plans under one clock, for the example and for your own day.
+- The 3D page opens on a warehouse already at work, with one card and one choice for storage; `/3d/?depot=NAME` is a warehouse standing still,
+  `/3d/?list` the list. `docs/design/static-site.md`.
+- The shop's working day: orders placed round the clock wait for the start, a cutoff sends later ones to the next day, hours paid per crew.
+- The order reader's rounds: columns read by the parts of their names, published shop words in more than 25 languages, dates with month names,
+  titles and totals around a table, a planned date is not the order date; `check_orders` says how a file is read.
+- `--help` in plain words for every tool, `--version`, `--column`, exit code 2 for wrong use; `docs/data/pick-rates.md`,
+  `docs/data/locations.md` and `docs/design/what-to-ask.md` (what the form must ask).
 - Link previews and a 404 page for the public site: title, description and a 1200 x 630 picture (`og.jpg`) for `/` and `/3d/`, a self-contained `404.html`, absolute addresses when `PAGES_BASE_URL` is set;
   `pages.yml` on current actions (`checkout` v7, `setup-node` v7, `configure-pages` v6, `upload-pages-artifact` v5, `deploy-pages` v5). `docs/design/static-site.md`.
 - The answer page (`/` of the built site): drop an order file and read how many pickers are needed and why orders

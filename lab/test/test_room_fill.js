@@ -25,11 +25,12 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "room-fill-"));
 let checks = 0;
 const ok = (what) => { checks++; console.log("ok  " + what); };
 
+
 /** One case as `people` builds it, run once with `pickers`; returns the fill, the record and the world's picks. */
 function runCase(file, room, places, { day: wanted, pickers = 2, seed = 11001 } = {}) {
-  const text = sample(file), q = open({ text, encoding: null }, wanted ? { day: wanted } : {}, productsWarehouse(text));
+  const text = sample(file), q = open({ text, encoding: null }, { ...(wanted && { day: wanted }) }, productsWarehouse(text));
   const ask = q.asks.find((a) => !wanted || a?.day === wanted) ?? q.asks[0], day = q.forDay(ask);
-  const fill = fillRoom(room, text, { day: day.day ? day.day.used : null, places });
+  const fill = fillRoom(room, text, { day: day.day ? day.day.used : null, places, start: q.start, cutoff: q.cutoff });
   const name = path.join(tmp, `${path.basename(file, ".csv")}-${places.rule}.csv`);
   fs.writeFileSync(name, day.text);
   const base = q.base(path.basename(name), day, { packers: 2 });
@@ -91,7 +92,7 @@ checkPlaces("scattered seed 7, morning_peak", runCase("people/morning_peak.csv",
   const warehouse = productsWarehouse(info.text, read);
   const q = open(info, input, warehouse);
   const ask = q.asks[0], day = q.forDay(ask);
-  const fill = fillRoom(input.room, info.text, { day: day.day ? day.day.used : null, places: input.places, read });
+  const fill = fillRoom(input.room, info.text, { day: day.day ? day.day.used : null, places: input.places, read, start: q.start, cutoff: q.cutoff });
   const name = path.join(tmp, "people-day.csv");
   fs.writeFileSync(name, day.text);
   const base = { ...q.base(path.basename(name), day, { packers: 2 }), layout: fill.layout };
@@ -102,7 +103,7 @@ checkPlaces("scattered seed 7, morning_peak", runCase("people/morning_peak.csv",
   assert.equal(normal.charged, 0, "nothing is charged without companySec");
   assert.ok(slow.charged > 0 && slow.charged % 6 === 0, `the slow case charges 6 s a pick with company (${slow.charged} s)`);
   assert.ok(slow.metrics.finishedAtMin >= normal.metrics.finishedAtMin, `the slow case finishes no earlier (${slow.metrics.finishedAtMin} against ${normal.metrics.finishedAtMin} min)`);
-  ok(`people's call: open(info, input, productsWarehouse(text)), fillRoom(room, text, { day, places, read }), base.layout = fill.layout; 3 pickers finish at ${normal.metrics.finishedAtMin} min, the slow case (rules.companySec 6, ${slow.charged} s charged) at ${slow.metrics.finishedAtMin} min (this day is bound by its arrivals)`);
+  ok(`people's call: open(info, input, productsWarehouse(text)), fillRoom(room, text, { day, places, read, start, cutoff }), base.layout = fill.layout; 3 pickers finish at ${normal.metrics.finishedAtMin} min, the slow case (rules.companySec 6, ${slow.charged} s charged) at ${slow.metrics.finishedAtMin} min (this day is bound by its arrivals)`);
 }
 
 // 5. Refusals in words.

@@ -657,9 +657,9 @@ Waits then point one way only, so they end. The rule is re-checked on a reroute 
 
 ### The pilot as built (2026-12-27)
 
-**What runs.** `layout` in the lab takes a block as a shop owner writes it (`lab/lib/layout.js`: `aisles` 4–12,
-`aisleLengthM` 3.6–12 in 1.2 m bays, `aisleWidthM` 1.2–2.4, `levels` 1–6, `packing: "front-middle"`; wrong input is
-refused in words). `run` and `layout` take it; `people` does not yet. The floor is `floorPlan.js buildBlockFloor`, the
+**What runs.** `layout` in the lab takes a block as a shop owner writes it (`lab/lib/layout.js`: `aisles` 1–20,
+`aisleLengthM` 2.4–30 in 1.2 m bays, `aisleWidthM` 1.2–2.4, `levels` 1–6, `packing: "front-middle"` (default), `"front-left"` or `"front-right"` ([two-rooms](two-rooms.md), the packing table at an end); wrong input is
+refused in words). `run`, `layout`, `rooms` and `people --room` take it. The floor is `floorPlan.js buildBlockFloor`, the
 locations `blockLayout.js`, the movement `movement/toteGrid.js` (setting `carrier: "tote"`). A block run sets
 `stockRule "enough"`, `lineRule "visit"`, `tripUnits 4` and no reach truck.
 
@@ -668,7 +668,7 @@ locations `blockLayout.js`, the movement `movement/toteGrid.js` (setting `carrie
 | | Value | Source |
 |---|---|---|
 | Walking speed with a tote | 1.2 m/s (setting `walkSpeedTote`, 0.5–2) | A guess: adults walk freely at about 1.3–1.4 m/s; carrying and turning slow them. Not looked up for this note |
-| Tote capacity | 4 shoe-box places (setting `tripUnits`) | Coordinator, 2026-12-27: a 60 × 40 × 32 cm tote holds about 4 shoe boxes |
+| Tote capacity | 4 shoe-box places (setting `tripUnits`) | Maintainer, 2026-12-27: a 60 × 40 × 32 cm tote holds about 4 shoe boxes |
 | Body with tote | 0.6 m across, 0.8 m front to back; 0.3 m behind the one in front; 5 cm between two who pass; 5 cm from a shelf | Guesses (shoulders 0.45–0.5 m, the tote held in front) |
 | Picking | standing in the aisle side-on to the shelf, the tote along the aisle; the pick times are the engine's | Assumed |
 | Passing | where the clear width holds two bodies, 2 × 0.6 + 0.05 + 2 × 0.05 = 1.35 m, and the two lanes are at least 0.65 m apart: from 1.4 m | Follows from the lines above |
@@ -691,7 +691,9 @@ three named places and back, by hand. `scripts/test_tote.js`: scripted people (a
 reroutes, head on in the back cross aisle, three passing and five turning both ways at one place at 1.4–2.4 m) must
 finish within a bound from distance over speed and pick times, with detectors and footprints of their own (0.6 × 0.7 m
 from shoulders and a 60 × 40 tote, not the movement's numbers); the exit rule switched off must end face to face and
-fail. One picker, two orders: walked 38.60 m against 36.91 m on the lines by pencil; the 1.69 m more are the
+fail. One picker, two orders: walked 37.33 m against 35.64 m on the lines by pencil (39.93 against 38.24 while the
+waiting places stood beyond the staffed tables, 38.60 against 36.91 before the tables stood centred on I/O; two-rooms.md
+"The packing legs" and "The waiting places"); the 1.69 m more are the
 keep-right lanes of the front cross aisle (four legs, at most 0.6 m each); each walking tick moves exactly speed × 0.25 s
 but one short tick at each of 12 points, none faster. `scripts/sweep_tote.js`: crews 1–8 × 1.2/1.4/1.6/1.8/2.4 m ×
 4/8/12 aisles, one hour each, with the strict watch.
@@ -966,7 +968,7 @@ named here were removed with single file and are in the history at `564e4eb`, se
     checked by counting, not with this estimator.
 
 **Lines of code.** `aislePassing: "free"` is 59 lines added in `src/core` (43 of them code; `toteGrid.js` 46, the rest
-setting, reset, dispatch and picking) and 8 in the watch. Two edits are in files another worker also changes:
+setting, reset, dispatch and picking) and 8 in the watch. Two edits are in files another change in progress also touched:
 `dispatch.js` (2 lines: the busy-aisle batch choice and the departure stagger are skipped when `traffic.free`) and
 `picking.js` (1 line: `pickDuration` adds `traffic.companyCharge` where a grid has it). There is no per-pair logic. The single-file and lanes rules
 fill ToteGrid's 658 lines.
@@ -988,8 +990,8 @@ fill ToteGrid's 658 lines.
   it walks into), not only a step within one aisle.
 - **Double counting.** The long tail of pick times was itself fitted to real logs, so a charge may count some waiting
   twice.
-- **What `people` gets.** `people` does not take a layout yet (another worker), so the owner does not get this answer
-  yet.
+- **What `people` gets.** Since 2026-12-27 `people --room` takes the block (words: `lab/lib/peopleRoomWords.js`), so the owner gets this answer
+  for his own room; the page for him is [`your-warehouse.md`](../your-warehouse.md).
 
 ### Decided (owner, 2026-12-27)
 
@@ -1005,7 +1007,7 @@ fill ToteGrid's 658 lines.
 - **Shops where only one person fits in an aisle**: this engine gives no number of people for them. The form asks,
   and the count (`lab/lib/roomCount.js`) gives the busiest aisle's minutes as a lower limit (product-rooms).
 - **Tests.** `scripts/test_tote.js` now holds the free mode's checks. The yardsticks that leaned on single file are
-  replaced: one picker against a pencil sum (two orders, 38.60 m walked against 36.91 m on the lines plus at most 0.6 m
+  replaced: one picker against a pencil sum (two orders, 37.33 m walked against 35.64 m on the lines plus at most 0.6 m
   on each of four lane legs), and planted errors that must fail (a step 10 % short, people blocking a step, a picker
   counting itself as company).
 

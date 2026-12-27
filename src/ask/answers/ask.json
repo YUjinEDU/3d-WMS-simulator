@@ -36,5 +36,13 @@
    }
   }
  ],
+ "words": {
+  "en": {
+   "refused": "- Is the order number in \"transaction\" (90775, 90776) or \"basket\" (B-7001, B-7002)?"
+  },
+  "ko": {
+   "refused": "- \"transaction\" (90775, 90776), \"basket\" (B-7001, B-7002) 중 어느 열이 주문 번호인가요?"
+  }
+ },
  "synthetic": "a file whose transaction and basket columns could both be the order number"
 }

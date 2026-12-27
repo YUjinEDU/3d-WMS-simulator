@@ -59,6 +59,10 @@ const live = {
   /** Seconds a further unit of a visit takes (lineRule "visit"); absent = picking.js VISIT_UNIT_SEC, 0.9 s, measured
    * for loose pieces (0 to 1.1 s; a whole case about 4.3 s): docs/data/unit-time.md. @param {unknown} x */
   unitSec: x => range("unitSec", x, 0, 5, false),
+  /** Fixed for the run. Mean seconds of one pick at waist height, search + touch + scan (absent: the engine's draws, 15.1 s
+   * with the defaults): the draws keep their shape and are scaled to it; interruptions and further units of a visit are
+   * not (sim/parameters.js pickScale, docs/design/pace.md). From the visitor's lines an hour: lab/lib/pace.js. @param {unknown} x */
+  pickSec: x => range("pickSec", x, 1, 120, false),
   /** At most this many units on one trip (absent: the trolley's 27). @param {unknown} x */
   tripUnits: x => range("tripUnits", x, 1, 27 * 24),
   /** Fixed for the run. "space": a carton holds pieces by space (unitsPerBox) and takes a base time plus packPieceSec a

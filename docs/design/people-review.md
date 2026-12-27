@@ -32,13 +32,15 @@ the row cap a wave closes at: fixed at 24, or growing with the pieces per box as
 | 6 | 24 / 144 | 2 / 2 | 4 / 2 | 2 / 2 |
 | 10 | 24 / 240 | 2 / 2 | 3 / 3 | 2 / 2 |
 
+**The same file, other product codes (2026-12-27).** The products of a file that are not the warehouse's are mapped onto its products by sales, and products with the same sales were ordered by their code: renaming the codes (nothing else) moved the answer. Three days above (2009-12-05, 2010-08-06, 2011-02-06), 3 pickers, 4 packers, seeds 1 to 3, the file and ten random renamings of StockCode: the last order packed moved by 6, 13 and 11 minutes between renamings (sd 1.8, 4.5, 3.2 min); with ties broken by first appearance in time, then the row, it moves by 0 on all three. The answer for the unchanged files moved from 18:48 to 18:49, 23:09 to 23:12 and 16:57 to 17:06 (clock minutes after midnight 1128 to 1129, 1389 to 1392, 1017 to 1026). `lab/lib/orders.js`, one place; the warehouse's own names still break its ties.
+
 - **The wave cap is not the cause.** With settled crews the finish moves by at most 11 min between the two caps (14 min with a single picker); a wave mostly closes at its 30-minute window or
   at one large order, not at the cap.
 - **4 to 10 matters less than 1 to 4.** From 4 up the crew is 2 or 3, apart from the next point. The step is between one and four pieces, and the
   three words (hand, shoebox, bigger) offer nothing there: a folded shirt has no answer to choose.
 - **The recommendation is less steady than the finish.** On 2010-08-06 it goes 2, 4, 3 as items get smaller, while 3 to 8 pickers all finish within 20 min
   of each other, because packing limits that day. One more picker "saves little" or not by a few minutes around a threshold of 15.
-- **Again with packers found and cartons by space** (selkie `82bfb3f`, 2009-12-05, `people online_retail_II.xlsx --day 2009-12-05 --perShoeBox N`): one piece 6 pickers
+- **Again with packers found and cartons by space** (commit `82bfb3f`, 2009-12-05, `people online_retail_II.xlsx --day 2009-12-05 --perShoeBox N`): one piece 6 pickers
   and 5 packers, 17:33; four pieces 3 and 4, 16:44. On the example day of the shoe warehouse 1, 2 and 4 pieces all give 3 pickers and 2 packers (12:24, 12:20, 12:17).
 - So the question becomes **"how many of your typical item fit in a shoe box?"**: it is what the engine uses, a person can answer it without our guess of 6, and
   the page takes the low end of each choice. The recommendation gets a test that a small change of the input does not move it by more than one person.

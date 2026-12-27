@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Liveness of people with totes in every room the form allows (docs/design/two-rooms.md; layout-study.md section 9: they
-// pass each other freely): 4-12 aisles, 3-10 bays of 1.2 m, 1.2-2.4 m clear, 1-6 shelves, 1-40 products on a shelf,
+// pass each other freely): the first sample 4-12 aisles (--wide: 1-20, see drawWide), 3-10 bays of 1.2 m (--wide: 2-25), 1.2-2.4 m clear, 1-6 shelves, 1-40 products on a shelf,
 // crews 1-8, each run built the way `people` builds its job (question.js open / forDay / base, the room filled with the
 // file's own products by lab/lib/roomFill.js) and watched by the strict watch (scripts/lib/movementWatch.js: gridlock and
 // stalls of 600 s, silent stops of 3 s, locks, places; check C, people against people, off by name, since bodies may
@@ -19,9 +19,15 @@
 //   - Places: on webshop.csv (two days, its second day answered) best sellers or scattered, drawn; on the one-day files
 //     scattered (best sellers needs other days); the scattered seed drawn.
 // Usage: node scripts/sweep_rooms.js --plan [--seed=S] [--runs=N]   write the sample
+//        --wide with any of them: the wide sample (drawWide: 1-20 aisles, 2-25 bays, a side outside the old range; seed
+//        20261229, 200 runs, lab/test/room_liveness_wide_sample.json)
+//        --ends with any of them: the packing table at an end of the front wall (drawEnds: 2-20 aisles x left, right x crews
+//        1 and 8; seed 20261230, 76 runs, lab/test/room_liveness_ends_sample.json)
 //        node scripts/sweep_rooms.js --run [--jobs=2]                run it (two processes at most on this PC)
 //        node scripts/sweep_rooms.js --one=<index>                   one run of the sample, alone, verbose
 //        --sample=<file> with any of them: another list than lab/test/room_liveness_sample.json (a smoke run of the harness)
+//        --aisles=even|odd with --run: only the runs of the sample whose rooms have an even (odd) number of aisles (2026-12-27:
+//        the packing tables of even rooms moved to stand centred on I/O, the odd rooms did not change)
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -29,7 +35,8 @@ const { spawn } = require("node:child_process");
 
 const root = path.resolve(__dirname, "..");
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
-const SAMPLE = path.resolve(arg("sample", path.join(root, "lab/test/room_liveness_sample.json"))); // --sample=<file>: another list (a smoke run)
+const AISLES = arg("aisles", "all"), keep = (s) => AISLES === "all" || (s.room.aisles % 2 === 0) === (AISLES === "even");
+const SAMPLE = path.resolve(arg("sample", path.join(root, process.argv.includes("--wide") ? "lab/test/room_liveness_wide_sample.json" : process.argv.includes("--ends") ? "lab/test/room_liveness_ends_sample.json" : "lab/test/room_liveness_sample.json"))); // --sample=<file>: another list (a smoke run); --wide: the wide sample
 const FILES = [
   { file: "people/webshop.csv", day: "2026-11-03", products: 58, days: 2 },
   { file: "orders.csv", day: null, products: 117, days: 1 },
@@ -70,6 +77,64 @@ function draw(seed, runs) {
   return { seed, runs, raised, list: out };
 }
 
+/**
+ * The wide sample (2026-12-27, the form widened to 1-20 aisles of 2 to 25 bays, two-rooms.md "the form's limits"): the same
+ * rules as draw(), but the corners are those of the new range, at crews 8 and 1, and every drawn room has at least one side
+ * outside the old range (fewer than 4 or more than 12 aisles, fewer than 3 or more than 10 bays); a draw inside it is drawn
+ * again (the old sample covers it). Its own seed and file; kind "wide" tells --run which rules drew it.
+ */
+function drawWide(seed, runs) {
+  const r = mulberry32(seed), int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)), one = (xs) => xs[int(0, xs.length - 1)];
+  const out = [];
+  let raised = 0, inside = 0;
+  const add = (room, crew, forced) => {
+    const shelves = room.aisles * 2 * room.bays * room.levels, fits = FILES.filter((f) => f.products <= shelves * room.per);
+    let per = room.per, f;
+    if (fits.length) f = one(fits);
+    else { f = FILES[0]; per = Math.ceil(f.products / shelves); raised++; }
+    const rule = f.days > 1 && int(0, 1) === 0 ? { rule: "sellers" } : { rule: "scattered", seed: int(1, 100000) };
+    out.push({ index: out.length, forced, room: { aisles: room.aisles, aisleLengthM: +(room.bays * 1.2).toFixed(1), aisleWidthM: room.width, levels: room.levels, productsPerShelf: per },
+      crew, packers: 4, seed: int(11001, 11039), file: f.file, day: f.day, places: rule, raisedPer: per !== room.per });
+  };
+  const corners = [
+    [{ aisles: 1, bays: 2, width: 1.2, levels: 1, per: 40 }, 8], [{ aisles: 1, bays: 2, width: 2.4, levels: 6, per: 6 }, 1],
+    [{ aisles: 1, bays: 25, width: 1.2, levels: 1, per: 6 }, 8], [{ aisles: 1, bays: 25, width: 2.4, levels: 6, per: 40 }, 1],
+    [{ aisles: 20, bays: 2, width: 1.2, levels: 1, per: 6 }, 8], [{ aisles: 20, bays: 2, width: 2.4, levels: 6, per: 40 }, 1],
+    [{ aisles: 20, bays: 25, width: 1.2, levels: 6, per: 40 }, 8], [{ aisles: 20, bays: 25, width: 2.4, levels: 1, per: 1 }, 1],
+  ];
+  for (const [room, crew] of corners) add(room, crew, true);
+  while (out.length < runs) {
+    const room = { aisles: int(1, 20), bays: int(2, 25), width: int(12, 24) / 10, levels: int(1, 6), per: one(PER) }, crew = int(1, 8);
+    if (room.aisles >= 4 && room.aisles <= 12 && room.bays >= 3 && room.bays <= 10) { inside++; continue; }
+    add(room, crew, false);
+  }
+  return { kind: "wide", seed, runs, raised, inside, list: out };
+}
+/**
+ * The ends sample (2026-12-27, fixed before its first run): the packing table at the left or the right end of the front
+ * wall (roomCount packing "left" / "right", floorPlan.js front-left / front-right). Every number of aisles 2 to 20, both
+ * ends, crews 1 and 8: 76 runs, nothing forced besides; the rest of each room drawn as draw() draws it over the wide
+ * ranges (2-25 bays, 1.2-2.4 m, 1-6 shelves), places as draw() (best sellers beside the table where it now stands, or
+ * scattered, on webshop.csv; scattered on the one-day files). Its own seed and file; kind "ends".
+ */
+function drawEnds(seed) {
+  const r = mulberry32(seed), int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)), one = (xs) => xs[int(0, xs.length - 1)];
+  const out = [];
+  let raised = 0;
+  for (let aisles = 2; aisles <= 20; aisles++) for (const packing of ["left", "right"]) for (const crew of [1, 8]) {
+    const room = { aisles, bays: int(2, 25), width: int(12, 24) / 10, levels: int(1, 6), per: one(PER) };
+    const shelves = room.aisles * 2 * room.bays * room.levels, fits = FILES.filter((f) => f.products <= shelves * room.per);
+    let per = room.per, f;
+    if (fits.length) f = one(fits);
+    else { f = FILES[0]; per = Math.ceil(f.products / shelves); raised++; }
+    const rule = f.days > 1 && int(0, 1) === 0 ? { rule: "sellers" } : { rule: "scattered", seed: int(1, 100000) };
+    out.push({ index: out.length, forced: false, room: { aisles, aisleLengthM: +(room.bays * 1.2).toFixed(1), aisleWidthM: room.width, levels: room.levels, productsPerShelf: per, packing },
+      crew, packers: 4, seed: int(11001, 11039), file: f.file, day: f.day, places: rule, raisedPer: per !== room.per });
+  }
+  return { kind: "ends", seed, runs: out.length, raised, list: out };
+}
+const drawOf = (kind) => (kind === "wide" ? drawWide : kind === "ends" ? drawEnds : draw);
+
 // ---------- one run ----------
 function runOne(s, { verbose = false } = {}) {
   const { fillRoom, productsWarehouse } = require("../lab/lib/roomFill");
@@ -80,7 +145,7 @@ function runOne(s, { verbose = false } = {}) {
   const text = fs.readFileSync(path.join(root, "lab/samples", s.file), "utf8");
   const q = open({ text, encoding: null }, s.day ? { day: s.day } : {}, productsWarehouse(text));
   const day = q.forDay(q.asks.find((a) => !s.day || a?.day === s.day) ?? q.asks[0]);
-  const fill = fillRoom(s.room, text, { day: day.day ? day.day.used : null, places: s.places });
+  const fill = fillRoom(s.room, text, { day: day.day ? day.day.used : null, places: s.places, start: q.start, cutoff: q.cutoff });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sweep-rooms-")), name = "day.csv";
   fs.writeFileSync(path.join(tmp, name), day.text);
   const base = q.base(name, day, { packers: s.packers });
@@ -109,9 +174,9 @@ function runOne(s, { verbose = false } = {}) {
 }
 
 // ---------- main ----------
-const seed = Number(arg("seed", 20261228)), runs = Number(arg("runs", 320));
+const WIDE = process.argv.includes("--wide"), ENDS = process.argv.includes("--ends"), seed = Number(arg("seed", WIDE ? 20261229 : ENDS ? 20261230 : 20261228)), runs = Number(arg("runs", WIDE ? 200 : 320));
 if (process.argv.includes("--plan")) {
-  const d = draw(seed, runs);
+  const d = drawOf(WIDE ? "wide" : ENDS ? "ends" : null)(seed, runs);
   fs.writeFileSync(SAMPLE, JSON.stringify(d, null, 1) + "\n");
   console.log(`wrote ${path.relative(root, SAMPLE)}: ${d.list.length} runs (${d.list.filter((x) => x.forced).length} corners forced), seed ${seed}; ${d.raised} rooms too small for any file got more products on a shelf`);
 } else if (arg("one") !== undefined) {
@@ -119,18 +184,19 @@ if (process.argv.includes("--plan")) {
   runOne(s, { verbose: true });
 } else if (arg("shard") !== undefined) {
   const [i, n] = arg("shard").split("/").map(Number), d = JSON.parse(fs.readFileSync(SAMPLE, "utf8"));
-  for (const s of d.list.filter((x) => x.index % n === i)) {
+  for (const s of d.list.filter((x) => x.index % n === i && keep(x))) {
     let r;
     try { r = runOne(s); } catch (e) { r = { index: s.index, ok: false, problems: [`threw: ${e.message.split("\n")[0]}`] }; }
     process.stdout.write(JSON.stringify(r) + "\n");
   }
 } else if (process.argv.includes("--run")) {
-  const d = JSON.parse(fs.readFileSync(SAMPLE, "utf8")), again = draw(d.seed, d.runs);
+  const d = JSON.parse(fs.readFileSync(SAMPLE, "utf8")), again = drawOf(d.kind)(d.seed, d.runs);
   if (JSON.stringify(again) !== JSON.stringify(d)) { console.error(`${path.relative(root, SAMPLE)} is not the sample seed ${d.seed} draws: write it with --plan and commit it before the run`); process.exit(2); }
-  const jobs = Math.min(2, Number(arg("jobs", 2))), results = [], started = Date.now();
+  if (!["all", "even", "odd"].includes(AISLES)) { console.error(`--aisles=${AISLES}: all, even or odd`); process.exit(2); }
+  const jobs = Math.min(2, Number(arg("jobs", 2))), results = [], started = Date.now(), want = d.list.filter(keep).length;
   let open = jobs;
   for (let i = 0; i < jobs; i++) {
-    const c = spawn(process.execPath, [__filename, `--shard=${i}/${jobs}`, `--sample=${SAMPLE}`], { stdio: ["ignore", "pipe", "inherit"] });
+    const c = spawn(process.execPath, [__filename, `--shard=${i}/${jobs}`, `--sample=${SAMPLE}`, `--aisles=${AISLES}`], { stdio: ["ignore", "pipe", "inherit"] });
     let buf = "";
     c.stdout.on("data", (b) => {
       buf += b; let k;
@@ -138,7 +204,7 @@ if (process.argv.includes("--plan")) {
         const r = JSON.parse(buf.slice(0, k)); buf = buf.slice(k + 1); results.push(r);
         const s = d.list[r.index];
         if (!r.ok) console.log(`FAIL ${r.index} ${JSON.stringify(s.room)} crew ${s.crew} ${s.file} seed ${s.seed}: ${r.problems.join("; ")}`);
-        if (results.length % 20 === 0) console.log(`${results.length} of ${d.list.length} done, ${results.filter((x) => !x.ok).length} failed (${((Date.now() - started) / 60000).toFixed(1)} min)`);
+        if (results.length % 20 === 0) console.log(`${results.length} of ${want} done, ${results.filter((x) => !x.ok).length} failed (${((Date.now() - started) / 60000).toFixed(1)} min)`);
       }
     });
     c.on("close", () => {
@@ -146,10 +212,10 @@ if (process.argv.includes("--plan")) {
       results.sort((a, b) => a.index - b.index);
       const failed = results.filter((x) => !x.ok), unfinished = results.filter((x) => x.ok && !x.finished);
       const cpu = results.reduce((s, x) => s + (x.cpuSec || 0), 0);
-      console.log(`\nsweep_rooms seed ${d.seed}: ${results.length} of ${d.list.length} runs, ${failed.length} failed (stuck, short or thrown); ${unfinished.length} ran out of hours without a finding; ${(cpu / 60).toFixed(1)} min CPU in the runs, ${((Date.now() - started) / 60000).toFixed(1)} min wall, ${jobs} processes`);
+      console.log(`\nsweep_rooms seed ${d.seed}: ${results.length} of ${want} runs${AISLES === "all" ? "" : ` (the ${AISLES} aisle counts of ${d.list.length})`}, ${failed.length} failed (stuck, short or thrown); ${unfinished.length} ran out of hours without a finding; ${(cpu / 60).toFixed(1)} min CPU in the runs, ${((Date.now() - started) / 60000).toFixed(1)} min wall, ${jobs} processes`);
       for (const f of failed) console.log(`  ${f.index}: ${f.problems.join("; ")}`);
       if (unfinished.length) console.log(`  out of hours (crew too small for the day in people's hours, not a finding): ${unfinished.map((x) => `${x.index} (crew ${d.list[x.index].crew}, ${d.list[x.index].file}, ${x.packed} of ${x.orders} orders packed)`).join("; ")}`);
-      process.exitCode = failed.length || results.length !== d.list.length ? 1 : 0;
+      process.exitCode = failed.length || results.length !== want ? 1 : 0;
     });
   }
 } else {

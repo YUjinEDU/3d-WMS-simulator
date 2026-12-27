@@ -1,0 +1,80 @@
+{
+ "room": "6-9.6-1.5-4-6-m",
+ "file": "src/ask/examples/footwear-2023-01-12.csv",
+ "speed": 60,
+ "start": 1200,
+ "answer": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\n5 pickers and 2 packers are enough: the last order is packed at 12:13 (12:12 to 12:15 over 3 tries). A sixth picker would save 1 min, which is little (under 15 min). The earliest finish tried is at 11:54, with 8 pickers and 8 packers.\n\n49 orders come in together at 11:30, and the last of them waits 25 min for a free picker. Even 8 pickers and 3 packers finish only 9 min earlier, on the one try made with them.\n\nPickers  Packers  Last pick  Last order packed  Hours paid  Rang",
+ "crew": [
+  5,
+  2
+ ],
+ "endTick": 66400,
+ "minute": 276.67,
+ "ref": "f8eec80e7c987f2a9d8bbc8cbe3d99becab61b9a",
+ "readme": "The 3D room plays at 60 times: a second of the film is 60 s of the day, from minute 20.",
+ "films": {
+  "en": {
+   "sec": 9.8,
+   "crew": {
+    "pickers": 5,
+    "packers": 2
+   },
+   "endTick": 66400,
+   "ticks": [
+    4820,
+    6548
+   ],
+   "bar": "Your room in 3D❚❚ PauseSpeed 1×5×20×60×200×Time 07:57From aboveFollow a personWalk an aisle",
+   "cardOpen": false,
+   "made": {
+    "odd": [],
+    "webp": {
+     "width": 1080,
+     "q": 72,
+     "bytes": 1716068
+    },
+    "jpg": {
+     "q": 2,
+     "bytes": 103439
+    },
+    "gif": {
+     "width": 880,
+     "colors": 96,
+     "bytes": 1865129
+    }
+   }
+  },
+  "ko": {
+   "sec": 9.8,
+   "crew": {
+    "pickers": 5,
+    "packers": 2
+   },
+   "endTick": 66400,
+   "ticks": [
+    4820,
+    6548
+   ],
+   "bar": "3D로 보는 우리 창고❚❚ 일시정지속도 1×5×20×60×200×시각 07:57위에서사람 따라가기통로 걷기",
+   "cardOpen": false,
+   "made": {
+    "odd": [],
+    "webp": {
+     "width": 1200,
+     "q": 72,
+     "bytes": 1876878
+    },
+    "jpg": {
+     "q": 2,
+     "bytes": 99933
+    },
+    "gif": {
+     "width": 880,
+     "colors": 96,
+     "bytes": 1846460
+    }
+   }
+  }
+ },
+ "problems": []
+}

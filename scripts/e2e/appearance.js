@@ -46,7 +46,11 @@ const CLIPPED = `(() => {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     const hidden = /hidden|clip|auto|scroll/.test(cs.overflowX);
     const cut = el.scrollWidth > el.clientWidth + 1 && (hidden || cs.textOverflow === "ellipsis") && cs.display !== "inline";
-    const out = r.right > innerWidth + 1 || r.left < -1;
+    // what lies inside a scrolling box (a table, the row of camera buttons) is reached by scrolling it: only the box itself has to fit the window
+    const scrolls = (() => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (/auto|scroll/.test(o) && p.scrollWidth > p.clientWidth + 1) return true; } return false; })();
+    const out = !scrolls && (r.right > innerWidth + 1 || r.left < -1);
+    // a cell of a table of the sheets is cut by design (an ellipsis, 300 px at most): the whole text is in the detail line under the table when its row is chosen
+    if (cut && !out && /^(td|th)$/.test(el.tagName.toLowerCase()) && cs.textOverflow === "ellipsis" && el.closest(".wm_rows,.wm_lines")) continue;
     if (!cut && !out) continue;
     const text = el.textContent.trim().replace(/\\s+/g, " ").slice(0, 60), k = name(el) + "|" + text;
     if (seen.has(k)) continue;
@@ -180,6 +184,7 @@ async function words(b, base) {
   for (const lang of ["en", "ko"]) {
     const url = new URL(base);
     url.searchParams.set("debug", "1");
+    url.searchParams.set("list", "1"); // the passes below start in the list of warehouses; the welcome is shot first, without it
     url.searchParams.set("lang", lang);
     for (const width of [1440, 390]) {
       const height = width === 1440 ? 900 : 844, tag = lang + "-" + width;
@@ -187,6 +192,19 @@ async function words(b, base) {
       const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(dir, tag + "-" + name + ".png"), Buffer.from(s.data, "base64")); };
       const clipped = async (name) => { const rows = JSON.parse(await ev(CLIPPED)); if (rows.length) (report[tag] = report[tag] || {})[name] = rows; };
       await ev("try { localStorage.clear() } catch (e) {}"); // the windows the last pass opened are remembered by the page
+      // what a visitor lands in: the day running (a few seconds in), and with reduced motion the same day standing still under a large Play
+      const landing = new URL(url);
+      landing.searchParams.delete("list");
+      for (const [name, reduced] of [["welcome", false], ["welcome-still", true]]) {
+        try {
+          await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduced ? "reduce" : "no-preference" }] });
+          await send("Page.navigate", { url: landing.href });
+          await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");
+          await sleep(reduced ? 800 : 3500);
+          await shot(name); await clipped(name);
+        } catch (e) { (report.failed = report.failed || []).push(tag + " " + name + ": " + e.message.split("\n")[0]); }
+      }
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
       await send("Page.navigate", { url: url.href });
       await waitFor("!!document.querySelector('#Depots li')");
       await sleep(400);
@@ -233,6 +251,7 @@ async function words(b, base) {
 async function run() {
   const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
   url.searchParams.set("debug", "1");
+  url.searchParams.set("list", "1");
   fs.mkdirSync(out, { recursive: true });
   const b = await launch({ bundleOrigin: url.origin, windowSize: "1280,800" });
   const { send, ev, waitFor, sleep } = b;

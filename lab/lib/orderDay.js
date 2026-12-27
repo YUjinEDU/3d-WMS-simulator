@@ -11,6 +11,9 @@
 //               takes), "normal" (the median day) or "largest" (the busiest day the engine takes: the busiest one when that fits, else the
 //               next, and the notes say so)
 //   start       minutes after midnight when pickers start: orders that arrived earlier are moved to the start
+//   cutoff      minutes after midnight (1 to 1440; 0 counts as 1440, midnight): orders placed until then go out that day, later ones the next
+//               (a file of one day: they stand for last evening's and wait at the start). Without start and cutoff, a file whose times are
+//               round the clock (more than NIGHT_MAX of its orders placed 22:00 to 06:00, of NIGHT_MIN_ORDERS or more) gets start 08:00 and cutoff 08:00: see `workday`
 //   columns     { order, sku, qty, time }: the user's own header names, as for readOrders
 //   dateOrder   "dmy" or "mdy" for dates like 03/04/2026 that nothing in the file decides
 //   countBy     "visits" (default: the engine takes 50,000 rows a day, a row being one visit) or "units" (50,000 units, a unit being a pick)
@@ -35,7 +38,9 @@
 //   text, changed    the CSV the engine reads: the file's own text when changed is false (one day, or none, nothing moved), else the
 //                    header and the rows of the chosen day, whole orders, order numbers filled in, dates as YYYY-MM-DD HH:MM:SS
 //   origin           minutes after midnight of the first order's clock time (the start, if rows were moved to it), or null
-//   clamped          how many rows were moved to the start
+//   clamped          how many rows were moved to the start (placed on the day, before it)
+//   workday          { start, cutoff, assumed: { start, cutoff }, roundTheClock, nightPct, carried }: the day of work as used. carried: orders of
+//                    the day read placed after a cutoff (the day before, or late on a file's one day), waiting at the start. docs/design/workday.md
 //   dateOnly         every time is a date without a clock time
 //   leftOut, dateOrder, total   as readOrders: returns left out, the date order used, units in the whole file
 //
@@ -54,14 +59,45 @@ const { readTable, MAX_LINES, MAX_VISITS, MAX_QTY } = require("./orders");
 const { format } = require("./csv");
 
 const MAX_ROWS = 2000000, MIN_DAYS_NORMAL = 5;
+// More than this share of orders placed 22:00 to 06:00: the times are when customers ordered, not when the shop works (docs/design/workday.md).
+// NIGHT_MIN_ORDERS: fewer orders with a clock time say nothing by their share (one order over midnight in three is a late shift, not a web shop).
+const NIGHT_MAX = 0.05, NIGHT_MIN_ORDERS = 20, NIGHT_FROM = 22 * 60, NIGHT_TO = 6 * 60, ROUND_START = 8 * 60;
+const nextDay = (iso) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + 1)).toISOString().slice(0, 10);
 const hhmm = (min) => `${String(Math.floor((min % 1440) / 60)).padStart(2, "0")}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
 const hms = (min) => { const s = Math.round(min * 60); return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
 const clockOf = (t) => ((t % 1440) + 1440) % 1440;
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const pct = (x) => `${Math.round(x * 100)} %`;
 
+/**
+ * The day of work of every order: the one definition (splitDays and the room count, lab/lib/roomCount.js, both use it).
+ * items: readTable's items. options: start, cutoff as for splitDays (minutes; cutoff 0 or 1440 is midnight).
+ * -> { orders: Map order -> { time, day, clock, late }, start, cutoff, assumed: { start, cutoff }, roundTheClock, night }
+ * An order belongs to the day of its last row; after the cutoff (late) to the next calendar day of a file of several days,
+ * or it stays on a file's one day and waits at the start. Times round the clock: start and cutoff 08:00 when not given.
+ */
+function workdays(items, options = {}) {
+  let start = options.start ?? null, cutoff = options.cutoff === undefined || options.cutoff === null ? null : options.cutoff % 1440 || 1440;
+  // An order belongs to the day of its last row (the latest time; the first of equal ones), as readOrders counts its arrival.
+  const last = new Map();
+  for (const it of items) { const o = last.get(it.order); if (!o || it.time > o.time) last.set(it.order, { time: it.time, day: it.day, clock: it.w?.kind === "clock" ? it.time : it.w?.kind === "date" ? it.w.clock : null, late: false }); }
+  // The day of work: the night share decides, once for the whole file, whether the times are a working day or customers' (docs/design/workday.md).
+  // Orders placed before a given start are left out of the share: they wait for it whatever their time.
+  const clocks = [...last.values()].map((o) => o.clock).filter((c) => c !== null && Number.isFinite(c)).map(clockOf).filter((c) => start === null || c >= start);
+  const night = clocks.length ? clocks.filter((c) => c >= NIGHT_FROM || c < NIGHT_TO).length / clocks.length : 0, round = clocks.length >= NIGHT_MIN_ORDERS && night > NIGHT_MAX;
+  const assumed = { start: false, cutoff: false };
+  if (round) { if (start === null) { start = ROUND_START; assumed.start = true; } if (cutoff === null) { cutoff = start; assumed.cutoff = true; } }
+  if (cutoff !== null && cutoff < 1440) {
+    // After the cutoff: the next calendar day of a file of several days, or the start of a file's one day (last evening's orders).
+    const dates = new Set([...last.values()].map((o) => o.day).filter((d) => d !== null));
+    for (const o of last.values()) if (o.clock !== null && clockOf(o.clock) > cutoff) { o.late = true; if (o.day !== null && dates.size > 1) o.day = nextDay(o.day); }
+  }
+  return { orders: last, start, cutoff, assumed, roundTheClock: round, night };
+}
+
 function splitDays(text, options = {}) {
-  const { day: given, which = "busiest", start = null, sourceNote } = options;
+  const { day: given, which = "busiest", sourceNote } = options;
+  let start = options.start ?? null, cutoff = options.cutoff === undefined || options.cutoff === null ? null : options.cutoff % 1440 || 1440;
   // What the engine takes in a day: 50,000 rows when a row is one visit (the default; what people and why run), else 50,000 units.
   const byVisit = options.countBy !== "units", cap = byVisit ? MAX_VISITS : MAX_LINES, capWords = byVisit ? `${MAX_VISITS} rows` : `${MAX_LINES} units`;
   if (!["busiest", "normal", "largest"].includes(which)) throw Error(`which must be "busiest", "normal" or "largest"`);
@@ -69,7 +105,7 @@ function splitDays(text, options = {}) {
   const { header, at, rows, items, warnings } = table;
   const columns = Object.fromEntries(Object.entries(at).map(([k, i]) => [k, header[i]]));
   const out = { ok: false, errors: table.errors, warnings, notes: [], columns, hasTime: at.time !== undefined, days: [], undated: null, busiest: null, normal: null,
-    shares: null, chosen: null, stage: "day", text, changed: false, origin: start, clamped: 0, dateOnly: false, leftOut: table.leftOut, dateOrder: table.dateOrder, total: table.total, readNotes: table.notes };
+    shares: null, chosen: null, stage: "day", text, changed: false, origin: start, clamped: 0, workday: null, dateOnly: false, leftOut: table.leftOut, dateOrder: table.dateOrder, total: table.total, readNotes: table.notes };
   if (rows.length > MAX_ROWS) table.errors.push(`${rows.length} rows; this tool reads up to ${MAX_ROWS} rows of a file. Cut the file into months and give one`);
   if (table.errors.length) { out.stage = "table"; return out; }
   out.ok = true;
@@ -79,9 +115,8 @@ function splitDays(text, options = {}) {
     return out;
   }
 
-  // An order belongs to the day of its last row (the latest time; the first of equal ones), as readOrders counts its arrival.
-  const last = new Map();
-  for (const it of items) { const o = last.get(it.order); if (!o || it.time > o.time) last.set(it.order, { time: it.time, day: it.day }); }
+  const wd = workdays(items, { start, cutoff }), last = wd.orders, assumed = wd.assumed, round = wd.roundTheClock, night = wd.night;
+  start = wd.start; cutoff = wd.cutoff;
   const byDay = new Map(), undated = { orders: new Set(), units: 0 };
   for (const it of items) {
     const d = last.get(it.order).day;
@@ -90,7 +125,7 @@ function splitDays(text, options = {}) {
     if (!e) byDay.set(d, e = { day: d, orders: new Set(), lines: 0, units: 0, oversize: 0, first: Infinity, last: -Infinity });
     e.orders.add(it.order); e.lines++; e.units += it.qty; if (it.qty > MAX_QTY) e.oversize++;
   }
-  for (const [order, o] of last) if (o.day !== null) { const e = byDay.get(o.day), c = clockOf(o.time); if (c < e.first) e.first = c; if (c > e.last) e.last = c; void order; }
+  for (const [order, o] of last) if (o.day !== null) { const e = byDay.get(o.day), c = o.late ? (start ?? clockOf(o.time)) : clockOf(o.time); if (c < e.first) e.first = c; if (c > e.last) e.last = c; void order; }
   out.days = [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1)).map((e) => ({ day: e.day, orders: e.orders.size, lines: e.lines, units: e.units, oversize: e.oversize, fits: (byVisit ? e.lines : e.units) <= cap && e.oversize === 0, first: hhmm(e.first), last: hhmm(e.last) }));
   if (undated.orders.size) out.undated = { orders: undated.orders.size, units: undated.units };
   const days = out.days, byUnits = [...days].sort((a, b) => b.units - a.units || (a.day < b.day ? -1 : 1));
@@ -148,12 +183,16 @@ function splitDays(text, options = {}) {
   const dated = rowsOf.some((it) => it.w.kind === "date"), plainClock = rowsOf.every((it) => it.w.kind === "clock");
   out.dateOnly = rowsOf.every((it) => it.w.kind === "date" && it.w.clock === null);
   const hasClock = (dated || plainClock) && !out.dateOnly;
-  const moved = new Set();
-  if (start !== null && hasClock) rowsOf.forEach((it, i) => { if (rows[it.row].cells[at.time] !== "" && clockOf(it.time) < start) moved.add(i); });
+  const moved = new Set(), carried = new Set(), lateOf = (it) => last.get(it.order).late;
+  if (start !== null && hasClock) rowsOf.forEach((it, i) => { if (!lateOf(it) && rows[it.row].cells[at.time] !== "" && clockOf(it.time) < start) moved.add(i); });
   out.clamped = moved.size;
-  const orderTimes = [...new Set(rowsOf.map((it) => it.order))].map((o) => last.get(o).time).filter(Number.isFinite);
+  const orderTimes = [...new Set(rowsOf.filter((it) => !lateOf(it)).map((it) => it.order))].map((o) => last.get(o).time).filter(Number.isFinite);
   const t0 = orderTimes.length ? Math.min(...orderTimes) : null;
-  out.origin = hasClock && t0 !== null ? (start !== null && moved.size ? start : clockOf(t0)) : start;
+  // Orders placed after a cutoff wait at the start; without a start, with the day's first own order (08:00 when the day has none).
+  const waitAt = start ?? (t0 !== null ? clockOf(t0) : ROUND_START);
+  if (hasClock) rowsOf.forEach((it, i) => { if (lateOf(it) && rows[it.row].cells[at.time] !== "") { moved.add(i); carried.add(it.order); } });
+  out.origin = hasClock && carried.size ? waitAt : hasClock && t0 !== null ? (start !== null && moved.size ? start : clockOf(t0)) : start;
+  out.workday = { start, cutoff, assumed, roundTheClock: round, nightPct: Math.round(night * 1000) / 10, carried: carried.size };
 
   out.changed = used !== null || moved.size > 0;
   if (out.changed) {
@@ -162,7 +201,7 @@ function splitDays(text, options = {}) {
       cells[at.order] = it.order;
       if (at.qty !== undefined) cells[at.qty] = String(it.qty);
       if (cells[at.time] !== "") {
-        if (moved.has(i)) cells[at.time] = (it.w.day ? it.w.day + " " : "") + hhmm(start);
+        if (moved.has(i)) cells[at.time] = lateOf(it) ? (it.w.kind === "date" ? `${last.get(it.order).day ?? it.w.day} ${hms(waitAt)}` : hhmm(waitAt)) : (it.w.day ? it.w.day + " " : "") + hhmm(start);
         else if (it.w.kind === "date") cells[at.time] = it.w.clock === null ? it.w.day : `${it.w.day} ${hms(it.w.clock)}`;
       }
       return cells;
@@ -195,4 +234,4 @@ function splitDays(text, options = {}) {
   return out;
 }
 
-module.exports = { splitDays, MAX_ROWS, MIN_DAYS_NORMAL };
+module.exports = { splitDays, workdays, MAX_ROWS, MIN_DAYS_NORMAL, NIGHT_MAX };

@@ -1,0 +1,3173 @@
+{
+ "meta": {
+  "format": "exam_locations/1",
+  "half": "open",
+  "split_rule": "The half of a case is decided by its system, not by its file: the first hexadecimal digit of sha256(salt + ':' + lower-case system name without any bracket) is 0 to 7 for open, 8 to f for sealed. The salt (a random string, not the one of the header exam) was fixed before any case was scored and is kept with the sealed half, so that the sealed systems cannot be worked out from this file.",
+  "about": "Each case is one header row as the source shows it with 6 to 10 rows MADE UP for this exam in the source's way of writing products, quantities and place codes (invented products, no name of a person, no copy of any row). A case is either a location file (kind 'locations': a product column, a place column, a quantity column if the file has one) or a file that is not (kind 'not_locations': places without products, stock totals, price lists, order lines, lists of other things). For a location file truth.items lists the made-up rows as (product, place, quantity) and truth.structure says whether the place codes can be taken apart by the file itself ('parts': the codes carry their labels, truth.codes gives aisle, bay, level and position per code) or not ('ask': the file does not say which part is the aisle, the bay or the level).",
+  "cases": 35,
+  "locations": 25,
+  "locations_parts": 3,
+  "locations_ask": 22,
+  "not_locations": 10,
+  "languages": 14
+ },
+ "cases": [
+  {
+   "system": "OpenBoxes",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/openboxes/openboxes/develop/grails-app/conf/templates/configuration/mainWarehouseInventory.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Template shipped in the OpenBoxes GitHub repo; one row is a product lot in a bin with system and counted quantity; header copied by script. [HEADER: copied by script from the file]",
+   "header": "Product code,Product name,Lot number,Expiration date,Bin location,OB QOH,Physical QOH,Comment",
+   "rows": [
+    "SKU-0597,Sneaker Light sand 44,,,RM3-RACK2-SHELF2,,78,",
+    "SKU-0845,Sneaker City blue 45,,,RM3-RACK32-SHELF4,,108,",
+    "SKU-3565,Clog Soft red 43,,,RM1-RACK25-SHELF2,,146,",
+    "SKU-0845,Sneaker City blue 45,,,RM2-RACK6-SHELF1,,10,",
+    "SKU-3565,Clog Soft red 43,,,RM2-RACK2-SHELF5,,19,",
+    "SKU-6824,Sneaker Low black 45,,,RM3-RACK21-SHELF1,,65,",
+    "SKU-3004,Loafer Trail white 44,,,RM3-RACK12-SHELF5,,99,",
+    "SKU-7099,Sneaker Dry blue 40,,,RM3-RACK26-SHELF1,,50,"
+   ],
+   "truth": {
+    "product": [
+     "Product code"
+    ],
+    "place": [
+     "Bin location"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Physical QOH"
+    ],
+    "items": [
+     {
+      "product": "SKU-0597",
+      "cells": {
+       "Product code": "SKU-0597"
+      },
+      "place": "RM3-RACK2-SHELF2",
+      "qty": 78
+     },
+     {
+      "product": "SKU-0845",
+      "cells": {
+       "Product code": "SKU-0845"
+      },
+      "place": "RM3-RACK32-SHELF4",
+      "qty": 108
+     },
+     {
+      "product": "SKU-3565",
+      "cells": {
+       "Product code": "SKU-3565"
+      },
+      "place": "RM1-RACK25-SHELF2",
+      "qty": 146
+     },
+     {
+      "product": "SKU-0845",
+      "cells": {
+       "Product code": "SKU-0845"
+      },
+      "place": "RM2-RACK6-SHELF1",
+      "qty": 10
+     },
+     {
+      "product": "SKU-3565",
+      "cells": {
+       "Product code": "SKU-3565"
+      },
+      "place": "RM2-RACK2-SHELF5",
+      "qty": 19
+     },
+     {
+      "product": "SKU-6824",
+      "cells": {
+       "Product code": "SKU-6824"
+      },
+      "place": "RM3-RACK21-SHELF1",
+      "qty": 65
+     },
+     {
+      "product": "SKU-3004",
+      "cells": {
+       "Product code": "SKU-3004"
+      },
+      "place": "RM3-RACK12-SHELF5",
+      "qty": 99
+     },
+     {
+      "product": "SKU-7099",
+      "cells": {
+       "Product code": "SKU-7099"
+      },
+      "place": "RM3-RACK26-SHELF1",
+      "qty": 50
+     }
+    ],
+    "structure": "parts",
+    "codes": {
+     "RM3-RACK2-SHELF2": {
+      "aisle": null,
+      "bay": [
+       "2",
+       "RACK2"
+      ],
+      "level": [
+       "2",
+       "SHELF2"
+      ],
+      "position": null
+     },
+     "RM3-RACK32-SHELF4": {
+      "aisle": null,
+      "bay": [
+       "32",
+       "RACK32"
+      ],
+      "level": [
+       "4",
+       "SHELF4"
+      ],
+      "position": null
+     },
+     "RM1-RACK25-SHELF2": {
+      "aisle": null,
+      "bay": [
+       "25",
+       "RACK25"
+      ],
+      "level": [
+       "2",
+       "SHELF2"
+      ],
+      "position": null
+     },
+     "RM2-RACK6-SHELF1": {
+      "aisle": null,
+      "bay": [
+       "6",
+       "RACK6"
+      ],
+      "level": [
+       "1",
+       "SHELF1"
+      ],
+      "position": null
+     },
+     "RM2-RACK2-SHELF5": {
+      "aisle": null,
+      "bay": [
+       "2",
+       "RACK2"
+      ],
+      "level": [
+       "5",
+       "SHELF5"
+      ],
+      "position": null
+     },
+     "RM3-RACK21-SHELF1": {
+      "aisle": null,
+      "bay": [
+       "21",
+       "RACK21"
+      ],
+      "level": [
+       "1",
+       "SHELF1"
+      ],
+      "position": null
+     },
+     "RM3-RACK12-SHELF5": {
+      "aisle": null,
+      "bay": [
+       "12",
+       "RACK12"
+      ],
+      "level": [
+       "5",
+       "SHELF5"
+      ],
+      "position": null
+     },
+     "RM3-RACK26-SHELF1": {
+      "aisle": null,
+      "bay": [
+       "26",
+       "RACK26"
+      ],
+      "level": [
+       "1",
+       "SHELF1"
+      ],
+      "position": null
+     }
+    },
+    "basis": "the codes carry labels: RACK is the bay, SHELF the level (rule: rack and bay both mean bay; shelf, level and tier mean level); RM is a room, no aisle"
+   },
+   "bom": true,
+   "id": "o001"
+  },
+  {
+   "system": "OpenBoxes",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/openboxes/openboxes/develop/grails-app/conf/templates/configuration/inventoryLevels.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Template in the OpenBoxes GitHub repo; one row per product with a single preferred bin and min/reorder/max quantities; header copied by script. [HEADER: copied by script from the file]",
+   "header": "Status,Product code,Product,Category,Tags,Manufacturer,Manufacturer code,Vendor,Vendor code,Preferred bin location,Unit of measure,Package,Package UoM,Package Size,Price per package,Price per unit,Min quantity,Reorder quantity,Max quantity,Current quantity,Expected Lead Time Days,Replenishment Period Days",
+   "rows": [
+    "ACTIVE,SKU-9045,,,,,,,,RM1-RACK17-SHELF5,pcs,,pcs,,25.95,25.95,,,,115,,",
+    "ACTIVE,SKU-4159,,,,,,,,RM2-RACK8-SHELF5,pcs,,pcs,,34.38,34.38,,,,19,,",
+    "ACTIVE,SKU-7132,,,,,,,,RM3-RACK20-SHELF3,pcs,,pcs,,64.58,64.58,,,,52,,",
+    "ACTIVE,SKU-3380,,,,,,,,RM1-RACK10-SHELF1,pcs,,pcs,,18.58,18.58,,,,118,,",
+    "ACTIVE,SKU-8257,,,,,,,,RM1-RACK25-SHELF4,pcs,,pcs,,46.22,46.22,,,,146,,",
+    "ACTIVE,SKU-1765,,,,,,,,RM1-RACK33-SHELF2,pcs,,pcs,,72.46,72.46,,,,48,,",
+    "ACTIVE,SKU-4966,,,,,,,,RM3-RACK31-SHELF1,pcs,,pcs,,52.74,52.74,,,,22,,"
+   ],
+   "truth": {
+    "product": [
+     "Product code"
+    ],
+    "place": [
+     "Preferred bin location"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Current quantity"
+    ],
+    "items": [
+     {
+      "product": "SKU-9045",
+      "cells": {
+       "Product code": "SKU-9045"
+      },
+      "place": "RM1-RACK17-SHELF5",
+      "qty": 115
+     },
+     {
+      "product": "SKU-4159",
+      "cells": {
+       "Product code": "SKU-4159"
+      },
+      "place": "RM2-RACK8-SHELF5",
+      "qty": 19
+     },
+     {
+      "product": "SKU-7132",
+      "cells": {
+       "Product code": "SKU-7132"
+      },
+      "place": "RM3-RACK20-SHELF3",
+      "qty": 52
+     },
+     {
+      "product": "SKU-3380",
+      "cells": {
+       "Product code": "SKU-3380"
+      },
+      "place": "RM1-RACK10-SHELF1",
+      "qty": 118
+     },
+     {
+      "product": "SKU-8257",
+      "cells": {
+       "Product code": "SKU-8257"
+      },
+      "place": "RM1-RACK25-SHELF4",
+      "qty": 146
+     },
+     {
+      "product": "SKU-1765",
+      "cells": {
+       "Product code": "SKU-1765"
+      },
+      "place": "RM1-RACK33-SHELF2",
+      "qty": 48
+     },
+     {
+      "product": "SKU-4966",
+      "cells": {
+       "Product code": "SKU-4966"
+      },
+      "place": "RM3-RACK31-SHELF1",
+      "qty": 22
+     }
+    ],
+    "structure": "parts",
+    "codes": {
+     "RM1-RACK17-SHELF5": {
+      "aisle": null,
+      "bay": [
+       "17",
+       "RACK17"
+      ],
+      "level": [
+       "5",
+       "SHELF5"
+      ],
+      "position": null
+     },
+     "RM2-RACK8-SHELF5": {
+      "aisle": null,
+      "bay": [
+       "8",
+       "RACK8"
+      ],
+      "level": [
+       "5",
+       "SHELF5"
+      ],
+      "position": null
+     },
+     "RM3-RACK20-SHELF3": {
+      "aisle": null,
+      "bay": [
+       "20",
+       "RACK20"
+      ],
+      "level": [
+       "3",
+       "SHELF3"
+      ],
+      "position": null
+     },
+     "RM1-RACK10-SHELF1": {
+      "aisle": null,
+      "bay": [
+       "10",
+       "RACK10"
+      ],
+      "level": [
+       "1",
+       "SHELF1"
+      ],
+      "position": null
+     },
+     "RM1-RACK25-SHELF4": {
+      "aisle": null,
+      "bay": [
+       "25",
+       "RACK25"
+      ],
+      "level": [
+       "4",
+       "SHELF4"
+      ],
+      "position": null
+     },
+     "RM1-RACK33-SHELF2": {
+      "aisle": null,
+      "bay": [
+       "33",
+       "RACK33"
+      ],
+      "level": [
+       "2",
+       "SHELF2"
+      ],
+      "position": null
+     },
+     "RM3-RACK31-SHELF1": {
+      "aisle": null,
+      "bay": [
+       "31",
+       "RACK31"
+      ],
+      "level": [
+       "1",
+       "SHELF1"
+      ],
+      "position": null
+     }
+    },
+    "basis": "labelled codes as in the OpenBoxes template"
+   },
+   "id": "o002"
+  },
+  {
+   "system": "NetSuite",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_1541442001.html",
+   "evidence": "official help page",
+   "evidence_note": "Official help page lists the report columns as a bullet list (comma is only my listing separator) and says the report can be exported to an Excel file; Bin Location only for locations that use bins. [HEADER: transcribed by hand from the source text, not copied by script]",
+   "header": "Item,Item Description,Location,Bin Location,Units,Quantity On Hand,Available Quantity,Inventory Status",
+   "rows": [
+    "SKU-5060,Pump Trail sand 43,Main,E12-16-03,Each,58,,Good",
+    "SKU-6315,Loafer City white 42,Main,E6-19-05,Each,21,,Good",
+    "SKU-6315,Loafer City white 42,Main,G12-17-05,Each,23,,Good",
+    "SKU-2633,Boot Dry red 43,Main,A10-28-05,Each,6,,Good",
+    "SKU-9753,Runner Dry green 44,Main,G7-05-02,Each,145,,Good",
+    "SKU-2119,Mule Trail black 38,Main,G11-22-03,Each,4,,Good",
+    "SKU-2633,Boot Dry red 43,Main,A5-27-04,Each,57,,Good",
+    "SKU-9003,Sneaker Classic green 41,Main,G1-32-03,Each,146,,Good",
+    "SKU-9722,Slipper City blue 42,Main,G8-12-05,Each,108,,Good"
+   ],
+   "truth": {
+    "product": [
+     "Item"
+    ],
+    "place": [
+     "Bin Location"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Quantity On Hand"
+    ],
+    "items": [
+     {
+      "product": "SKU-5060",
+      "cells": {
+       "Item": "SKU-5060"
+      },
+      "place": "E12-16-03",
+      "qty": 58
+     },
+     {
+      "product": "SKU-6315",
+      "cells": {
+       "Item": "SKU-6315"
+      },
+      "place": "E6-19-05",
+      "qty": 21
+     },
+     {
+      "product": "SKU-6315",
+      "cells": {
+       "Item": "SKU-6315"
+      },
+      "place": "G12-17-05",
+      "qty": 23
+     },
+     {
+      "product": "SKU-2633",
+      "cells": {
+       "Item": "SKU-2633"
+      },
+      "place": "A10-28-05",
+      "qty": 6
+     },
+     {
+      "product": "SKU-9753",
+      "cells": {
+       "Item": "SKU-9753"
+      },
+      "place": "G7-05-02",
+      "qty": 145
+     },
+     {
+      "product": "SKU-2119",
+      "cells": {
+       "Item": "SKU-2119"
+      },
+      "place": "G11-22-03",
+      "qty": 4
+     },
+     {
+      "product": "SKU-2633",
+      "cells": {
+       "Item": "SKU-2633"
+      },
+      "place": "A5-27-04",
+      "qty": 57
+     },
+     {
+      "product": "SKU-9003",
+      "cells": {
+       "Item": "SKU-9003"
+      },
+      "place": "G1-32-03",
+      "qty": 146
+     },
+     {
+      "product": "SKU-9722",
+      "cells": {
+       "Item": "SKU-9722"
+      },
+      "place": "G8-12-05",
+      "qty": 108
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level",
+    "documented": "NetSuite's page: aisle, pallet position, level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "eol": "crlf",
+   "id": "o003"
+  },
+  {
+   "system": "Microsoft Dynamics 365 Business Central",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://learn.microsoft.com/en-us/dynamics365/business-central/application/base-application/table/microsoft.warehouse.structure.bin-content",
+   "evidence": "official help page",
+   "evidence_note": "Microsoft Learn table reference: first 18 field captions of the Bin Content table (system fields and filters left out); this is a table definition, not an export file, so the comma is only my listing separator and the list is cut at 18 of the fields. [HEADER: transcribed by hand from the source text, not copied by script]",
+   "header": "Location Code,Zone Code,Bin Code,Item No.,Bin Type Code,Warehouse Class Code,Block Movement,Min. Qty.,Max. Qty.,Bin Ranking,Quantity,Pick Qty.,Neg. Adjmt. Qty.,Put-away Qty.,Pos. Adjmt. Qty.,Fixed,Cross-Dock Bin,Default",
+   "rows": [
+    "SILVER,PICK,S-06-0153,SKU-3017,,,,,,,52,,,,,,,",
+    "SILVER,PICK,S-09-0096,SKU-4491,,,,,,,140,,,,,,,",
+    "SILVER,PICK,S-03-0040,SKU-9410,,,,,,,90,,,,,,,",
+    "SILVER,PICK,S-04-0078,SKU-7676,,,,,,,142,,,,,,,",
+    "SILVER,PICK,S-14-0122,SKU-9410,,,,,,,81,,,,,,,",
+    "SILVER,PICK,S-11-0029,SKU-0959,,,,,,,59,,,,,,,",
+    "SILVER,PICK,S-02-0035,SKU-8204,,,,,,,5,,,,,,,",
+    "SILVER,PICK,S-10-0014,SKU-4543,,,,,,,138,,,,,,,",
+    "SILVER,PICK,S-12-0072,SKU-9985,,,,,,,109,,,,,,,",
+    "SILVER,PICK,S-12-0024,SKU-3017,,,,,,,82,,,,,,,"
+   ],
+   "truth": {
+    "product": [
+     "Item No."
+    ],
+    "place": [
+     "Bin Code"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Quantity"
+    ],
+    "items": [
+     {
+      "product": "SKU-3017",
+      "cells": {
+       "Item No.": "SKU-3017"
+      },
+      "place": "S-06-0153",
+      "qty": 52
+     },
+     {
+      "product": "SKU-4491",
+      "cells": {
+       "Item No.": "SKU-4491"
+      },
+      "place": "S-09-0096",
+      "qty": 140
+     },
+     {
+      "product": "SKU-9410",
+      "cells": {
+       "Item No.": "SKU-9410"
+      },
+      "place": "S-03-0040",
+      "qty": 90
+     },
+     {
+      "product": "SKU-7676",
+      "cells": {
+       "Item No.": "SKU-7676"
+      },
+      "place": "S-04-0078",
+      "qty": 142
+     },
+     {
+      "product": "SKU-9410",
+      "cells": {
+       "Item No.": "SKU-9410"
+      },
+      "place": "S-14-0122",
+      "qty": 81
+     },
+     {
+      "product": "SKU-0959",
+      "cells": {
+       "Item No.": "SKU-0959"
+      },
+      "place": "S-11-0029",
+      "qty": 59
+     },
+     {
+      "product": "SKU-8204",
+      "cells": {
+       "Item No.": "SKU-8204"
+      },
+      "place": "S-02-0035",
+      "qty": 5
+     },
+     {
+      "product": "SKU-4543",
+      "cells": {
+       "Item No.": "SKU-4543"
+      },
+      "place": "S-10-0014",
+      "qty": 138
+     },
+     {
+      "product": "SKU-9985",
+      "cells": {
+       "Item No.": "SKU-9985"
+      },
+      "place": "S-12-0072",
+      "qty": 109
+     },
+     {
+      "product": "SKU-3017",
+      "cells": {
+       "Item No.": "SKU-3017"
+      },
+      "place": "S-12-0024",
+      "qty": 82
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level",
+    "documented": "Business Central bin code S-01-0001; the page does not say what the fields are"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "bom": true,
+   "eol": "crlf",
+   "id": "o004"
+  },
+  {
+   "system": "Shopify",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://help.shopify.com/en/manual/inventory-and-locations/setup/bin-locations",
+   "evidence": "official help page",
+   "evidence_note": "Official help page lists exactly these five columns and prints a three-row example. [HEADER: transcribed by hand from the source text, not copied by script]",
+   "header": "Handle,Location,Bin name,On hand (current),On hand (new)",
+   "rows": [
+    "SKU-3448,Shop location,Aisle2-Rack27,,90",
+    "SKU-6263,Shop location,Aisle5-Rack32,,1",
+    "SKU-4902,Shop location,Aisle3-Rack25,,100",
+    "SKU-1033,Shop location,Aisle2-Rack7,,63",
+    "SKU-2933,Shop location,Aisle8-Rack24,,30",
+    "SKU-1246,Shop location,Aisle14-Rack34,,148",
+    "SKU-9377,Shop location,Aisle14-Rack32,,87",
+    "SKU-0797,Shop location,Aisle6-Rack35,,147",
+    "SKU-5223,Shop location,Aisle12-Rack9,,149",
+    "SKU-4437,Shop location,Aisle2-Rack9,,118"
+   ],
+   "truth": {
+    "product": [
+     "Handle"
+    ],
+    "place": [
+     "Bin name"
+    ],
+    "place_ok": [],
+    "qty": [
+     "On hand (new)"
+    ],
+    "items": [
+     {
+      "product": "SKU-3448",
+      "cells": {
+       "Handle": "SKU-3448"
+      },
+      "place": "Aisle2-Rack27",
+      "qty": 90
+     },
+     {
+      "product": "SKU-6263",
+      "cells": {
+       "Handle": "SKU-6263"
+      },
+      "place": "Aisle5-Rack32",
+      "qty": 1
+     },
+     {
+      "product": "SKU-4902",
+      "cells": {
+       "Handle": "SKU-4902"
+      },
+      "place": "Aisle3-Rack25",
+      "qty": 100
+     },
+     {
+      "product": "SKU-1033",
+      "cells": {
+       "Handle": "SKU-1033"
+      },
+      "place": "Aisle2-Rack7",
+      "qty": 63
+     },
+     {
+      "product": "SKU-2933",
+      "cells": {
+       "Handle": "SKU-2933"
+      },
+      "place": "Aisle8-Rack24",
+      "qty": 30
+     },
+     {
+      "product": "SKU-1246",
+      "cells": {
+       "Handle": "SKU-1246"
+      },
+      "place": "Aisle14-Rack34",
+      "qty": 148
+     },
+     {
+      "product": "SKU-9377",
+      "cells": {
+       "Handle": "SKU-9377"
+      },
+      "place": "Aisle14-Rack32",
+      "qty": 87
+     },
+     {
+      "product": "SKU-0797",
+      "cells": {
+       "Handle": "SKU-0797"
+      },
+      "place": "Aisle6-Rack35",
+      "qty": 147
+     },
+     {
+      "product": "SKU-5223",
+      "cells": {
+       "Handle": "SKU-5223"
+      },
+      "place": "Aisle12-Rack9",
+      "qty": 149
+     },
+     {
+      "product": "SKU-4437",
+      "cells": {
+       "Handle": "SKU-4437"
+      },
+      "place": "Aisle2-Rack9",
+      "qty": 118
+     }
+    ],
+    "structure": "parts",
+    "codes": {
+     "Aisle2-Rack27": {
+      "aisle": [
+       "2",
+       "Aisle2"
+      ],
+      "bay": [
+       "27",
+       "Rack27"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle5-Rack32": {
+      "aisle": [
+       "5",
+       "Aisle5"
+      ],
+      "bay": [
+       "32",
+       "Rack32"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle3-Rack25": {
+      "aisle": [
+       "3",
+       "Aisle3"
+      ],
+      "bay": [
+       "25",
+       "Rack25"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle2-Rack7": {
+      "aisle": [
+       "2",
+       "Aisle2"
+      ],
+      "bay": [
+       "7",
+       "Rack7"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle8-Rack24": {
+      "aisle": [
+       "8",
+       "Aisle8"
+      ],
+      "bay": [
+       "24",
+       "Rack24"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle14-Rack34": {
+      "aisle": [
+       "14",
+       "Aisle14"
+      ],
+      "bay": [
+       "34",
+       "Rack34"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle14-Rack32": {
+      "aisle": [
+       "14",
+       "Aisle14"
+      ],
+      "bay": [
+       "32",
+       "Rack32"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle6-Rack35": {
+      "aisle": [
+       "6",
+       "Aisle6"
+      ],
+      "bay": [
+       "35",
+       "Rack35"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle12-Rack9": {
+      "aisle": [
+       "12",
+       "Aisle12"
+      ],
+      "bay": [
+       "9",
+       "Rack9"
+      ],
+      "level": null,
+      "position": null
+     },
+     "Aisle2-Rack9": {
+      "aisle": [
+       "2",
+       "Aisle2"
+      ],
+      "bay": [
+       "9",
+       "Rack9"
+      ],
+      "level": null,
+      "position": null
+     }
+    },
+    "basis": "the codes carry labels: Aisle and Rack (rack means bay)"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o005"
+  },
+  {
+   "system": "Odoo",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://github.com/odoo/odoo/commit/957a4a1b2b30a7fb4ddcd57c67e02e229177c128",
+   "evidence": "other: Odoo source code (commit in public odoo/odoo repo) that writes the xlsx header row",
+   "evidence_note": "Header derived from the controller code: base columns Product/ID, Product/Display Name, Quantity, Counted, Scheduled, Assigned To, with Location, Lot or Serial Number, Package Name, Owner inserted when those features are on (all on here); the file is xlsx, comma is only a listing separator. [HEADER: transcribed by hand from the source text, not copied by script]",
+   "header": "Location,Product/ID,Product/Display Name,Lot or Serial Number,Package Name,Owner,Quantity,Counted,Scheduled,Assigned To",
+   "rows": [
+    "WH/Stock/Shelf 61,SKU-7839,Pump City red 44,,Pump City red 44,,81,,,",
+    "WH/Stock/Shelf 148,SKU-6255,Boot City sand 42,,Boot City sand 42,,135,,,",
+    "WH/Stock/Shelf 108,SKU-8855,Oxford Pro green 43,,Oxford Pro green 43,,147,,,",
+    "WH/Stock/Shelf 161,SKU-6255,Boot City sand 42,,Boot City sand 42,,45,,,",
+    "WH/Stock/Shelf 65,SKU-3724,Pump Air blue 43,,Pump Air blue 43,,47,,,",
+    "WH/Stock/Shelf 83,SKU-8855,Oxford Pro green 43,,Oxford Pro green 43,,12,,,",
+    "WH/Stock/Shelf 30,SKU-0101,Loafer City green 40,,Loafer City green 40,,96,,,",
+    "WH/Stock/Shelf 109,SKU-5718,Slipper City red 44,,Slipper City red 44,,74,,,",
+    "WH/Stock/Shelf 59,SKU-8812,Sneaker Air sand 38,,Sneaker Air sand 38,,131,,,",
+    "WH/Stock/Shelf 167,SKU-8153,Runner Trail black 38,,Runner Trail black 38,,64,,,"
+   ],
+   "truth": {
+    "product": [
+     "Product/ID"
+    ],
+    "place": [
+     "Location"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Quantity"
+    ],
+    "items": [
+     {
+      "product": "SKU-7839",
+      "cells": {
+       "Product/ID": "SKU-7839"
+      },
+      "place": "WH/Stock/Shelf 61",
+      "qty": 81
+     },
+     {
+      "product": "SKU-6255",
+      "cells": {
+       "Product/ID": "SKU-6255"
+      },
+      "place": "WH/Stock/Shelf 148",
+      "qty": 135
+     },
+     {
+      "product": "SKU-8855",
+      "cells": {
+       "Product/ID": "SKU-8855"
+      },
+      "place": "WH/Stock/Shelf 108",
+      "qty": 147
+     },
+     {
+      "product": "SKU-6255",
+      "cells": {
+       "Product/ID": "SKU-6255"
+      },
+      "place": "WH/Stock/Shelf 161",
+      "qty": 45
+     },
+     {
+      "product": "SKU-3724",
+      "cells": {
+       "Product/ID": "SKU-3724"
+      },
+      "place": "WH/Stock/Shelf 65",
+      "qty": 47
+     },
+     {
+      "product": "SKU-8855",
+      "cells": {
+       "Product/ID": "SKU-8855"
+      },
+      "place": "WH/Stock/Shelf 83",
+      "qty": 12
+     },
+     {
+      "product": "SKU-0101",
+      "cells": {
+       "Product/ID": "SKU-0101"
+      },
+      "place": "WH/Stock/Shelf 30",
+      "qty": 96
+     },
+     {
+      "product": "SKU-5718",
+      "cells": {
+       "Product/ID": "SKU-5718"
+      },
+      "place": "WH/Stock/Shelf 109",
+      "qty": 74
+     },
+     {
+      "product": "SKU-8812",
+      "cells": {
+       "Product/ID": "SKU-8812"
+      },
+      "place": "WH/Stock/Shelf 59",
+      "qty": 131
+     },
+     {
+      "product": "SKU-8153",
+      "cells": {
+       "Product/ID": "SKU-8153"
+      },
+      "place": "WH/Stock/Shelf 167",
+      "qty": 64
+     }
+    ],
+    "structure": "ask",
+    "basis": "a path of named places with a running number: no parts to read"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o006"
+  },
+  {
+   "system": "JTL-Wawi (JTL-Ameise, JTL-WMS)",
+   "language": "de",
+   "kind": "locations",
+   "sep": ";",
+   "link": "https://guide.jtl-software.com/jtl-wawi/jtl-ameise/bestaende-in-jtl-wms-hinzubuchen/",
+   "evidence": "official help page",
+   "evidence_note": "Official JTL guide prints this example CSV; one row per article and Lagerplatz, an article on several places gets several rows.",
+   "header": "Artikelnummer;Lagerplatz;Anzahl",
+   "rows": [
+    "SKU-1604;07-22-5;99",
+    "SKU-5860;04-22-5;65",
+    "SKU-5766;11-33-4;74",
+    "SKU-6357;04-31-5;126",
+    "SKU-0241;06-02-3;150",
+    "SKU-2164;07-14-5;95",
+    "SKU-5860;14-07-4;11",
+    "SKU-1604;02-22-1;26",
+    "SKU-6706;06-32-2;30",
+    "SKU-7172;03-35-2;130"
+   ],
+   "truth": {
+    "product": [
+     "Artikelnummer"
+    ],
+    "place": [
+     "Lagerplatz"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Anzahl"
+    ],
+    "items": [
+     {
+      "product": "SKU-1604",
+      "cells": {
+       "Artikelnummer": "SKU-1604"
+      },
+      "place": "07-22-5",
+      "qty": 99
+     },
+     {
+      "product": "SKU-5860",
+      "cells": {
+       "Artikelnummer": "SKU-5860"
+      },
+      "place": "04-22-5",
+      "qty": 65
+     },
+     {
+      "product": "SKU-5766",
+      "cells": {
+       "Artikelnummer": "SKU-5766"
+      },
+      "place": "11-33-4",
+      "qty": 74
+     },
+     {
+      "product": "SKU-6357",
+      "cells": {
+       "Artikelnummer": "SKU-6357"
+      },
+      "place": "04-31-5",
+      "qty": 126
+     },
+     {
+      "product": "SKU-0241",
+      "cells": {
+       "Artikelnummer": "SKU-0241"
+      },
+      "place": "06-02-3",
+      "qty": 150
+     },
+     {
+      "product": "SKU-2164",
+      "cells": {
+       "Artikelnummer": "SKU-2164"
+      },
+      "place": "07-14-5",
+      "qty": 95
+     },
+     {
+      "product": "SKU-5860",
+      "cells": {
+       "Artikelnummer": "SKU-5860"
+      },
+      "place": "14-07-4",
+      "qty": 11
+     },
+     {
+      "product": "SKU-1604",
+      "cells": {
+       "Artikelnummer": "SKU-1604"
+      },
+      "place": "02-22-1",
+      "qty": 26
+     },
+     {
+      "product": "SKU-6706",
+      "cells": {
+       "Artikelnummer": "SKU-6706"
+      },
+      "place": "06-32-2",
+      "qty": 30
+     },
+     {
+      "product": "SKU-7172",
+      "cells": {
+       "Artikelnummer": "SKU-7172"
+      },
+      "place": "03-35-2",
+      "qty": 130
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "eol": "crlf",
+   "id": "o007"
+  },
+  {
+   "system": "beeUnity (Billbee)",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://beeunity.cloud/help/faq-produkt-lagerplatz-csv-import",
+   "evidence": "official help page",
+   "evidence_note": "Help page is German; header tokens are English/technical. Official FAQ prints the three-column CSV (aliases SKU, Lagerplatz, Menge are accepted) and example rows; setting quantity 0 clears the bin.",
+   "header": "Product_SKU,Location_Code,Quantity",
+   "rows": [
+    "SKU-1745,S2-Z1-G2-R14-E2,37",
+    "SKU-4800,S2-Z1-G2-R28-E2,37",
+    "SKU-7451,S2-Z3-G9-R8-E5,22",
+    "SKU-4341,S2-Z3-G5-R39-E4,37",
+    "SKU-7708,S2-Z3-G3-R11-E3,81",
+    "SKU-2681,S2-Z1-G4-R19-E4,59",
+    "SKU-4341,S1-Z2-G3-R20-E1,30",
+    "SKU-2681,S1-Z3-G9-R23-E2,150",
+    "SKU-7900,S2-Z2-G5-R32-E4,41",
+    "SKU-0891,S1-Z2-G5-R35-E1,86"
+   ],
+   "truth": {
+    "product": [
+     "Product_SKU"
+    ],
+    "place": [
+     "Location_Code"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Quantity"
+    ],
+    "items": [
+     {
+      "product": "SKU-1745",
+      "cells": {
+       "Product_SKU": "SKU-1745"
+      },
+      "place": "S2-Z1-G2-R14-E2",
+      "qty": 37
+     },
+     {
+      "product": "SKU-4800",
+      "cells": {
+       "Product_SKU": "SKU-4800"
+      },
+      "place": "S2-Z1-G2-R28-E2",
+      "qty": 37
+     },
+     {
+      "product": "SKU-7451",
+      "cells": {
+       "Product_SKU": "SKU-7451"
+      },
+      "place": "S2-Z3-G9-R8-E5",
+      "qty": 22
+     },
+     {
+      "product": "SKU-4341",
+      "cells": {
+       "Product_SKU": "SKU-4341"
+      },
+      "place": "S2-Z3-G5-R39-E4",
+      "qty": 37
+     },
+     {
+      "product": "SKU-7708",
+      "cells": {
+       "Product_SKU": "SKU-7708"
+      },
+      "place": "S2-Z3-G3-R11-E3",
+      "qty": 81
+     },
+     {
+      "product": "SKU-2681",
+      "cells": {
+       "Product_SKU": "SKU-2681"
+      },
+      "place": "S2-Z1-G4-R19-E4",
+      "qty": 59
+     },
+     {
+      "product": "SKU-4341",
+      "cells": {
+       "Product_SKU": "SKU-4341"
+      },
+      "place": "S1-Z2-G3-R20-E1",
+      "qty": 30
+     },
+     {
+      "product": "SKU-2681",
+      "cells": {
+       "Product_SKU": "SKU-2681"
+      },
+      "place": "S1-Z3-G9-R23-E2",
+      "qty": 150
+     },
+     {
+      "product": "SKU-7900",
+      "cells": {
+       "Product_SKU": "SKU-7900"
+      },
+      "place": "S2-Z2-G5-R32-E4",
+      "qty": 41
+     },
+     {
+      "product": "SKU-0891",
+      "cells": {
+       "Product_SKU": "SKU-0891"
+      },
+      "place": "S1-Z2-G5-R35-E1",
+      "qty": 86
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level",
+    "documented": "letters S Z G R E in the code are not explained in the file"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "eol": "crlf",
+   "id": "o008"
+  },
+  {
+   "system": "stadtpiraten (Lager-App, GitHub)",
+   "language": "de",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://github.com/csaern/stadtpiraten/blob/main/app/seed.py",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Seed file of a small German-language inventory app: each item row carries its box code; shelves carry x/z position and a count of boxes per level. (Source note on delimiter/format: python tuple.)",
+   "header": "Name,Beschreibung,SKU,Einheit,Typ,Menge,Mindestbestand,Kiste",
+   "rows": [
+    "Pump High black 38,Pump High black 38,SKU-1974,Stk,Schuh,36,2,F-2-4",
+    "Clog Low red 40,Clog Low red 40,SKU-2367,Stk,Schuh,59,2,D-2-2",
+    "Boot City green 42,Boot City green 42,SKU-7361,Stk,Schuh,82,2,F-5-1",
+    "Pump Low blue 38,Pump Low blue 38,SKU-2591,Stk,Schuh,121,2,H-3-2",
+    "Boot City green 42,Boot City green 42,SKU-7361,Stk,Schuh,103,2,E-3-1",
+    "Runner Soft green 43,Runner Soft green 43,SKU-3907,Stk,Schuh,131,2,C-1-1",
+    "Clog Trail red 41,Clog Trail red 41,SKU-0123,Stk,Schuh,142,2,B-4-3",
+    "Clog Trail white 40,Clog Trail white 40,SKU-1372,Stk,Schuh,120,2,E-1-2",
+    "Pump High black 38,Pump High black 38,SKU-1974,Stk,Schuh,75,2,E-2-4"
+   ],
+   "truth": {
+    "product": [
+     "SKU"
+    ],
+    "place": [
+     "Kiste"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Menge"
+    ],
+    "items": [
+     {
+      "product": "SKU-1974",
+      "cells": {
+       "SKU": "SKU-1974"
+      },
+      "place": "F-2-4",
+      "qty": 36
+     },
+     {
+      "product": "SKU-2367",
+      "cells": {
+       "SKU": "SKU-2367"
+      },
+      "place": "D-2-2",
+      "qty": 59
+     },
+     {
+      "product": "SKU-7361",
+      "cells": {
+       "SKU": "SKU-7361"
+      },
+      "place": "F-5-1",
+      "qty": 82
+     },
+     {
+      "product": "SKU-2591",
+      "cells": {
+       "SKU": "SKU-2591"
+      },
+      "place": "H-3-2",
+      "qty": 121
+     },
+     {
+      "product": "SKU-7361",
+      "cells": {
+       "SKU": "SKU-7361"
+      },
+      "place": "E-3-1",
+      "qty": 103
+     },
+     {
+      "product": "SKU-3907",
+      "cells": {
+       "SKU": "SKU-3907"
+      },
+      "place": "C-1-1",
+      "qty": 131
+     },
+     {
+      "product": "SKU-0123",
+      "cells": {
+       "SKU": "SKU-0123"
+      },
+      "place": "B-4-3",
+      "qty": 142
+     },
+     {
+      "product": "SKU-1372",
+      "cells": {
+       "SKU": "SKU-1372"
+      },
+      "place": "E-1-2",
+      "qty": 120
+     },
+     {
+      "product": "SKU-1974",
+      "cells": {
+       "SKU": "SKU-1974"
+      },
+      "place": "E-2-4",
+      "qty": 75
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level",
+    "documented": "the repository's code builds shelf letter, level, slot; the file does not say so"
+   },
+   "format_note": "the header is read from code, a README or an SQL file of a public repository, not from a data file: the delimiter and the rows are an assumption",
+   "id": "o009"
+  },
+  {
+   "system": "Odoo",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://odooskills.com/blog/fonctionnel-odoo-1/charger-stock-initial-odoo-174",
+   "evidence": "other: tutorial article that opens the template of Odoo's import screen",
+   "evidence_note": "Vendor/tutorial page is French; header tokens are Odoo technical names (English). Tutorial lists the three columns of the Odoo template; one row per article and emplacement; location is optional and defaults to WH/Stock.",
+   "header": "product_id,location_id,inventory_quantity",
+   "rows": [
+    "SKU-4697,WH/Stock/G179,41",
+    "SKU-7617,WH/Stock/E5,109",
+    "SKU-0302,WH/Stock/E70,47",
+    "SKU-7617,WH/Stock/G14,101",
+    "SKU-3331,WH/Stock/B173,10",
+    "SKU-6558,WH/Stock/A111,149",
+    "SKU-4697,WH/Stock/G173,37"
+   ],
+   "truth": {
+    "product": [
+     "product_id"
+    ],
+    "place": [
+     "location_id"
+    ],
+    "place_ok": [],
+    "qty": [
+     "inventory_quantity"
+    ],
+    "items": [
+     {
+      "product": "SKU-4697",
+      "cells": {
+       "product_id": "SKU-4697"
+      },
+      "place": "WH/Stock/G179",
+      "qty": 41
+     },
+     {
+      "product": "SKU-7617",
+      "cells": {
+       "product_id": "SKU-7617"
+      },
+      "place": "WH/Stock/E5",
+      "qty": 109
+     },
+     {
+      "product": "SKU-0302",
+      "cells": {
+       "product_id": "SKU-0302"
+      },
+      "place": "WH/Stock/E70",
+      "qty": 47
+     },
+     {
+      "product": "SKU-7617",
+      "cells": {
+       "product_id": "SKU-7617"
+      },
+      "place": "WH/Stock/G14",
+      "qty": 101
+     },
+     {
+      "product": "SKU-3331",
+      "cells": {
+       "product_id": "SKU-3331"
+      },
+      "place": "WH/Stock/B173",
+      "qty": 10
+     },
+     {
+      "product": "SKU-6558",
+      "cells": {
+       "product_id": "SKU-6558"
+      },
+      "place": "WH/Stock/A111",
+      "qty": 149
+     },
+     {
+      "product": "SKU-4697",
+      "cells": {
+       "product_id": "SKU-4697"
+      },
+      "place": "WH/Stock/G173",
+      "qty": 37
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o010"
+  },
+  {
+   "system": "Odoo",
+   "language": "es",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://www.doolabs.com/documentacion/inventario-almacen/carga-inicial-de-inventario",
+   "evidence": "other: partner documentation with screen of Odoo 17",
+   "evidence_note": "Spanish Odoo 17 list view; one row per Ubicación x producto (x lote). (Source note on delimiter/format: | (table column titles).)",
+   "header": "Ubicación,Producto,Número de serie/lote,Cantidad a la mano,UdM,Cantidades contadas,Diferencia,Fecha programada,Usuario",
+   "rows": [
+    "WH/Existencias/D155,SKU-0777,,67,pcs,,,,",
+    "WH/Existencias/H1,SKU-3659,,45,pcs,,,,",
+    "WH/Existencias/A82,SKU-3352,,37,pcs,,,,",
+    "WH/Existencias/H109,SKU-2604,,92,pcs,,,,",
+    "WH/Existencias/B135,SKU-1771,,81,pcs,,,,",
+    "WH/Existencias/B140,SKU-6107,,21,pcs,,,,",
+    "WH/Existencias/B3,SKU-0777,,62,pcs,,,,",
+    "WH/Existencias/E92,SKU-5034,,45,pcs,,,,",
+    "WH/Existencias/G170,SKU-6107,,59,pcs,,,,",
+    "WH/Existencias/D117,SKU-6579,,43,pcs,,,,"
+   ],
+   "truth": {
+    "product": [
+     "Producto"
+    ],
+    "place": [
+     "Ubicación"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Cantidad a la mano"
+    ],
+    "items": [
+     {
+      "product": "SKU-0777",
+      "cells": {
+       "Producto": "SKU-0777"
+      },
+      "place": "WH/Existencias/D155",
+      "qty": 67
+     },
+     {
+      "product": "SKU-3659",
+      "cells": {
+       "Producto": "SKU-3659"
+      },
+      "place": "WH/Existencias/H1",
+      "qty": 45
+     },
+     {
+      "product": "SKU-3352",
+      "cells": {
+       "Producto": "SKU-3352"
+      },
+      "place": "WH/Existencias/A82",
+      "qty": 37
+     },
+     {
+      "product": "SKU-2604",
+      "cells": {
+       "Producto": "SKU-2604"
+      },
+      "place": "WH/Existencias/H109",
+      "qty": 92
+     },
+     {
+      "product": "SKU-1771",
+      "cells": {
+       "Producto": "SKU-1771"
+      },
+      "place": "WH/Existencias/B135",
+      "qty": 81
+     },
+     {
+      "product": "SKU-6107",
+      "cells": {
+       "Producto": "SKU-6107"
+      },
+      "place": "WH/Existencias/B140",
+      "qty": 21
+     },
+     {
+      "product": "SKU-0777",
+      "cells": {
+       "Producto": "SKU-0777"
+      },
+      "place": "WH/Existencias/B3",
+      "qty": 62
+     },
+     {
+      "product": "SKU-5034",
+      "cells": {
+       "Producto": "SKU-5034"
+      },
+      "place": "WH/Existencias/E92",
+      "qty": 45
+     },
+     {
+      "product": "SKU-6107",
+      "cells": {
+       "Producto": "SKU-6107"
+      },
+      "place": "WH/Existencias/G170",
+      "qty": 59
+     },
+     {
+      "product": "SKU-6579",
+      "cells": {
+       "Producto": "SKU-6579"
+      },
+      "place": "WH/Existencias/D117",
+      "qty": 43
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o011"
+  },
+  {
+   "system": "ceciliavlz/wms (GitHub, trabajo práctico)",
+   "language": "es",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://github.com/ceciliavlz/wms",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Student WMS project (Programación II) documents its CSV files in the README; stock.csv is one row per product and ubicación; example row 1 | 1-1-1-2 | 10. (Source note on delimiter/format: | (README table; CSV in project).)",
+   "header": "idProducto,codigoUbicacion,cantidad",
+   "rows": [
+    "SKU-5732,1-1-5-2,136",
+    "SKU-5732,1-1-5-1,125",
+    "SKU-6836,2-1-3-2,145",
+    "SKU-5684,1-1-1-3,110",
+    "SKU-3025,2-2-3-1,16",
+    "SKU-5684,2-2-5-2,133"
+   ],
+   "truth": {
+    "product": [
+     "idProducto"
+    ],
+    "place": [
+     "codigoUbicacion"
+    ],
+    "place_ok": [],
+    "qty": [
+     "cantidad"
+    ],
+    "items": [
+     {
+      "product": "SKU-5732",
+      "cells": {
+       "idProducto": "SKU-5732"
+      },
+      "place": "1-1-5-2",
+      "qty": 136
+     },
+     {
+      "product": "SKU-5732",
+      "cells": {
+       "idProducto": "SKU-5732"
+      },
+      "place": "1-1-5-1",
+      "qty": 125
+     },
+     {
+      "product": "SKU-6836",
+      "cells": {
+       "idProducto": "SKU-6836"
+      },
+      "place": "2-1-3-2",
+      "qty": 145
+     },
+     {
+      "product": "SKU-5684",
+      "cells": {
+       "idProducto": "SKU-5684"
+      },
+      "place": "1-1-1-3",
+      "qty": 110
+     },
+     {
+      "product": "SKU-3025",
+      "cells": {
+       "idProducto": "SKU-3025"
+      },
+      "place": "2-2-3-1",
+      "qty": 16
+     },
+     {
+      "product": "SKU-5684",
+      "cells": {
+       "idProducto": "SKU-5684"
+      },
+      "place": "2-2-5-2",
+      "qty": 133
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level",
+    "documented": "the README: nave, rack, fila, columna"
+   },
+   "format_note": "the header is read from code, a README or an SQL file of a public repository, not from a data file: the delimiter and the rows are an assumption",
+   "eol": "crlf",
+   "id": "o012"
+  },
+  {
+   "system": "Archimedes Factory (Magazzino)",
+   "language": "it",
+   "kind": "locations",
+   "sep": ";",
+   "link": "https://archimedesfactory.com/documentation/import/giacenze-iniziali",
+   "evidence": "official help page",
+   "evidence_note": "Official docs describe each column; one row per product in each ubicazione (and lot); Quantità is the only required column.",
+   "header": "Codice prodotto;Codice a barre;Nome prodotto;Ubicazione;Lotto;Quantità;Costo unitario;Data",
+   "rows": [
+    "SKU-7791;;Wader Dry black 42;Scaffale A;;39;29.80;",
+    "SKU-1684;;Sneaker Soft sand 36;Scaffale D;;112;49.45;",
+    "SKU-1191;;Mule Light sand 42;Scaffale A;;141;57.52;",
+    "SKU-5463;;Loafer Trail green 36;Scaffale E;;144;77.17;",
+    "SKU-7791;;Wader Dry black 42;Scaffale B;;21;72.47;",
+    "SKU-1684;;Sneaker Soft sand 36;Scaffale A;;53;73.60;",
+    "SKU-0251;;Slipper High green 36;Scaffale H;;126;45.32;",
+    "SKU-1258;;Clog City green 41;Scaffale F;;100;5.74;"
+   ],
+   "truth": {
+    "product": [
+     "Codice prodotto"
+    ],
+    "place": [
+     "Ubicazione"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Quantità"
+    ],
+    "items": [
+     {
+      "product": "SKU-7791",
+      "cells": {
+       "Codice prodotto": "SKU-7791"
+      },
+      "place": "Scaffale A",
+      "qty": 39
+     },
+     {
+      "product": "SKU-1684",
+      "cells": {
+       "Codice prodotto": "SKU-1684"
+      },
+      "place": "Scaffale D",
+      "qty": 112
+     },
+     {
+      "product": "SKU-1191",
+      "cells": {
+       "Codice prodotto": "SKU-1191"
+      },
+      "place": "Scaffale A",
+      "qty": 141
+     },
+     {
+      "product": "SKU-5463",
+      "cells": {
+       "Codice prodotto": "SKU-5463"
+      },
+      "place": "Scaffale E",
+      "qty": 144
+     },
+     {
+      "product": "SKU-7791",
+      "cells": {
+       "Codice prodotto": "SKU-7791"
+      },
+      "place": "Scaffale B",
+      "qty": 21
+     },
+     {
+      "product": "SKU-1684",
+      "cells": {
+       "Codice prodotto": "SKU-1684"
+      },
+      "place": "Scaffale A",
+      "qty": 53
+     },
+     {
+      "product": "SKU-0251",
+      "cells": {
+       "Codice prodotto": "SKU-0251"
+      },
+      "place": "Scaffale H",
+      "qty": 126
+     },
+     {
+      "product": "SKU-1258",
+      "cells": {
+       "Codice prodotto": "SKU-1258"
+      },
+      "place": "Scaffale F",
+      "qty": 100
+     }
+    ],
+    "structure": "ask",
+    "basis": "a name with a letter: no parts to read"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "eol": "crlf",
+   "id": "o013"
+  },
+  {
+   "system": "WindDoc",
+   "language": "it",
+   "kind": "locations",
+   "sep": ";",
+   "link": "https://www.winddoc.com/importazione-inizializzazione-del-magazzino/",
+   "evidence": "official help page",
+   "evidence_note": "Official page shows an example file structure table with codes MAG1/MAG2 as Ubicazione. (Source note on delimiter/format: | (table; CSV/Excel).)",
+   "header": "Codice prodotto;Quantità;Lotto;Ubicazione",
+   "rows": [
+    "SKU-7013;147;;MAG2",
+    "SKU-8574;74;;MAG2",
+    "SKU-1002;136;;MAG2",
+    "SKU-7013;21;;MAG1",
+    "SKU-3025;44;;MAG2",
+    "SKU-4263;27;;MAG1",
+    "SKU-3025;92;;MAG1",
+    "SKU-4915;9;;MAG1",
+    "SKU-9018;64;;MAG2"
+   ],
+   "truth": {
+    "product": [
+     "Codice prodotto"
+    ],
+    "place": [
+     "Ubicazione"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Quantità"
+    ],
+    "items": [
+     {
+      "product": "SKU-7013",
+      "cells": {
+       "Codice prodotto": "SKU-7013"
+      },
+      "place": "MAG2",
+      "qty": 147
+     },
+     {
+      "product": "SKU-8574",
+      "cells": {
+       "Codice prodotto": "SKU-8574"
+      },
+      "place": "MAG2",
+      "qty": 74
+     },
+     {
+      "product": "SKU-1002",
+      "cells": {
+       "Codice prodotto": "SKU-1002"
+      },
+      "place": "MAG2",
+      "qty": 136
+     },
+     {
+      "product": "SKU-7013",
+      "cells": {
+       "Codice prodotto": "SKU-7013"
+      },
+      "place": "MAG1",
+      "qty": 21
+     },
+     {
+      "product": "SKU-3025",
+      "cells": {
+       "Codice prodotto": "SKU-3025"
+      },
+      "place": "MAG2",
+      "qty": 44
+     },
+     {
+      "product": "SKU-4263",
+      "cells": {
+       "Codice prodotto": "SKU-4263"
+      },
+      "place": "MAG1",
+      "qty": 27
+     },
+     {
+      "product": "SKU-3025",
+      "cells": {
+       "Codice prodotto": "SKU-3025"
+      },
+      "place": "MAG1",
+      "qty": 92
+     },
+     {
+      "product": "SKU-4915",
+      "cells": {
+       "Codice prodotto": "SKU-4915"
+      },
+      "place": "MAG1",
+      "qty": 9
+     },
+     {
+      "product": "SKU-9018",
+      "cells": {
+       "Codice prodotto": "SKU-9018"
+      },
+      "place": "MAG2",
+      "qty": 64
+     }
+    ],
+    "structure": "ask",
+    "basis": "warehouse names: no parts to read"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o014"
+  },
+  {
+   "system": "Comarch WMS",
+   "language": "pl",
+   "kind": "locations",
+   "sep": ";",
+   "link": "https://pomoc.comarch.pl/wms/pl/xl/20225/dokumentacja/export-import-struktury-magazynowej/",
+   "evidence": "official help page",
+   "evidence_note": "Same help page: sheet that assigns articles or article groups to bins (fixed assignment); no quantity. (Source note on delimiter/format: (Excel sheet).)",
+   "header": "Kod położenia;Kod artykułu;Kod grupy artykułów",
+   "rows": [
+    "D-02-04-5;SKU-7684;",
+    "C-02-17-3;SKU-8415;",
+    "F-02-21-1;SKU-2550;",
+    "G-12-11-5;SKU-2550;",
+    "E-05-02-5;SKU-8415;",
+    "H-13-35-1;SKU-9367;",
+    "F-03-17-2;SKU-9243;"
+   ],
+   "truth": {
+    "product": [
+     "Kod artykułu"
+    ],
+    "place": [
+     "Kod położenia"
+    ],
+    "place_ok": [],
+    "qty": [],
+    "items": [
+     {
+      "product": "SKU-7684",
+      "cells": {
+       "Kod artykułu": "SKU-7684"
+      },
+      "place": "D-02-04-5",
+      "qty": null
+     },
+     {
+      "product": "SKU-8415",
+      "cells": {
+       "Kod artykułu": "SKU-8415"
+      },
+      "place": "C-02-17-3",
+      "qty": null
+     },
+     {
+      "product": "SKU-2550",
+      "cells": {
+       "Kod artykułu": "SKU-2550"
+      },
+      "place": "F-02-21-1",
+      "qty": null
+     },
+     {
+      "product": "SKU-2550",
+      "cells": {
+       "Kod artykułu": "SKU-2550"
+      },
+      "place": "G-12-11-5",
+      "qty": null
+     },
+     {
+      "product": "SKU-8415",
+      "cells": {
+       "Kod artykułu": "SKU-8415"
+      },
+      "place": "E-05-02-5",
+      "qty": null
+     },
+     {
+      "product": "SKU-9367",
+      "cells": {
+       "Kod artykułu": "SKU-9367"
+      },
+      "place": "H-13-35-1",
+      "qty": null
+     },
+     {
+      "product": "SKU-9243",
+      "cells": {
+       "Kod artykułu": "SKU-9243"
+      },
+      "place": "F-03-17-2",
+      "qty": null
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "bom": true,
+   "id": "o015"
+  },
+  {
+   "system": "Visma Net",
+   "language": "sv",
+   "kind": "locations",
+   "sep": ";",
+   "link": "https://confect.se/kunskapsbank/visma-net/inl%C3%A4sning-av-lagerv%C3%A4rde",
+   "evidence": "other: Visma Net partner knowledge base (Confect)",
+   "evidence_note": "Partner guide tabulates the column names of the stock-value template; Lager = warehouse id, Lagerplats = bin id; serial/batch on own rows. (Source note on delimiter/format: (Excel).)",
+   "header": "Artikelnummer;Lager;Lagerplats;Antal;Inpris;Summa inpris;Orsakskod;Serie- eller batchnummer;Förfallodatum",
+   "rows": [
+    "SKU-1200;HUVUD;G14-3;18;69.32;69.32;;;",
+    "SKU-3044;HUVUD;E2-16;150;12.13;12.13;;;",
+    "SKU-1200;HUVUD;F5-17;57;69.18;69.18;;;",
+    "SKU-6413;HUVUD;G1-10;123;32.52;32.52;;;",
+    "SKU-6518;HUVUD;C13-29;125;89.58;89.58;;;",
+    "SKU-4878;HUVUD;C13-5;7;20.76;20.76;;;",
+    "SKU-3044;HUVUD;G4-4;141;60.81;60.81;;;"
+   ],
+   "truth": {
+    "product": [
+     "Artikelnummer"
+    ],
+    "place": [
+     "Lagerplats"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Antal"
+    ],
+    "items": [
+     {
+      "product": "SKU-1200",
+      "cells": {
+       "Artikelnummer": "SKU-1200"
+      },
+      "place": "G14-3",
+      "qty": 18
+     },
+     {
+      "product": "SKU-3044",
+      "cells": {
+       "Artikelnummer": "SKU-3044"
+      },
+      "place": "E2-16",
+      "qty": 150
+     },
+     {
+      "product": "SKU-1200",
+      "cells": {
+       "Artikelnummer": "SKU-1200"
+      },
+      "place": "F5-17",
+      "qty": 57
+     },
+     {
+      "product": "SKU-6413",
+      "cells": {
+       "Artikelnummer": "SKU-6413"
+      },
+      "place": "G1-10",
+      "qty": 123
+     },
+     {
+      "product": "SKU-6518",
+      "cells": {
+       "Artikelnummer": "SKU-6518"
+      },
+      "place": "C13-29",
+      "qty": 125
+     },
+     {
+      "product": "SKU-4878",
+      "cells": {
+       "Artikelnummer": "SKU-4878"
+      },
+      "place": "C13-5",
+      "qty": 7
+     },
+     {
+      "product": "SKU-3044",
+      "cells": {
+       "Artikelnummer": "SKU-3044"
+      },
+      "place": "G4-4",
+      "qty": 141
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o016"
+  },
+  {
+   "system": "Lagersystem.dk",
+   "language": "en",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://docs.lagersystem.dk/vareplaceringer/importer-lokationer/",
+   "evidence": "official help page",
+   "evidence_note": "PARTIAL: header assembled or subset from the page text, not the literal header row. Help page is Danish; header tokens are English/technical. Official page: export gives a CSV/Excel file with two columns; column A item number, B location number; several locations = several rows; no quantity.",
+   "header": "Itemnumber,Location",
+   "rows": [
+    "SKU-3133,09.04.2",
+    "SKU-3644,13.13.2",
+    "SKU-0311,03.11.1",
+    "SKU-5460,08.20.1",
+    "SKU-9086,11.17.5",
+    "SKU-7213,08.24.3",
+    "SKU-7213,08.01.5",
+    "SKU-3644,01.12.2"
+   ],
+   "truth": {
+    "product": [
+     "Itemnumber"
+    ],
+    "place": [
+     "Location"
+    ],
+    "place_ok": [],
+    "qty": [],
+    "items": [
+     {
+      "product": "SKU-3133",
+      "cells": {
+       "Itemnumber": "SKU-3133"
+      },
+      "place": "09.04.2",
+      "qty": null
+     },
+     {
+      "product": "SKU-3644",
+      "cells": {
+       "Itemnumber": "SKU-3644"
+      },
+      "place": "13.13.2",
+      "qty": null
+     },
+     {
+      "product": "SKU-0311",
+      "cells": {
+       "Itemnumber": "SKU-0311"
+      },
+      "place": "03.11.1",
+      "qty": null
+     },
+     {
+      "product": "SKU-5460",
+      "cells": {
+       "Itemnumber": "SKU-5460"
+      },
+      "place": "08.20.1",
+      "qty": null
+     },
+     {
+      "product": "SKU-9086",
+      "cells": {
+       "Itemnumber": "SKU-9086"
+      },
+      "place": "11.17.5",
+      "qty": null
+     },
+     {
+      "product": "SKU-7213",
+      "cells": {
+       "Itemnumber": "SKU-7213"
+      },
+      "place": "08.24.3",
+      "qty": null
+     },
+     {
+      "product": "SKU-7213",
+      "cells": {
+       "Itemnumber": "SKU-7213"
+      },
+      "place": "08.01.5",
+      "qty": null
+     },
+     {
+      "product": "SKU-3644",
+      "cells": {
+       "Itemnumber": "SKU-3644"
+      },
+      "place": "01.12.2",
+      "qty": null
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption; the header is partial (assembled from page text)",
+   "eol": "crlf",
+   "id": "o017"
+  },
+  {
+   "system": "Etibas",
+   "language": "tr",
+   "kind": "locations",
+   "sep": ";",
+   "link": "https://yardim.etibas.com/pages/depo-stok.php",
+   "evidence": "official help page",
+   "evidence_note": "Official help table lists the template columns; one row per product and raf; Adet = the quantity the shelf must hold. (Source note on delimiter/format: (Excel).)",
+   "header": "Ürün Id / Kod / Barkod;Ürün Adı;Depo;Raf;Adet;Maliyet;İskonto;Maliyet Kilidi;Açıklama",
+   "rows": [
+    "SKU-0135;Sneaker Trail red 45;Merkez Depo;E-17;50;35.18;;35.18;",
+    "SKU-1652;Sandal Pro red 45;Merkez Depo;A-09;106;59.27;;59.27;",
+    "SKU-1652;Sandal Pro red 45;Merkez Depo;H-27;82;17.38;;17.38;",
+    "SKU-4167;Pump High black 40;Merkez Depo;C-03;111;14.14;;14.14;",
+    "SKU-4167;Pump High black 40;Merkez Depo;H-09;9;76.30;;76.30;",
+    "SKU-1316;Oxford Light black 41;Merkez Depo;D-28;42;76.67;;76.67;"
+   ],
+   "truth": {
+    "product": [
+     "Ürün Id / Kod / Barkod"
+    ],
+    "place": [
+     "Raf"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Adet"
+    ],
+    "items": [
+     {
+      "product": "SKU-0135",
+      "cells": {
+       "Ürün Id / Kod / Barkod": "SKU-0135"
+      },
+      "place": "E-17",
+      "qty": 50
+     },
+     {
+      "product": "SKU-1652",
+      "cells": {
+       "Ürün Id / Kod / Barkod": "SKU-1652"
+      },
+      "place": "A-09",
+      "qty": 106
+     },
+     {
+      "product": "SKU-1652",
+      "cells": {
+       "Ürün Id / Kod / Barkod": "SKU-1652"
+      },
+      "place": "H-27",
+      "qty": 82
+     },
+     {
+      "product": "SKU-4167",
+      "cells": {
+       "Ürün Id / Kod / Barkod": "SKU-4167"
+      },
+      "place": "C-03",
+      "qty": 111
+     },
+     {
+      "product": "SKU-4167",
+      "cells": {
+       "Ürün Id / Kod / Barkod": "SKU-4167"
+      },
+      "place": "H-09",
+      "qty": 9
+     },
+     {
+      "product": "SKU-1316",
+      "cells": {
+       "Ürün Id / Kod / Barkod": "SKU-1316"
+      },
+      "place": "D-28",
+      "qty": 42
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "bom": true,
+   "id": "o018"
+  },
+  {
+   "system": "Pixa Software",
+   "language": "tr",
+   "kind": "locations",
+   "sep": ";",
+   "link": "https://help.pixasoftware.com/tr/articles/17435300-raf-bilgisi-iceri-aktar",
+   "evidence": "official help page",
+   "evidence_note": "Official help gives the first-row headings; Lokasyon is the shelf barcode; this import deletes all existing shelf stock and rewrites it. (Source note on delimiter/format: (Excel).)",
+   "header": "Lokasyon;Barkod;Miktar",
+   "rows": [
+    "E-12-24;2060299882367;59",
+    "G-14-34;2060299882367;98",
+    "F-08-03;2043980830540;107",
+    "D-13-20;2015481090466;36",
+    "E-03-18;2015481090466;126",
+    "B-13-36;2028504584685;109",
+    "C-03-20;2086547810487;76"
+   ],
+   "truth": {
+    "product": [
+     "Barkod"
+    ],
+    "place": [
+     "Lokasyon"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Miktar"
+    ],
+    "items": [
+     {
+      "product": "2060299882367",
+      "cells": {
+       "Barkod": "2060299882367"
+      },
+      "place": "E-12-24",
+      "qty": 59
+     },
+     {
+      "product": "2060299882367",
+      "cells": {
+       "Barkod": "2060299882367"
+      },
+      "place": "G-14-34",
+      "qty": 98
+     },
+     {
+      "product": "2043980830540",
+      "cells": {
+       "Barkod": "2043980830540"
+      },
+      "place": "F-08-03",
+      "qty": 107
+     },
+     {
+      "product": "2015481090466",
+      "cells": {
+       "Barkod": "2015481090466"
+      },
+      "place": "D-13-20",
+      "qty": 36
+     },
+     {
+      "product": "2015481090466",
+      "cells": {
+       "Barkod": "2015481090466"
+      },
+      "place": "E-03-18",
+      "qty": 126
+     },
+     {
+      "product": "2028504584685",
+      "cells": {
+       "Barkod": "2028504584685"
+      },
+      "place": "B-13-36",
+      "qty": 109
+     },
+     {
+      "product": "2086547810487",
+      "cells": {
+       "Barkod": "2086547810487"
+      },
+      "place": "C-03-20",
+      "qty": 76
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o019"
+  },
+  {
+   "system": "이지어드민 (EZADMIN)",
+   "language": "ko",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://help.ezadmin.co.kr/index.php?title=%EC%A0%81%EC%B9%98%ED%8F%89%EC%B9%98_%EC%9D%BC%EA%B4%84%EC%9E%85%EC%B6%9C%EA%B3%A0",
+   "evidence": "official help page",
+   "evidence_note": "Official wiki: sample file has columns A-G; location (F) and quantity (C) are required; for the picking zone one writes 평치/def/Def instead of a location.",
+   "header": "상품코드/바코드,유통기한,수량,로트번호,제조번호,로케이션,메모",
+   "rows": [
+    "2008297352392,,57,,,G-13-27,",
+    "2061615678841,,119,,,H-05-28,",
+    "2040192559282,,15,,,A-13-36,",
+    "2061615678841,,110,,,D-07-33,",
+    "2009827238700,,53,,,F-11-14,",
+    "2002777972051,,11,,,F-01-20,",
+    "2012497587254,,127,,,F-14-03,",
+    "2013449286169,,34,,,F-12-05,",
+    "2012497587254,,57,,,A-13-01,",
+    "2013107051168,,147,,,G-08-11,"
+   ],
+   "truth": {
+    "product": [
+     "상품코드/바코드"
+    ],
+    "place": [
+     "로케이션"
+    ],
+    "place_ok": [],
+    "qty": [
+     "수량"
+    ],
+    "items": [
+     {
+      "product": "2008297352392",
+      "cells": {
+       "상품코드/바코드": "2008297352392"
+      },
+      "place": "G-13-27",
+      "qty": 57
+     },
+     {
+      "product": "2061615678841",
+      "cells": {
+       "상품코드/바코드": "2061615678841"
+      },
+      "place": "H-05-28",
+      "qty": 119
+     },
+     {
+      "product": "2040192559282",
+      "cells": {
+       "상품코드/바코드": "2040192559282"
+      },
+      "place": "A-13-36",
+      "qty": 15
+     },
+     {
+      "product": "2061615678841",
+      "cells": {
+       "상품코드/바코드": "2061615678841"
+      },
+      "place": "D-07-33",
+      "qty": 110
+     },
+     {
+      "product": "2009827238700",
+      "cells": {
+       "상품코드/바코드": "2009827238700"
+      },
+      "place": "F-11-14",
+      "qty": 53
+     },
+     {
+      "product": "2002777972051",
+      "cells": {
+       "상품코드/바코드": "2002777972051"
+      },
+      "place": "F-01-20",
+      "qty": 11
+     },
+     {
+      "product": "2012497587254",
+      "cells": {
+       "상품코드/바코드": "2012497587254"
+      },
+      "place": "F-14-03",
+      "qty": 127
+     },
+     {
+      "product": "2013449286169",
+      "cells": {
+       "상품코드/바코드": "2013449286169"
+      },
+      "place": "F-12-05",
+      "qty": 34
+     },
+     {
+      "product": "2012497587254",
+      "cells": {
+       "상품코드/바코드": "2012497587254"
+      },
+      "place": "A-13-01",
+      "qty": 57
+     },
+     {
+      "product": "2013107051168",
+      "cells": {
+       "상품코드/바코드": "2013107051168"
+      },
+      "place": "G-08-11",
+      "qty": 147
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o020"
+  },
+  {
+   "system": "领星WMS (Lingxing)",
+   "language": "zh",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://www.xlwms.com/help/12d0/daf7/3d57/2301",
+   "evidence": "official help page",
+   "evidence_note": "PARTIAL: header assembled or subset from the page text, not the literal header row. Official help explains each template field; 库位编码 is looked up in WMS base data; up to 5000 rows. (Source note on delimiter/format: (Excel).)",
+   "header": "客户代码,SKU,库存属性,库位编码,库存数,上架日期,备注,生产日期",
+   "rows": [
+    "C001,SKU-7646,良品,D11-35-03,63,,,",
+    "C001,SKU-3258,良品,D08-25-02,58,,,",
+    "C001,SKU-4048,良品,B11-17-02,88,,,",
+    "C001,SKU-7646,良品,D06-09-05,122,,,",
+    "C001,SKU-3258,良品,E11-08-03,121,,,",
+    "C001,SKU-8507,良品,C12-07-02,15,,,"
+   ],
+   "truth": {
+    "product": [
+     "SKU"
+    ],
+    "place": [
+     "库位编码"
+    ],
+    "place_ok": [],
+    "qty": [
+     "库存数"
+    ],
+    "items": [
+     {
+      "product": "SKU-7646",
+      "cells": {
+       "SKU": "SKU-7646"
+      },
+      "place": "D11-35-03",
+      "qty": 63
+     },
+     {
+      "product": "SKU-3258",
+      "cells": {
+       "SKU": "SKU-3258"
+      },
+      "place": "D08-25-02",
+      "qty": 58
+     },
+     {
+      "product": "SKU-4048",
+      "cells": {
+       "SKU": "SKU-4048"
+      },
+      "place": "B11-17-02",
+      "qty": 88
+     },
+     {
+      "product": "SKU-7646",
+      "cells": {
+       "SKU": "SKU-7646"
+      },
+      "place": "D06-09-05",
+      "qty": 122
+     },
+     {
+      "product": "SKU-3258",
+      "cells": {
+       "SKU": "SKU-3258"
+      },
+      "place": "E11-08-03",
+      "qty": 121
+     },
+     {
+      "product": "SKU-8507",
+      "cells": {
+       "SKU": "SKU-8507"
+      },
+      "place": "C12-07-02",
+      "qty": 15
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption; the header is partial (assembled from page text)",
+   "id": "o021"
+  },
+  {
+   "system": "管易云 (Guanyi)",
+   "language": "zh",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://www.heshuyun.com/help/2019082102.html",
+   "evidence": "official help page",
+   "evidence_note": "Help describes the three fields of the product-to-bin mapping (also export CSV and default bin); many products to one bin or one product to several bins; no quantity. (Source note on delimiter/format: (Excel template; import by barcode or by specification).)",
+   "header": "商品,仓库名称,库位",
+   "rows": [
+    "SKU-0489,主仓库,D-4-30",
+    "SKU-9091,主仓库,H-8-6",
+    "SKU-0489,主仓库,H-3-34",
+    "SKU-3807,主仓库,A-3-13",
+    "SKU-7876,主仓库,B-3-3",
+    "SKU-9091,主仓库,C-1-5",
+    "SKU-6519,主仓库,H-13-36"
+   ],
+   "truth": {
+    "product": [
+     "商品"
+    ],
+    "place": [
+     "库位"
+    ],
+    "place_ok": [],
+    "qty": [],
+    "items": [
+     {
+      "product": "SKU-0489",
+      "cells": {
+       "商品": "SKU-0489"
+      },
+      "place": "D-4-30",
+      "qty": null
+     },
+     {
+      "product": "SKU-9091",
+      "cells": {
+       "商品": "SKU-9091"
+      },
+      "place": "H-8-6",
+      "qty": null
+     },
+     {
+      "product": "SKU-0489",
+      "cells": {
+       "商品": "SKU-0489"
+      },
+      "place": "H-3-34",
+      "qty": null
+     },
+     {
+      "product": "SKU-3807",
+      "cells": {
+       "商品": "SKU-3807"
+      },
+      "place": "A-3-13",
+      "qty": null
+     },
+     {
+      "product": "SKU-7876",
+      "cells": {
+       "商品": "SKU-7876"
+      },
+      "place": "B-3-3",
+      "qty": null
+     },
+     {
+      "product": "SKU-9091",
+      "cells": {
+       "商品": "SKU-9091"
+      },
+      "place": "C-1-5",
+      "qty": null
+     },
+     {
+      "product": "SKU-6519",
+      "cells": {
+       "商品": "SKU-6519"
+      },
+      "place": "H-13-36",
+      "qty": null
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o022"
+  },
+  {
+   "system": "Oviro",
+   "language": "vi",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://help.oviro.vn/docs/features/wms/product-location/product-location-import",
+   "evidence": "official help page",
+   "evidence_note": "Official help names the columns of the template; each row assigns one SKU to one bin of a warehouse, priority is the pick order; no quantity. (Source note on delimiter/format: (Excel/CSV).)",
+   "header": "SKU,Kho,Vị trí,Ưu tiên,Cho phép pick,Trạng thái,Ghi chú",
+   "rows": [
+    "SKU-5059,KHO1,H-05-02,1,1,Hoạt động,",
+    "SKU-9966,KHO1,F-12-03,1,1,Hoạt động,",
+    "SKU-3152,KHO1,B-12-29,1,1,Hoạt động,",
+    "SKU-5457,KHO1,E-01-31,1,1,Hoạt động,",
+    "SKU-9267,KHO1,C-04-23,1,1,Hoạt động,",
+    "SKU-9237,KHO1,H-02-04,1,1,Hoạt động,",
+    "SKU-9966,KHO1,E-02-16,1,1,Hoạt động,",
+    "SKU-3152,KHO1,F-05-21,1,1,Hoạt động,",
+    "SKU-3902,KHO1,B-13-34,1,1,Hoạt động,"
+   ],
+   "truth": {
+    "product": [
+     "SKU"
+    ],
+    "place": [
+     "Vị trí"
+    ],
+    "place_ok": [],
+    "qty": [],
+    "items": [
+     {
+      "product": "SKU-5059",
+      "cells": {
+       "SKU": "SKU-5059"
+      },
+      "place": "H-05-02",
+      "qty": null
+     },
+     {
+      "product": "SKU-9966",
+      "cells": {
+       "SKU": "SKU-9966"
+      },
+      "place": "F-12-03",
+      "qty": null
+     },
+     {
+      "product": "SKU-3152",
+      "cells": {
+       "SKU": "SKU-3152"
+      },
+      "place": "B-12-29",
+      "qty": null
+     },
+     {
+      "product": "SKU-5457",
+      "cells": {
+       "SKU": "SKU-5457"
+      },
+      "place": "E-01-31",
+      "qty": null
+     },
+     {
+      "product": "SKU-9267",
+      "cells": {
+       "SKU": "SKU-9267"
+      },
+      "place": "C-04-23",
+      "qty": null
+     },
+     {
+      "product": "SKU-9237",
+      "cells": {
+       "SKU": "SKU-9237"
+      },
+      "place": "H-02-04",
+      "qty": null
+     },
+     {
+      "product": "SKU-9966",
+      "cells": {
+       "SKU": "SKU-9966"
+      },
+      "place": "E-02-16",
+      "qty": null
+     },
+     {
+      "product": "SKU-3152",
+      "cells": {
+       "SKU": "SKU-3152"
+      },
+      "place": "F-05-21",
+      "qty": null
+     },
+     {
+      "product": "SKU-3902",
+      "cells": {
+       "SKU": "SKU-3902"
+      },
+      "place": "B-13-34",
+      "qty": null
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "format_note": "the source shows the column names on a page or in a table: the delimiter and the order of rows are an assumption",
+   "id": "o023"
+  },
+  {
+   "system": "simple-wms",
+   "language": "ja",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/morimoto-bot/simple-wms/main/sample/sample-master.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Japanese sample product master of a simple barcode WMS (sample/sample-master.csv).",
+   "header": "JAN,商品名,価格,現在庫,ロケーション,SKU",
+   "rows": [
+    "2083452884528,Mule Trail sand 42,7072,30,D-12-33,S884528",
+    "2074497442949,Trainer High blue 41,6503,131,B-14-27,S442949",
+    "2033294825530,Oxford Trail black 36,1774,62,G-14-15,S825530",
+    "2036286823404,Slipper High blue 40,8335,15,A-10-23,S823404",
+    "2074287835034,Sandal Light black 45,8099,101,C-04-26,S835034",
+    "2023595176389,Mule Soft sand 45,2312,69,B-12-19,S176389",
+    "2030015142644,Slipper Pro red 45,6162,19,G-09-13,S142644"
+   ],
+   "truth": {
+    "product": [
+     "JAN",
+     "SKU"
+    ],
+    "place": [
+     "ロケーション"
+    ],
+    "place_ok": [],
+    "qty": [
+     "現在庫"
+    ],
+    "items": [
+     {
+      "product": "2083452884528",
+      "cells": {
+       "JAN": "2083452884528",
+       "SKU": "S884528"
+      },
+      "place": "D-12-33",
+      "qty": 30
+     },
+     {
+      "product": "2074497442949",
+      "cells": {
+       "JAN": "2074497442949",
+       "SKU": "S442949"
+      },
+      "place": "B-14-27",
+      "qty": 131
+     },
+     {
+      "product": "2033294825530",
+      "cells": {
+       "JAN": "2033294825530",
+       "SKU": "S825530"
+      },
+      "place": "G-14-15",
+      "qty": 62
+     },
+     {
+      "product": "2036286823404",
+      "cells": {
+       "JAN": "2036286823404",
+       "SKU": "S823404"
+      },
+      "place": "A-10-23",
+      "qty": 15
+     },
+     {
+      "product": "2074287835034",
+      "cells": {
+       "JAN": "2074287835034",
+       "SKU": "S835034"
+      },
+      "place": "C-04-26",
+      "qty": 101
+     },
+     {
+      "product": "2023595176389",
+      "cells": {
+       "JAN": "2023595176389",
+       "SKU": "S176389"
+      },
+      "place": "B-12-19",
+      "qty": 69
+     },
+     {
+      "product": "2030015142644",
+      "cells": {
+       "JAN": "2030015142644",
+       "SKU": "S142644"
+      },
+      "place": "G-09-13",
+      "qty": 19
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "id": "o024"
+  },
+  {
+   "system": "WisePIM",
+   "language": "nl",
+   "kind": "locations",
+   "sep": ",",
+   "link": "https://wisepim.com/downloads/templates/nl/voorraadlijst-template.csv",
+   "evidence": "official import/export template",
+   "evidence_note": "WisePIM Voorraadlijst template, NL. Downloadable stock-list template of a product-information vendor, Dutch.",
+   "header": "Artikelnummer,Productnaam,EAN,Locatie,Voorraad,Bestelpunt,Bestelhoeveelheid,Inkoopprijs,Totale waarde,Leverancier,Bestelstatus,Laatst geteld",
+   "rows": [
+    "SKU-1059,,,H.06.16,37,5,20,,,,,",
+    "SKU-0388,,,G.04.04,63,5,20,,,,,",
+    "SKU-3320,,,D.06.18,58,5,20,,,,,",
+    "SKU-2780,,,E.10.35,58,5,20,,,,,",
+    "SKU-6785,,,H.08.27,13,5,20,,,,,",
+    "SKU-4115,,,E.08.21,26,5,20,,,,,",
+    "SKU-1041,,,B.04.35,121,5,20,,,,,",
+    "SKU-0836,,,G.03.08,46,5,20,,,,,",
+    "SKU-3143,,,D.01.29,73,5,20,,,,,"
+   ],
+   "truth": {
+    "product": [
+     "Artikelnummer"
+    ],
+    "place": [
+     "Locatie"
+    ],
+    "place_ok": [],
+    "qty": [
+     "Voorraad"
+    ],
+    "items": [
+     {
+      "product": "SKU-1059",
+      "cells": {
+       "Artikelnummer": "SKU-1059"
+      },
+      "place": "H.06.16",
+      "qty": 37
+     },
+     {
+      "product": "SKU-0388",
+      "cells": {
+       "Artikelnummer": "SKU-0388"
+      },
+      "place": "G.04.04",
+      "qty": 63
+     },
+     {
+      "product": "SKU-3320",
+      "cells": {
+       "Artikelnummer": "SKU-3320"
+      },
+      "place": "D.06.18",
+      "qty": 58
+     },
+     {
+      "product": "SKU-2780",
+      "cells": {
+       "Artikelnummer": "SKU-2780"
+      },
+      "place": "E.10.35",
+      "qty": 58
+     },
+     {
+      "product": "SKU-6785",
+      "cells": {
+       "Artikelnummer": "SKU-6785"
+      },
+      "place": "H.08.27",
+      "qty": 13
+     },
+     {
+      "product": "SKU-4115",
+      "cells": {
+       "Artikelnummer": "SKU-4115"
+      },
+      "place": "E.08.21",
+      "qty": 26
+     },
+     {
+      "product": "SKU-1041",
+      "cells": {
+       "Artikelnummer": "SKU-1041"
+      },
+      "place": "B.04.35",
+      "qty": 121
+     },
+     {
+      "product": "SKU-0836",
+      "cells": {
+       "Artikelnummer": "SKU-0836"
+      },
+      "place": "G.03.08",
+      "qty": 46
+     },
+     {
+      "product": "SKU-3143",
+      "cells": {
+       "Artikelnummer": "SKU-3143"
+      },
+      "place": "D.01.29",
+      "qty": 73
+     }
+    ],
+    "structure": "ask",
+    "basis": "the file does not say which part of the code is the aisle, the bay or the level"
+   },
+   "id": "o025"
+  },
+  {
+   "system": "OpenBoxes",
+   "language": "en",
+   "kind": "not_locations",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/openboxes/openboxes/develop/grails-app/conf/templates/configuration/binLocations.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Template shipped in the OpenBoxes GitHub repo under grails-app/conf/templates/configuration; header copied by script from the raw file. [HEADER: copied by script from the file]",
+   "header": "id,name,active,locationType,organization,parentLocation,locationNumber,locationGroup,streetAddress,streetAddress2,city,stateOrProvince,postalCode,country,description",
+   "rows": [
+    ",RM3-RACK17-SHELF5,true,Bin Location,,Main warehouse,,,,,,,,,",
+    ",RM2-RACK8-SHELF1,true,Bin Location,,Main warehouse,,,,,,,,,",
+    ",RM1-RACK15-SHELF3,true,Bin Location,,Main warehouse,,,,,,,,,",
+    ",RM2-RACK13-SHELF2,true,Bin Location,,Main warehouse,,,,,,,,,",
+    ",RM1-RACK28-SHELF1,true,Bin Location,,Main warehouse,,,,,,,,,",
+    ",RM2-RACK30-SHELF5,true,Bin Location,,Main warehouse,,,,,,,,,",
+    ",RM2-RACK16-SHELF5,true,Bin Location,,Main warehouse,,,,,,,,,"
+   ],
+   "not_locations_because": "places only: one row per bin, no product",
+   "format_note": "the source shows the column names on a page or in a table: the delimiter is an assumption",
+   "id": "o026"
+  },
+  {
+   "system": "Studio WMS.net",
+   "language": "pl",
+   "kind": "not_locations",
+   "sep": ";",
+   "link": "https://www.softwarestudio.com.pl/instrukcja/wms/kierownik-magazynu/sekcja-kartoteki/import-danych-kartotek.html",
+   "evidence": "official help page",
+   "evidence_note": "Manual states the list is fetched as CSV with semicolon and these columns; row, rack and level are separate columns.",
+   "header": "ADRES;RZAD;REGAL;POZIOM;TYP;NOSNOSC_KG;STREFA;STATUS",
+   "rows": [
+    "D-06-1;D;06;1;P;500;K1;A",
+    "F-18-5;F;18;5;P;500;K1;A",
+    "H-30-4;H;30;4;P;500;K1;A",
+    "G-26-5;G;26;5;P;500;K1;A",
+    "G-36-3;G;36;3;P;500;K1;A",
+    "E-27-4;E;27;4;P;500;K1;A",
+    "C-09-5;C;09;5;P;500;K1;A"
+   ],
+   "not_locations_because": "places only: one row per address with row, rack and level in separate columns, no product",
+   "format_note": "the source shows the column names on a page or in a table: the delimiter is an assumption",
+   "id": "o027"
+  },
+  {
+   "system": "Lumbo WMS",
+   "language": "id",
+   "kind": "not_locations",
+   "sep": ",",
+   "link": "https://lumbowms.com/docs/lokasi-penyimpanan",
+   "evidence": "official help page",
+   "evidence_note": "Official docs list the columns of the location table and give the code format Zona-Rak-Baris. (Source note on delimiter/format: | (table column titles).)",
+   "header": "Kode Lokasi,Zona,Rak,Baris,Kapasitas,Keterangan,Aksi",
+   "rows": [
+    "C-07-A,C,07,A,40,Rak sepatu,",
+    "B-14-B,B,14,B,40,Rak sepatu,",
+    "A-07-C,A,07,C,40,Rak sepatu,",
+    "H-05-D,H,05,D,40,Rak sepatu,",
+    "E-06-F,E,06,F,40,Rak sepatu,",
+    "D-13-D,D,13,D,40,Rak sepatu,",
+    "E-02-D,E,02,D,40,Rak sepatu,",
+    "C-10-F,C,10,F,40,Rak sepatu,"
+   ],
+   "not_locations_because": "places only: one row per location with zone, rack and row, no product",
+   "format_note": "the source shows the column names on a page or in a table: the delimiter is an assumption",
+   "bom": true,
+   "id": "o028"
+  },
+  {
+   "system": "JTL-Wawi (JTL-Ameise, JTL-WMS)",
+   "language": "de",
+   "kind": "not_locations",
+   "sep": ";",
+   "link": "https://guide.jtl-software.com/jtl-wawi/jtl-ameise/staffelpreise-importieren/",
+   "evidence": "official help page",
+   "evidence_note": "Official JTL guide prints this example CSV of tier prices.",
+   "header": "Artikelnummer;Grundpreis Brutto;Staffel 1;Staffelpreis 1;Staffel 2;Staffelpreis 2;Staffel 3;Staffelpreis 3;Prozent",
+   "rows": [
+    "SKU-5877;51;5;50;10;49;15;48;0",
+    "A01212;20;5;19;10;18;15;17;0",
+    "SKU-6305;22;5;21;10;20;15;19;0",
+    "SKU-2663;40;5;39;10;38;15;37;0",
+    "SKU-4328;57;5;56;10;55;15;54;0",
+    "A02054;28;5;27;10;26;15;25;0",
+    "SKU-1593;23;5;22;10;21;15;20;0",
+    "A07050;28;5;27;10;26;15;25;0"
+   ],
+   "not_locations_because": "price list with quantity breaks: no place and no stock",
+   "eol": "crlf",
+   "id": "o029"
+  },
+  {
+   "system": "PrestaShop",
+   "language": "en",
+   "kind": "not_locations",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/iShowkot/ecommerce-sample-data/main/prestashop/products-small.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "CC0 sample product file in PrestaShop import layout (semicolon, column titles with hints like \"(0/1)\").",
+   "header": "Product ID;Active (0/1);Name *;Categories (x,y,z...);Price tax excluded;On sale (0/1);Discount amount;Reference #;Manufacturer;Width;Height;Depth;Weight;Quantity;Minimal quantity;Visibility;Summary;Description;Tags (x,y,z...);Meta title;URL rewritten;Available for order (0 = No, 1 = Yes);Show price (0 = No, 1 = Yes);Image URLs (x,y,z...);Image alt texts (x,y,z...);Delete existing images (0 = No, 1 = Yes);Condition;Virtual product",
+   "rows": [
+    "Wooden spoon set 1;;Wooden spoon set 1;;56.38;;17;TS-3890;;;;;;22;14;;;Wooden spoon set 1;;Wooden spoon set 1;;;22.95;;;;;Wooden spoon set 1",
+    "Garden gloves 2;;Garden gloves 2;;9.44;;26;CS-8031;;;;;;32;32;;;Garden gloves 2;;Garden gloves 2;;;2.06;;;;;Garden gloves 2",
+    "Tea towel stripe 3;;Tea towel stripe 3;;82.33;;28;DB-4982;;;;;;2;23;;;Tea towel stripe 3;;Tea towel stripe 3;;;70.21;;;;;Tea towel stripe 3",
+    "Cotton tote bag 4;;Cotton tote bag 4;;79.78;;12;PN-4533;;;;;;5;38;;;Cotton tote bag 4;;Cotton tote bag 4;;;88.88;;;;;Cotton tote bag 4",
+    "Garden gloves 5;;Garden gloves 5;;29.87;;3;PA-1034;;;;;;13;10;;;Garden gloves 5;;Garden gloves 5;;;47.78;;;;;Garden gloves 5",
+    "Steel water bottle 6;;Steel water bottle 6;;10.31;;10;NF-8965;;;;;;2;17;;;Steel water bottle 6;;Steel water bottle 6;;;35.13;;;;;Steel water bottle 6"
+   ],
+   "not_locations_because": "product list with a stock quantity per product: no place",
+   "bom": false,
+   "eol": "lf",
+   "id": "o030"
+  },
+  {
+   "system": "HelMet",
+   "language": "fi",
+   "kind": "not_locations",
+   "sep": ";",
+   "link": "https://www.hel.fi/static/kirjasto/hri/Helmet_100enitenlainattua_kirjat_kaikki.csv",
+   "evidence": "file published on an open data portal",
+   "evidence_note": "Most-loaned books of the HelMet libraries per year and quarter, published on the Helsinki Region open data portal; file is Latin-1/Windows-1252 encoded; no order number, one row = one title with a loan count.",
+   "header": "Kirja;Laji;Nimeke;Tekijä;ISBN;Vuosi;Kvartaali;Lainauskerrat",
+   "rows": [
+    ";;;;;;;",
+    ";;;;;;;",
+    ";;;;;;;",
+    ";;;;;;;",
+    ";;;;;;;",
+    ";;;;;;;",
+    ";;;;;;;",
+    ";;;;;;;",
+    ";;;;;;;"
+   ],
+   "not_locations_because": "library loan counts: no product place",
+   "bom": false,
+   "eol": "lf",
+   "id": "o031"
+  },
+  {
+   "system": "Shopify",
+   "language": "en",
+   "kind": "not_locations",
+   "sep": ",",
+   "link": "https://raw.githubusercontent.com/ps1314/sizefit/HEAD/fixtures/shopify_orders_export.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Test fixture in a public repo with the 70-column Shopify Orders CSV header; the data rows are invented, the header is the Shopify layout.",
+   "header": "Name,Email,Financial Status,Paid at,Fulfillment Status,Fulfilled at,Accepts Marketing,Currency,Subtotal,Shipping,Taxes,Total,Discount Code,Discount Amount,Shipping Method,Created at,Lineitem quantity,Lineitem name,Lineitem price,Lineitem compare-at price,Lineitem SKU,Lineitem requires shipping,Lineitem taxable,Lineitem fulfillment status,Billing Name,Billing Street,Billing Address1,Billing Address2,Billing Company,Billing City,Billing Zip,Billing Province,Billing Province Name,Billing Country,Billing Phone,Shipping Name,Shipping Street,Shipping Address1,Shipping Address2,Shipping Company,Shipping City,Shipping Zip,Shipping Province,Shipping Province Name,Shipping Country,Shipping Phone,Notes,Note Attributes,Canceled at,Payment Method,Payment Reference,Payment References,Refunded Amount,Vendor,Outstanding Balance,Employee,Location,Device ID,Id,Tags,Risk Level,Source,Lineitem discount,Tax 1 Name,Tax 1 Value,Phone,Payment ID,Payment terms,Next payment due at,Checkout fees",
+   "rows": [
+    "#1010,,shipped,2026-11-10 09:27:43 -0400,shipped,,,EUR,39.68,77.74,58.27,79.28,1,9,4.92,2026-11-10 09:27:43 -0400,3,Desk lamp black,60.52,40.24,BC-286,18.06,64.18,shipped,Customer 2,,,,Customer 2,,,,Desk lamp black,1,,7.89,34.01,64.88,69.95,20.74,58.88,35.48,6.55,38.80,8,26.21,,,,,BC-286,BC-286,,,shipped,,,,,,,,3,39.98,30.49,,,,,42.15",
+    "#1011,,paid,2026-11-10 10:37:56 -0400,shipped,,,EUR,74.44,70.74,40.75,74.44,2,7,25.93,2026-11-10 10:37:56 -0400,2,Tea towel stripe,65.31,3.47,FT-936,78.08,18.49,paid,Customer 1,,,,Customer 1,,,,Tea towel stripe,1,,47.30,89.55,28.14,90.65,66.45,33.03,55.94,8.91,79.43,3,28.22,,,,,FT-936,FT-936,,,open,,,,,,,,1,36.42,82.56,,,,,59.10",
+    "#1013,,paid,2026-11-10 19:59:36 -0400,paid,,,EUR,30.63,3.04,9.80,86.19,5,8,11.04,2026-11-10 19:59:36 -0400,1,Tea towel stripe,64.92,68.75,PG-624,24.01,61.97,paid,Customer 5,,,,Customer 5,,,,Tea towel stripe,2,,79.87,10.68,79.64,48.03,84.28,33.44,39.02,84.83,52.76,7,69.54,,,,,PG-624,PG-624,,,open,,,,,,,,1,90.62,38.42,,,,,46.89",
+    "#1013,,paid,2026-11-10 19:59:36 -0400,shipped,,,EUR,19.88,64.08,31.83,14.10,3,4,77.72,,4,Tea towel stripe,58.52,65.05,PG-624,82.61,7.61,open,Customer 5,,,,Customer 5,,,,Tea towel stripe,3,,27.79,68.89,7.08,41.23,87.35,16.94,26.48,50.52,77.43,9,48.98,,,,,PG-624,PG-624,,,open,,,,,,,,5,12.64,11.09,,,,,47.09",
+    "#1021,,shipped,2026-11-17 19:07:59 -0400,paid,,,EUR,20.04,71.90,21.01,48.90,6,9,77.17,2026-11-17 19:07:59 -0400,3,Linen cushion cover,57.59,21.01,FB-596,53.29,30.77,open,Customer 3,,,,Customer 3,,,,Linen cushion cover,4,,54.85,8.64,77.91,39.82,32.68,71.13,47.19,58.26,51.84,8,87.51,,,,,FB-596,FB-596,,,paid,,,,,,,,7,48.97,86.52,,,,,57.37",
+    "#1028,,paid,2026-11-23 14:39:39 -0400,paid,,,EUR,53.35,82.86,13.45,42.16,4,7,32.65,2026-11-23 14:39:39 -0400,3,Tea towel stripe,25.47,65.76,FT-936,45.43,55.02,open,Customer 4,,,,Customer 4,,,,Tea towel stripe,6,,41.94,36.08,79.83,3.00,24.31,11.93,84.51,74.19,4.70,4,54.95,,,,,FT-936,FT-936,,,open,,,,,,,,9,77.91,21.47,,,,,41.19",
+    "#1028,,shipped,2026-11-23 14:39:39 -0400,shipped,,,EUR,65.48,39.68,63.65,2.17,9,7,22.18,,1,Wooden spoon set,7.84,77.27,CF-898,37.29,10.17,paid,Customer 4,,,,Customer 4,,,,Wooden spoon set,3,,85.74,88.77,31.83,29.17,85.03,58.64,77.58,53.78,33.93,8,66.69,,,,,CF-898,CF-898,,,open,,,,,,,,6,30.40,90.97,,,,,14.96",
+    "#1028,,open,2026-11-23 14:39:39 -0400,shipped,,,EUR,4.86,10.03,46.06,31.31,3,3,23.39,,4,Wooden spoon set,70.72,41.58,CF-898,26.64,61.64,paid,Customer 4,,,,Customer 4,,,,Wooden spoon set,2,,68.29,52.86,89.33,48.60,57.30,38.48,32.59,62.47,39.06,3,79.26,,,,,CF-898,CF-898,,,open,,,,,,,,5,18.75,88.90,,,,,48.53"
+   ],
+   "not_locations_because": "order lines: one row per ordered item, no place of the product (the column Location is the shop's location, not a place in a room)",
+   "bom": false,
+   "eol": "lf",
+   "id": "o032"
+  },
+  {
+   "system": "JTL-Wawi",
+   "language": "de",
+   "kind": "not_locations",
+   "sep": ";",
+   "link": "https://guide.jtl-software.com/jtl-wawi/jtl-ameise/auftraege-importieren/",
+   "evidence": "official help page",
+   "evidence_note": "Official JTL-Ameise help page shows this example CSV line for the order import (page HTML writes ß as &szlig;); one row per order position, semicolon separated.",
+   "header": "Bestellnummer;Vorname;Name;Straße;PLZ;Ort;Land;Artikelnummer;Artikelname;Preis (Brutto);Menge;Positionstyp",
+   "rows": [
+    "1009;Notebook A5 lined;Notebook A5 lined;;;;;EE-684;EE-684;55,43;1;",
+    "1044;Tea towel stripe;Tea towel stripe;;;;;CF-900;CF-900;57,21;4;",
+    "1044;Tea towel stripe;Tea towel stripe;;;;;CF-900;CF-900;23,52;2;",
+    "1029;Tea towel stripe;Tea towel stripe;;;;;AA-971;AA-971;56,24;1;",
+    "1030;Cotton tote bag;Cotton tote bag;;;;;AD-224;AD-224;59,39;1;",
+    "1030;Candle vanilla;Candle vanilla;;;;;TE-604;TE-604;22,17;2;"
+   ],
+   "not_locations_because": "order lines: one row per ordered item, no place of the product",
+   "bom": false,
+   "eol": "lf",
+   "id": "o033"
+  },
+  {
+   "system": "Tiendanube",
+   "language": "es",
+   "kind": "not_locations",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/mathiaschu/ecommerce-bi/HEAD/examples/sample_orders.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Example file of a BI tool whose README calls it a synthetic CSV in Tiendanube format (rows are invented, header follows the Tiendanube export); the file is encoded Latin-1, so accents are single bytes (decode as latin-1 before comparing).",
+   "header": "Número de orden;Email;Fecha;Estado de la orden;Estado del pago;Estado del envío;Moneda;Subtotal de productos;Descuento;Costo de envío;Total;Nombre del comprador;Teléfono;Dirección;Ciudad;Provincia o estado;País;Código postal;Medio de envío;Medio de pago;Cupón de descuento;Fecha de pago;Fecha de envío;Nombre del producto;Precio del producto;Cantidad del producto;SKU;Canal;Fecha y hora de cancelación;Motivo de cancelación",
+   "rows": [
+    "#1034;;10/11/2026 18:30;shipped;open;open;EUR;81,08;;74,40;20,98;Customer 3;;;;paid;;LR-488;;;;10/11/2026 18:30;10/11/2026 18:30;Linen cushion cover;65,62;1;LR-488;;;",
+    "#1023;;10/11/2026 18:54;paid;open;open;EUR;38,33;;10,37;78,26;Customer 4;;;;open;;EA-376;;;;10/11/2026 18:54;10/11/2026 18:54;Candle vanilla;56,72;2;EA-376;;;",
+    "#1023;;10/11/2026 18:54;paid;paid;paid;EUR;88,49;;39,99;29,55;Customer 4;;;;shipped;;LR-488;;;;10/11/2026 18:54;10/11/2026 18:54;Linen cushion cover;24,12;6;LR-488;;;",
+    "#1023;;10/11/2026 18:54;paid;open;open;EUR;30,56;;41,54;50,94;Customer 4;;;;paid;;BS-888;;;;10/11/2026 18:54;10/11/2026 18:54;Soap bar lavender;71,96;2;BS-888;;;",
+    "#1013;;14/11/2026 12:04;shipped;shipped;open;EUR;22,89;;8,10;26,77;Customer 2;;;;open;;DR-561;;;;14/11/2026 12:04;14/11/2026 12:04;Tea towel stripe;51,12;1;DR-561;;;",
+    "#1013;;14/11/2026 12:04;paid;open;open;EUR;50,06;;43,03;42,22;Customer 2;;;;open;;GR-479;;;;14/11/2026 12:04;14/11/2026 12:04;Candle vanilla;13,38;2;GR-479;;;",
+    "#1007;;25/11/2026 12:46;shipped;open;paid;EUR;65,10;;68,97;53,90;Customer 1;;;;shipped;;DR-561;;;;25/11/2026 12:46;25/11/2026 12:46;Tea towel stripe;28,38;6;DR-561;;;",
+    "#1042;;25/11/2026 18:45;shipped;open;shipped;EUR;62,04;;6,49;52,54;Customer 5;;;;open;;RK-862;;;;25/11/2026 18:45;25/11/2026 18:45;Candle vanilla;65,20;2;RK-862;;;",
+    "#1042;;25/11/2026 18:45;paid;open;open;EUR;10,62;;24,17;11,25;Customer 5;;;;shipped;;DR-561;;;;25/11/2026 18:45;25/11/2026 18:45;Tea towel stripe;7,67;2;DR-561;;;",
+    "#1042;;25/11/2026 18:45;shipped;open;open;EUR;66,50;;20,72;31,29;Customer 5;;;;shipped;;DR-561;;;;25/11/2026 18:45;25/11/2026 18:45;Tea towel stripe;57,28;2;DR-561;;;"
+   ],
+   "not_locations_because": "order lines: one row per ordered item, no place of the product",
+   "bom": false,
+   "eol": "lf",
+   "id": "o034"
+  },
+  {
+   "system": "DPJ",
+   "language": "sv",
+   "kind": "not_locations",
+   "sep": ";",
+   "link": "https://raw.githubusercontent.com/AbergFilip/DPJ/HEAD/public/demo-order.csv",
+   "evidence": "sample file in a public repository",
+   "evidence_note": "Demo order file for the order-import feature of a Swedish project (invented data); klart_senast is a ready-by deadline time of day (e.g. 12:00), not the time the order was placed.",
+   "header": "ordernr;kund;frakt;klart_senast;artikelnr;antal",
+   "rows": [
+    "100489;;;;KP-842;3",
+    "100494;;;;KP-842;2",
+    "100492;;;;LA-280;6",
+    "100492;;;;TB-511;1",
+    "100492;;;;PM-430;1",
+    "100500;;;;TB-511;1",
+    "100502;;;;TB-511;1",
+    "100502;;;;MG-979;2",
+    "100502;;;;PM-430;4"
+   ],
+   "not_locations_because": "order lines: one row per ordered item, no place of the product",
+   "bom": false,
+   "eol": "lf",
+   "id": "o035"
+  }
+ ]
+}

@@ -9,7 +9,8 @@ Not a programmer? Give an AI agent a sentence from the recipes: [English](recipe
 ## How many pickers do I need?
 
 ```bash
-node lab/cli.js people my_orders.csv                         # nothing else needed
+node lab/cli.js people lab/samples/people/webshop.csv              # a made-up web shop, to see an answer (about 30 s)
+node lab/cli.js people my_orders.csv                         # your own file; nothing else needed, not even npm install
 node lab/cli.js people my_orders.csv --deadline 11:30        # the smallest crew that has every order packed by 11:30
 node lab/cli.js people my_orders.csv --start 08:00 --packers 3 --maxPickers 6 --seeds 1,2,3,4,5
 ```
@@ -61,8 +62,11 @@ the last picker added, share of time waiting in aisles), what limits the finish,
 - Files are read as Excel saves them, for every tool: UTF-8 with or without BOM, UTF-16, and Korean (cp949), Western
   (cp1252) or Japanese (shift_jis) Windows code pages, chosen by which gives known column names; the answer names the
   encoding when it was not UTF-8. An `.xlsx` workbook is read too (the first sheet with an order and a SKU column, and every later sheet with the same header, a year each); the note says which sheets.
-- **The warehouse is not yours yet**: it is the footwear layout of the public dataset. Compare crew sizes; do not read
-  the times as a promise. At most 8 pickers and 8 packers.
+- **The warehouse is the footwear layout of the public dataset, unless you give your own room**: with `--room "aisles=8
+  length=12 shelves=3 carry=24"` (and `--products`, how many products you keep) the answer is for a block of parallel
+  aisles of your size, with people passing each other freely; what to measure and what does not fit:
+  [your warehouse](../docs/your-warehouse.md). `rooms` asks the other question, whether changing the room makes people
+  walk less. Either way compare crew sizes and do not read the times as a promise. At most 8 pickers and 8 packers.
 - It does not simulate every crew: one try per crew finds the way, all tries settle the answer and its neighbours.
   `--json` (or JSON input) gives the whole answer, with `decision` and the trial ids; `history` and `explain` open them.
 
@@ -171,6 +175,7 @@ below it is skipped. What the reader does for you, each said in the answer's war
   quantity of 0 is skipped, and the answer says how many rows and units. A quantity that is not a whole number stays an
   error with its line. `1,0` and `1.000,0` are whole numbers in a `;` or tab file, where the comma is the decimal mark;
   in a `,` file `1.0` is, and `1,000` is refused (thousands mark or decimal?). `1.000` in a `;` file is refused for the same reason.
+- **Cancelled orders are left out, and said first.** An order the file itself says is cancelled is not counted: a filled cancellation date (`Cancelled at`, `Canceled at`, `Cancel date`, `취소일`, `취소일시`) or a status whose value plainly means cancelled (`cancelled`, `voided`, `storniert`, `취소완료`, `주문취소`). A refund, a return (`반품`) and a request not yet granted (`취소요청`, `취소철회`) are not cancellations and stay. Where the file writes an order's fields on one of its rows only (Shopify), a mark there cancels the whole order; in every other file (Naver, Coupang, Cafe24) it cancels its own row only, and an empty cell beside it says that the other line was not cancelled. The answer begins its notes with the count and the column, `Left out: 1 cancelled order (1 row, 8 units), by "Cancelled at".`; a file in which every order is cancelled is refused in one sentence. To keep them, `--column "cancelled=none"` (`columns {"cancelled": "none"}` in Python and MCP), or `--column "cancelled=<header>"` to name the one column that says it. The page has no button for this yet.
 - **Dates** may be year first (`2026-12-22 09:10`, `2022.05.19 11:15`), `22/12/2026 09:10`, `22.12.2026`, or `12/22/2026 09:10 AM`.
   Day or month first is decided from the whole column (a first or second number above 12; dots mean day first; else the reading
   that keeps the orders in fewer days) and the warning says which. When nothing decides it (one day, all numbers up to 12)
@@ -214,7 +219,8 @@ the lines are short, with or without the times. Compare settings on such a day; 
 ## From Python
 
 ```python
-from warehouse_lab import Lab           # lab/python/warehouse_lab.py, standard library only
+import sys; sys.path.insert(0, "lab/python")   # run from the repository folder; standard library only
+from warehouse_lab import Lab
 answer = Lab().run(trial={"pickers": 4}, variants=[{"name": "five", "pickers": 5}])
 ```
 
@@ -293,12 +299,12 @@ shared computer.
   bays (a packing bench read as part of the east cross aisle) are gone (`docs/design/layout-study.md`). `layout` runs two test shifts with 6 pickers
   before it says "supported"; that is not proof for every load.
 - **A block of shop shelving** (the pilot, `docs/design/layout-study.md` section 8): `"layout": {"aisles": 6, "aisleLengthM": 9.6,
-  "aisleWidthM": 1.5, "levels": 4, "packing": "front-middle"}` instead of the keys above. Aisles 4 to 12, 3.6 to 12 m long
+  "aisleWidthM": 1.5, "levels": 4, "packing": "front-middle"}` instead of the keys above. Aisles 1 to 20, 2.4 to 30 m long
   in 1.2 m bays, 1.2 to 2.4 m clear, 1 to 6 shelves, all of them pick shelves; a cross aisle at the back (1.5 m) and the
   front (2.5 m), packing against the front wall. It runs with no reach truck, `stockRule "enough"`, `lineRule "visit"`
   and pickers who walk with a tote of 4 shoe boxes at 1.2 m/s (`carrier "tote"`; capacity and speed are guesses, the
   rules `tripUnits` and `walkSpeedTote` change them). Checked for 1 to 8 pickers. Where products stand is generated
-  (most demanded nearest the front), not the dataset's. `people` does not take a layout yet.
+  (most demanded nearest the front), not the dataset's. `people --room` takes the block, not the layout of the dataset.
 - **Slotting.** `affinity` does not count the work of moving stock.
 - **Capacity** is the range between the last rate that keeps up and the first that does not, in this model.
 - **Futures** replay the run from its start and check that every branch begins in the same state. They cannot start from

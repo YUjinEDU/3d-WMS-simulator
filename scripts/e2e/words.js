@@ -80,7 +80,14 @@ async function run() {
       await waitFor("!location.pathname.endsWith('/ask/')");
       if (new URL(await ev("location.href")).searchParams.get("lang") !== lang) problems.push(`${lang}: ask/ did not keep the query string`);
       for (const e of errors.splice(before)) console.log(`note: the front door threw (not counted here): ${String(e).split("\n")[0]}`);
+      // what a visitor lands in (the welcome: the note and its two buttons, the day moving), then the list of warehouses, then one warehouse
       await send("Page.navigate", { url: url.href });
+      await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");
+      await sleep(800);
+      await look("welcome");
+      const listUrl = new URL(url);
+      listUrl.searchParams.set("list", "1");
+      await send("Page.navigate", { url: listUrl.href });
       await waitFor("!!document.querySelector('#Depots li')");
       await look("home");
       await ev("window.q=s=>document.querySelector(s); q('#DepotSearch').value='random'; q('#DepotSearch').oninput()");

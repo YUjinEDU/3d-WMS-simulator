@@ -5,21 +5,25 @@ happens before hiring people or moving shelves. A change that serves it is welco
 stands: the table "Work" at the end of the same page. All documents: [`docs/README.md`](docs/README.md).
 
 ## Set up
-Node 20, 22 or 24 (`engines`), and nothing else for the simulator and the lab.
+[Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer (CI runs 20, 22 and 24), and nothing else for the simulator and the lab.
 
 ```bash
+git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
+cd 3d-WMS-simulator
 npm ci
 npm run build        # the page, into dist/
 npm start            # http://localhost:3001/ (the answer page) and http://localhost:3001/3d/ (3D)
 node lab/cli.js people lab/samples/people/webshop.csv   # the lab, on a sample
 ```
 
+`npm ci` ends with "1 high severity vulnerability": it is `three` 0.124, known and not reachable here ([`docs/design/three-upgrade-plan.md`](docs/design/three-upgrade-plan.md)); do not run `npm audit fix --force`.
+The lab (`node lab/cli.js`) needs neither `npm ci` nor the build. If port 3001 is taken, `PORT=3002 npm start` (PowerShell: `$env:PORT=3002; npm start`).
 Chrome is needed only for the browser checks (`CHROME_PATH`); they also run in CI.
 
 ## Tests, by how long they take
 | command | time | when |
 |---|---|---|
-| `npm run check` | about 30 s | on every change: types, doc links, clearance, two goldens, build, static site |
+| `npm run check` | about 3 min | on every change: types, doc links, clearance, two goldens, build, static site |
 | `npm run test:golden` | 12 s | before every commit that touches `src/core/sim` or `src/core/session` |
 | `npm test` | about 3 min | before every push: the goldens and the headless checks in reduced form |
 | `npm run test:session`, `test:gates`, `test:lab` | about 4, 6 and 5 min (CI, Windows runner) | what CI runs besides the above; `test:lab` can be held to few processes (`LAB_TEST_JOBS=1`) |

@@ -9,7 +9,7 @@ const { spawnSync } = require("child_process");
 const root = path.join(__dirname, "dist");
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
+  ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
 };
 
 // ---------- stale bundle guard ----------
@@ -83,6 +83,9 @@ function createServer({ root, fallback = {}, stale = false }) {
     if (inside && !fs.existsSync(file) && Object.hasOwn(fallback, rel.slice(1))) file = fallback[rel.slice(1)];
     fs.stat(inside ? file : root, (err, st) => {
       if (!inside || err || !st.isFile() || req.method !== "GET" && req.method !== "HEAD") {
+        // the same page a static host shows for an address that is not a file (dist/404.html; a plain text without it)
+        const page = path.join(root, "404.html");
+        if (fs.existsSync(page)) { const body = fs.readFileSync(page); res.writeHead(404, { ...headers, "Content-Type": TYPES[".html"], "Content-Length": body.length }); res.end(req.method === "HEAD" ? undefined : body); return; }
         res.writeHead(404, { ...headers, "Content-Type": "text/plain" });
         res.end("not found");
         return;
@@ -112,5 +115,9 @@ module.exports = { start, createServer };
 
 if (require.main === module) {
   const staleServed = guardBundle();
-  start({ root, port: Number(process.env.PORT || 3001), stale: staleServed }).then(({ url }) => console.log(`Serving dist/ at ${url}`));
+  start({ root, port: Number(process.env.PORT || 3001), stale: staleServed }).then(({ url }) => console.log(`Serving dist/ at ${url}`), (e) => {
+    // a stranger's first run: a plain sentence, not a stack trace
+    console.error(e.code === "EADDRINUSE" ? `Port ${process.env.PORT || 3001} is already in use (another copy of this page, perhaps). Use another: PORT=3002 npm start (in PowerShell: $env:PORT=3002; npm start).` : `Could not start the server: ${e.message}`);
+    process.exit(1);
+  });
 }

@@ -19,6 +19,10 @@ import { createInventory, totals } from "./footwear/inventory";
 import { hashString, disposeObject } from "./footwear/util3d";
 import { t } from "./words";
 
+// A phone has no keyboard: on a narrow screen the buttons of the camera row say "Plan", not "Plan T" (the letter is the shortcut at the end of the words).
+const narrowScreen = () => typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches;
+const hudText = (key, values) => (narrowScreen() ? t(key, values).replace(/ [A-Z]$/, "") : t(key, values));
+
 export const CLASS_COLORS = {
   A: "#d64545", B: "#e8a33d", C: "#5aa469",
   X: "#3f6fd8", Y: "#8e5bd6", Z: "#2bb3c0",
@@ -205,6 +209,48 @@ class FootwearSimulator {
     this.focus = null;
     if (!this.hud) this.nav.goTo(p.pos, p.target);
     else this.flyTo(p.pos, p.target);
+  }
+
+  // The first view a visitor gets (Page.welcome): low in the packing area, the benches and the take-away line in front of the lens, the racks behind (where the film of the arrival ends)
+  goWelcome() {
+    this.focus = null;
+    this.nav.goTo(new Vector3(22.8, 2.7, 10.6), new Vector3(17, 1.05, 5.0));
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
+  }
+
+  // The day opens behind the first picker out (Page.ownDay): somebody pushing a trolley is always in the picture, where the overview is mostly bare floor.
+  followFirstPicker() {
+    const agents = this.timeline.getAgents();
+    const out = agents.find((a) => /^P\d+$/.test(a.id) && a.active);
+    this.followAgent(out ? out.id : "P1", "behind");
+  }
+
+  // The packing benches the day has (their number changes where they stand), from the side the welcome looks from.
+  goBenches() {
+    const sim = this.timeline.sim, tables = (sim.anchors?.packTables || []).slice(0, sim.packStationCount);
+    if (!tables.length) return this.goWelcome();
+    const x0 = Math.min(...tables.map((p) => p.x)), x1 = Math.max(...tables.map((p) => p.x)), z = tables.reduce((s, p) => s + p.z, 0) / tables.length, span = x1 - x0;
+    const cx = (x0 + x1) / 2;
+    this.nav.goTo(new Vector3(cx + 5.8 + span * 0.4, 2.7 + span * 0.1, z + 5.6 + span * 0.4), new Vector3(cx, 1.05, z));
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
+  }
+
+  // The camera for a day shown from a moment (Page.ownDay; payload moment { kind, place }): where it happens, set at once. The start, where pickers are waited for: the whole floor,
+  // to see how many are out; the packing benches (the welcome's view); an aisle: from its end, looking along it as the busiest-aisle preset does.
+  goMoment(moment) {
+    this.focus = null;
+    if (moment.kind === "start") return this.followFirstPicker();
+    if (moment.kind === "packing") return this.goBenches();
+    let view = this.presets[1];
+    if (moment.kind === "aisle") {
+      const traffic = this.timeline.sim.traffic, mine = this.locs.filter((l) => traffic.aisleIdAt(l.sx, this.T.z(l.aisleY)) === moment.place);
+      if (mine.length) { const x0 = Math.min(...mine.map((l) => l.sx)), z = this.T.z(mine[0].aisleY); view = { pos: new Vector3(x0 - 3.5, 1.7, z), target: new Vector3(x0 + 8, 1.4, z) }; }
+    }
+    this.nav.goTo(view.pos, view.target);
+    this.camera = this.nav.activeCamera;
+    this.hoverDirty = true;
   }
 
   flyTo(pos, target) {
@@ -415,7 +461,7 @@ class FootwearSimulator {
     const face = totals(group.face), reserve = totals(group.reserve);
     const pairsOf = (qty, max) => qty + " / " + t("pk.pairs", { count: max });
     const info = loc.level <= 2 ? t("tip.perBox") : t("tip.perCase", { n: Math.min(6, sku.qty - slot.ordinal * 6) });
-    const boxInfo = row(t("tip.synthetic"), loc.level <= 2 ? pairsOf(loc.pairs, PICK_CAPACITY) : pairsOf(loc.pairs, CASE_CAPACITY * SMALL_PER_LARGE) + ", " + t("tip.cartons", { cartons: loc.cartons.length, cases: CASE_CAPACITY })) +
+    const boxInfo = this.stock.isScenery(sku) ? row(t("tip.synthetic"), t("tip.notOrdered")) : row(t("tip.synthetic"), loc.level <= 2 ? pairsOf(loc.pairs, PICK_CAPACITY) : pairsOf(loc.pairs, CASE_CAPACITY * SMALL_PER_LARGE) + ", " + t("tip.cartons", { cartons: loc.cartons.length, cases: CASE_CAPACITY })) +
       (this.viewMode === "blocks" ? "" : row(t("tip.cell", { n: sku.index + 1 }), cell(sku.index)) +
         row(t("tip.cellStock"), pairsOf(sku.qty, sku.max)) + row(t("tip.box"), info) +
         row(t("tip.skuStock"), t("tip.skuStockValue", { face: face.qty + "/" + face.max, reserve: reserve.qty + "/" + reserve.max })));
@@ -510,13 +556,13 @@ class FootwearSimulator {
     hud.className = "fw_hud";
     hud.innerHTML =
       `<div class="fw_buttons">` +
-      `<button data-act="walk">${t("hud.walk")}</button>` +
-      `<button data-act="top">${t("hud.top")}</button>` +
-      `<button data-act="follow">${t("hud.follow")}</button>` +
+      `<button data-act="walk">${hudText("hud.walk")}</button>` +
+      `<button data-act="top">${hudText("hud.top")}</button>` +
+      `<button data-act="follow">${hudText("hud.follow")}</button>` +
       `<button data-act="follow-style" style="display:none">Cam: Shoulder (C)</button>` +
-      `<button data-act="heatmap">${t("hud.heat")}</button>` +
+      `<button data-act="heatmap">${hudText("hud.heat")}</button>` +
       Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}" title="${p.label}">${n}<span class="fw_pl"> ${p.label}</span></button>`).join("") +
-      `<button data-act="help">${t("hud.help")}</button></div>` +
+      `<button data-act="help">${hudText("hud.help")}</button></div>` +
       `<div class="fw_help">` +
       `<p><b>${t("hud.orbit")}</b> ${t("hud.orbit.text")}</p>` +
       `<p><b>${t("hud.top")}</b> ${t("hud.top.text")}</p>` +
@@ -586,10 +632,10 @@ class FootwearSimulator {
     this.camera = this.nav.activeCamera;
     const walk = mode === "walk";
     const top = mode === "top";
-    this.hud.querySelector('[data-act="walk"]').textContent = walk ? t("hud.orbit.btn") : t("hud.walk");
+    this.hud.querySelector('[data-act="walk"]').textContent = walk ? hudText("hud.orbit.btn") : hudText("hud.walk");
     const topBtn = this.hud.querySelector('[data-act="top"]');
     if (topBtn) {
-      topBtn.textContent = top ? t("hud.3d") : t("hud.top");
+      topBtn.textContent = top ? hudText("hud.3d") : hudText("hud.top");
       topBtn.style.background = top ? "#42433f" : "";
       topBtn.style.color = top ? "#ffffff" : "";
     }
@@ -609,15 +655,15 @@ class FootwearSimulator {
     const sBtn = this.hud.querySelector('[data-act="follow-style"]');
     const labelMap = { shoulder: t("ins.shoulder"), behind: t("hud.behind"), top: t("hud.above") };
     if (agent) {
-      fBtn.textContent = t("hud.follow.id", { id: agent.id });
+      fBtn.textContent = hudText("hud.follow.id", { id: agent.id });
       fBtn.style.background = "#42433f";
       fBtn.style.color = "#ffffff";
       sBtn.style.display = "";
-      sBtn.textContent = `${labelMap[style] || style} C`;
+      sBtn.textContent = narrowScreen() ? (labelMap[style] || style) : `${labelMap[style] || style} C`;
       this.followHint.style.display = "block";
       this.followHint.textContent = t("hud.follow.hint", { label: agent.label, statusText: agent.statusText });
     } else {
-      fBtn.textContent = t("hud.follow");
+      fBtn.textContent = hudText("hud.follow");
       fBtn.style.background = "";
       fBtn.style.color = "";
       sBtn.style.display = "none";

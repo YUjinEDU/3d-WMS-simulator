@@ -2,7 +2,7 @@
 // P17: a customer's own order file -> the engine's waves, with every assumption written down.
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, when, number, dateOrder } = require("./csv");
-const { compactDates, readColumns, readingSentence, askSentence, columnsSetting } = require("./columns");
+const { compactDates, readColumns, readingSentence, askSentence, columnsSetting, cancelColumns, orderFieldsOnce } = require("./columns");
 
 // Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
 // files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
@@ -41,13 +41,43 @@ function knownIn(hdr) {
   if (!out.order.length && hdr.some((h) => /^lineitem /i.test(h)) && hdr.indexOf("Name") >= 0) out.order = [hdr.indexOf("Name")];
   return out;
 }
+// "cancelled" in the caller's columns is not a field the engine reads but the column that says an order is cancelled (or "none"): the reader of cancellations takes it.
+const withoutCancelled = (chosen) => { if (!chosen || !("cancelled" in chosen)) return chosen ?? {}; const { cancelled, ...rest } = chosen; return rest; };
 function columnsIn(hdr, chosen, rows = []) {
-  const r = readColumns(hdr, rows, { chosen: chosen ?? {}, known: knownIn(hdr), when: cellOf });
+  const r = readColumns(hdr, rows, { chosen: withoutCancelled(chosen), known: knownIn(hdr), when: cellOf });
   return Object.assign({ ...r.at }, { detail: r });
 }
 /** Do these cells, taken as a header, name an order and a SKU column? (The xlsx reader picks the first sheet that does.) */
 function looksLikeOrders(cells) {
   try { const f = columnsIn(cells); return f.order !== undefined && f.sku !== undefined; } catch { return false; }
+}
+
+/**
+ * The table of a text file: the header (the first line, or one a few lines below a notice, or one found by its shape under a title in words nobody knows),
+ * the rows under it, the separator, and the columns `columnsOf(header)` finds in it. `need` names the fields the header must give for it to be the header.
+ * Shared by the reader of orders and the reader of places. `deeper(first, rest)` says whether the lines below the first may be the header (default: yes).
+ */
+function findTable(text, columnsOf, need, deeper = () => true) {
+  const isHeader = (a) => need.every((f) => a[f] !== undefined);
+  const { header: first, rows: rest, sep } = parse(text);
+  let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
+  try { at = columnsOf(first); } catch (e) { firstError = e; }
+  if (!isHeader(at) && deeper(first, rest)) {
+    // Smart Store puts a notice above the header, and eBay a summary: look a few lines further for a header that names both.
+    for (let k = 0; k < Math.min(4, rest.length); k++) {
+      let found; try { found = columnsOf(rest[k].cells); } catch { continue; }
+      if (isHeader(found)) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
+    }
+  }
+  if (!isHeader(at) && headerLine === 1) { // no header whose names say order and product: a title above a header in words nobody knows is found by its shape
+    const all = [{ line: 1, cells: first }, ...rest].slice(0, 40), width = (r) => r.cells.filter((c) => c !== "").length, count = new Map();
+    for (const r of all) count.set(width(r), (count.get(width(r)) ?? 0) + 1);
+    const modal = [...count.entries()].filter(([w]) => w >= 3).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
+    const k = all.findIndex((r) => width(r) >= Math.max(3, 0.8 * modal) && !r.cells.some((c) => /^[+-]?\d+([.,]\d+)?$/.test(c)));
+    if (modal && k > 0 && width(all[0]) < 0.6 * modal) { header = all[k].cells; rows = all.slice(k + 1).concat(rest.slice(all.length - 1)); headerLine = all[k].line; try { at = columnsOf(header); firstError = null; } catch (e) { firstError = e; } }
+  }
+  if (firstError) throw firstError;
+  return { header, rows, sep, at, headerLine };
 }
 
 /**
@@ -60,29 +90,13 @@ function looksLikeOrders(cells) {
  */
 function readTable(text, options = {}) {
   const { columns, dateOrder: forcedOrder, keepBig } = options;
-  const { header: first, rows: rest, sep } = parse(text);
   const columnsOf = (hdr) => columnsIn(hdr, columns);
-  let header = first, rows = rest, at = {}, headerLine = 1, firstError = null;
-  try { at = columnsOf(first); } catch (e) { firstError = e; }
-  if (at.order === undefined || at.sku === undefined) {
-    // Smart Store puts a notice above the header, and eBay a summary: look a few lines further for a header that names both.
-    for (let k = 0; k < Math.min(4, rest.length); k++) {
-      let found; try { found = columnsOf(rest[k].cells); } catch { continue; }
-      if (found.order !== undefined && found.sku !== undefined) { header = rest[k].cells; at = found; rows = rest.slice(k + 1); headerLine = rest[k].line; firstError = null; break; }
-    }
-  }
-  if ((at.order === undefined || at.sku === undefined) && headerLine === 1) { // no header whose names say order and product: a title above a header in words nobody knows is found by its shape
-    const all = [{ line: 1, cells: first }, ...rest].slice(0, 40), width = (r) => r.cells.filter((c) => c !== "").length, count = new Map();
-    for (const r of all) count.set(width(r), (count.get(width(r)) ?? 0) + 1);
-    const modal = [...count.entries()].filter(([w]) => w >= 3).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0;
-    const k = all.findIndex((r) => width(r) >= Math.max(3, 0.8 * modal) && !r.cells.some((c) => /^[+-]?\d+([.,]\d+)?$/.test(c)));
-    if (modal && k > 0 && width(all[0]) < 0.6 * modal) { header = all[k].cells; rows = all.slice(k + 1).concat(rest.slice(all.length - 1)); headerLine = all[k].line; try { at = columnsOf(header); firstError = null; } catch (e) { firstError = e; } }
-  }
-  if (firstError) throw firstError;
+  const { header: header0, rows: rows0, sep, at: at0, headerLine } = findTable(text, columnsOf, ["order", "sku"]);
+  let header = header0, rows = rows0, at = at0;
   const errors = [], warnings = [], items = [];
   // Now that the rows are known, the columns again: by the cells as well as the names, and date and time in two columns made one.
   const compact = compactDates(header, rows); // "20260907" in a column named as a date: rewritten as a date, and said
-  const detail = readColumns(header, rows, { chosen: columns ?? {}, known: knownIn(header), when: cellOf });
+  const detail = readColumns(header, rows, { chosen: withoutCancelled(columns), known: knownIn(header), when: cellOf });
   detail.notes = [...compact.map((c) => `"${c.column}" holds dates written without separators (${c.form}, like "${c.sample}"); they are read as dates (${c.as}).`), ...detail.notes];
   at = { ...detail.at };
   const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask, notes: detail.notes };
@@ -125,6 +139,25 @@ function readTable(text, options = {}) {
   }
   const timeCache = new Map(), reading = (cell) => { let r = timeCache.get(cell); if (r === undefined) timeCache.set(cell, r = when(cell, order)); return r; };
 
+  // Orders the file says are cancelled (a filled cancellation date, a status that plainly says cancelled): left out before anything is counted. Where the
+  // file writes an order's fields on one of its rows only (Shopify; columns.js orderFieldsOnce), a mark with the order's other rows empty is the whole order's.
+  // Everywhere else (Naver, Coupang, Cafe24) it is that row's only: there an empty cell beside it says that the other line was not cancelled. A visitor's own word is
+  // columns.cancelled: a header, or "none".
+  const cancel = cancelColumns(header, rows, columns?.cancelled), cancelIds = new Map(), cancelRows = new Set(), cancelOrders = new Set(), cancelTouched = new Set();
+  let cancelUnits = 0;
+  if (cancel.marks.size) {
+    const ids = [], cellsOf = []; let prev = "";
+    rows.forEach(({ cells }) => { const sku = at.sku === undefined ? "x" : cells[at.sku] ?? ""; let id = at.order === undefined ? "" : cells[at.order] ?? ""; if (!id && prev && !(at.time !== undefined && (cells[at.time] ?? ""))) id = prev; prev = id || prev; ids.push(sku || id ? id : ""); cellsOf.push(cells); });
+    const byOrder = new Map(); ids.forEach((id, k) => { if (!id) return; if (!byOrder.has(id)) byOrder.set(id, []); byOrder.get(id).push(k); });
+    const once = orderFieldsOnce(header, cellsOf, [...byOrder.values()], cancel);
+    for (const [k, by] of cancel.marks) {
+      const id = ids[k]; if (!id) continue;
+      const mates = byOrder.get(id), empty = (m) => by.every((c) => (cellsOf[m][c] ?? "").trim() === "");
+      const whole = mates.every((m) => cancel.marks.has(m) || (once && empty(m)));
+      for (const m of whole ? mates : [k]) cancelRows.add(m);
+      cancelIds.set(k, id);
+    }
+  }
   const timeOf = new Map(); // exports may give an order's time on its first row only: order -> its last reading
   let total = 0, previous = "", inherited = 0, negative = 0, negativeUnits = 0, zero = 0, since = 0;
   const notOrders = []; // lines that are a total, a subtotal or a note and not an order line: left out, said with their lines
@@ -140,6 +173,10 @@ function readTable(text, options = {}) {
     let orderId = get("order");
     if (!orderId && previous && !(at.time !== undefined && get("time"))) { orderId = previous; inherited++; }
     previous = orderId || previous;
+    if (cancelRows.has(row) && orderId) { // said by the file: not counted, not an error
+      const q = at.qty === undefined ? 1 : number(get("qty"), sep);
+      cancelUnits += Number.isInteger(q) && q > 0 ? q : 0; cancelOrders.add(orderId); cancelTouched.add(row); return;
+    }
     // A quantity that is not a number is the row's error. A return (negative) or an empty line (0) is left out and counted.
     const qty = at.qty === undefined ? 1 : number(get("qty"), sep);
     if (!Number.isInteger(qty)) { bad(line, `quantity "${get("qty")}" must be a whole number from 1 to ${MAX_QTY}${/^\d{1,3}([.,]\d{3})+$/.test(get("qty")) ? " (written like that it could be a thousands mark or a decimal one; write it without)" : /^[+-]?\d+[.,]\d+$/.test(get("qty")) ? " (a quantity with decimals is a weight, a length or a volume, not a number of pieces: the engine picks whole pieces, so give a column with the pieces, or round them yourself)" : ""}`); return; }
@@ -161,6 +198,16 @@ function readTable(text, options = {}) {
     total += qty; since += qty;
     items.push({ line, row, w: when_, order: orderId, sku: size ? `${base}|${size}` : base, qty, time: at.time === undefined ? null : when_.t, day: when_.day, wave: get("wave") });
   });
+  if (cancelTouched.size) { // first among the notes, so that nothing is counted silently
+    const names = cancel.columns.map((c) => `"${c.name}"`), by = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+    const left = new Set(items.map((i) => i.order)), whole = [...cancelOrders].filter((o) => !left.has(o)).length, part = cancelOrders.size - whole, rowsN = cancelTouched.size;
+    const s = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+    const said = `Left out: ${part === 0 ? `${s(whole, "cancelled order")} (${s(rowsN, "row")}, ${s(cancelUnits, "unit")})` : whole === 0 ? `${s(rowsN, "cancelled row")} of ${s(part, "order")} (${s(cancelUnits, "unit")})`
+      : `${s(whole, "cancelled order")}, and cancelled rows in ${s(part, "other order")} (${s(rowsN, "row")} in all, ${s(cancelUnits, "unit")})`}, by ${by}.`;
+    table.notes.unshift(said); warnings.unshift(said);
+    for (let k = detail.seen.length - 1; k >= 0; k--) if (cancel.columns.some((c) => c.name === detail.seen[k].column)) detail.seen.splice(k, 1);
+    table.cancelled = { orders: whole, partOrders: part, rows: rowsN, units: cancelUnits, columns: cancel.columns.map((c) => c.name) };
+  }
   if (notOrders.length) warnings.push(`Left out as not order lines: ${notOrders.slice(0, 5).map((x) => `line ${x.line} (${x.kind}: ${x.what})`).join(", ")}${notOrders.length > 5 ? `, and ${notOrders.length - 5} more` : ""}.`);
   { // doubts that are not worth a question, said so that nothing is silent
     const minutes = items.filter((i) => i.w.kind === "minutes");
@@ -183,7 +230,7 @@ function readTable(text, options = {}) {
   table.leftOut = { negativeRows: negative, negativeUnits, zeroRows: zero };
   table.total = total;
   table.early = false;
-  if (!items.length && !errors.length) errors.push("no order rows");
+  if (!items.length && !errors.length) errors.push(cancelTouched.size ? `every order in this file is cancelled (${cancelOrders.size === 1 ? "1 order" : `${cancelOrders.size} orders`}, by ${cancel.columns.map((c) => `"${c.name}"`).join(" and ")}), so there is nothing to count. If they are not, say so with ${columnsSetting({ cancelled: "none" })}` : "no order rows");
   return table;
 }
 const NO_TIME = Object.freeze({ t: null, day: null, clock: null, kind: null });
@@ -199,7 +246,7 @@ function readOrders(text, warehouse, options = {}) {
   const byVisit = options.countBy === "visits", count = byVisit ? items.length : total, max = byVisit ? MAX_VISITS : MAX_LINES;
   if (count > max) {
     errors.push(byVisit ? `${items.length} rows (each row is one visit, ${total} units); this tool takes up to ${MAX_VISITS} rows per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`
-      : `${total} pairs in ${items.length} rows (each unit of a quantity counts as one pair); this tool takes up to ${MAX_LINES} per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`);
+      : `${total} units in ${items.length} rows (each unit of a quantity counts as one pick); this tool takes up to ${MAX_LINES} per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`);
     return done({ summary: { rows: rows.length, orders: orderCount, pairs: total, skus: new Set(items.map((i) => i.sku)).size, waves: 0, spanMin: 0 }, leftOut, dateOrder: order });
   }
 
@@ -218,10 +265,11 @@ function readOrders(text, warehouse, options = {}) {
   let mapping = null;
   if (byDemand) {
     if (skuMapping === undefined) warnings.push(`None of your ${wanted.size} SKUs is in this warehouse, so your products take the places of this warehouse's products: your best sellers the places of its best sellers (skuMapping "by-demand", chosen for you).`);
-    // Ours: by demand, ties in the order the file first names them (a stable sort over the file's order), so renaming
-    // products cannot change an answer. Theirs: by demand, ties by name, fixed by the warehouse.
-    const mine = [...wanted.keys()].sort((a, b) => wanted.get(b) - wanted.get(a));
-    const theirs = [...warehouse.face].sort((a, b) => (warehouse.demand[b] || 0) - (warehouse.demand[a] || 0) || (a < b ? -1 : 1));
+    // Ties (many products sell the same number of units) are broken by when a product first appears in the file, then by its row, never by its spelling: renaming the codes of a file must not change the answer.
+    const firstAt = new Map();
+    items.forEach((it, row) => { const t = it.time ?? Number.MAX_SAFE_INTEGER, f = firstAt.get(it.sku); if (!f) firstAt.set(it.sku, { t, row }); else if (t < f.t) f.t = t; });
+    const mine = [...wanted.keys()].sort((a, b) => wanted.get(b) - wanted.get(a) || firstAt.get(a).t - firstAt.get(b).t || firstAt.get(a).row - firstAt.get(b).row);
+    const theirs = [...warehouse.face].sort((a, b) => (warehouse.demand[b] || 0) - (warehouse.demand[a] || 0) || (a < b ? -1 : 1)); // the warehouse's own names are fixed: they may break its ties
     if (mine.length > theirs.length) errors.push(`${mine.length} different SKUs, but only ${theirs.length} have a pick location in this warehouse`);
     else {
       mapping = Object.fromEntries(mine.map((k, i) => [k, theirs[i]]));
@@ -284,4 +332,24 @@ function engineWaves(waves) {
   const at = (sku) => { if (!index.has(sku)) { index.set(sku, skus.length); skus.push(sku); } return index.get(sku); };
   return { skus, waves: waves.map((w) => [w.id, "", w.orders.flatMap((o) => o.lines.map(at)), w.orders.map((o) => [o.id, o.lines.length])]) };
 }
-module.exports = { readOrders, readTable, engineWaves, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };
+// A block's own products are the engine's refs with no size: product p has the stock key "p|" (engine.js floor).
+const ownKey = (p) => p + "|";
+/**
+ * The engine's day of a job with its own orders (engine.js ordersFor, and src/core/session/yourDay.js through the page): the
+ * waves in the engine's form, each wave's minute from the first (times), each order's own minute, and what the reader said.
+ * Pure: the job, the texts by hash (inputs) and the warehouse the orders are read against.
+ */
+function ownOrders(job, inputs, warehouse) {
+  const { source, file, from = 0, count = Infinity, ...options } = job.orders;
+  if (warehouse.own && options.skuMapping === "by-demand") throw Error('orders: skuMapping "by-demand" has nothing to map: the shelves hold the file\'s own products (layout.placement). Leave it out (question.js open() takes the room\'s warehouse, roomFill.js fill.warehouse)');
+  const read = readOrders(inputs[file], warehouse, { ...options, countBy: job.rules?.lineRule === "visit" ? "visits" : "units" }); // the size limit counts what the engine expands
+  if (!read.ok) throw Error("orders: " + read.errors.join("; "));
+  const { waves: read0, ...report } = read, t0 = 0;
+  // Own products: the engine's keys are "p|" (engine.js floor); the reader saw the products as the file writes them.
+  const all = warehouse.own ? read0.map((w) => ({ ...w, orders: w.orders.map((o) => ({ ...o, lines: o.lines.map(ownKey) })) })) : read0;
+  const used = all.slice(from, from + count), start = used[0]?.atMin ?? t0;
+  if (!used.length) throw Error(`orders: no waves from ${from}; the file has ${all.length}`);
+  const orderMin = new Map(used.flatMap((w) => w.orders.map((o) => [String(o.id), o.atMin - start]))); // an order's own time, from minute 0
+  return { ...engineWaves(used), times: used.map((w) => w.atMin - start), orderMin, report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
+}
+module.exports = { findTable, readOrders, readTable, engineWaves, ownOrders, ownKey, looksLikeOrders, columnsIn, knownIn, DEFAULTS, MAX_LINES, MAX_VISITS, MAX_QTY };

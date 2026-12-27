@@ -2,7 +2,7 @@
 
 Written 2026-12-27, merged the same day from two independent searches (A: 219 rows; B: 82 names, 65 of them confirmed) and a
 round 4 that went looking for what both missed. Goal: [`product.md`](../product.md): drop in an order file and see what
-happens. The owner has no order file from a real warehouse, so public data has to carry three jobs: an example that opens on
+happens. The project has no order file from a real warehouse, so public data has to carry three jobs: an example that opens on
 the page, a check of the model against reality, and stress cases. The table is also in [`public-datasets.csv`](public-datasets.csv)
 (our own table about the datasets, not their content). No third-party data is committed; downloads live in the gitignored
 `external-data/`. Numbers on this page come from the files themselves, counted with one script
@@ -41,7 +41,7 @@ layout data that open without a login, and none of those is a real pick log of a
    clock times, 273 items that are print jobs, not shelf goods) and a bakery set (Zenodo 24014716, CC BY 4.0, 35 products, but its
    columns look generated). **The best file may sit behind a login:** the REES46 jewelry store (a real online shop, three years,
    order times to the second, "free to use, mention the source") and a 273-order women's clothing shop on Kaggle; both need the
-   owner's Kaggle account ([list below](#what-needs-your-account-or-your-browser)).
+   the maintainer's Kaggle account ([list below](#what-needs-your-account-or-your-browser)).
 2. **Orders with real SKU locations ("which products should move").** **The footwear dataset** (CC BY 4.0; 122,370 lines in 32,634
    orders; real pick locations and a CAD layout) is the only licensed, clearly real one, and it is what the model was built on.
    Second, **Samir Saci's `picking-route` sample** (MIT; 5,000 lines, 1,050 SKUs, each with one location and x,y coordinates; the
@@ -108,7 +108,7 @@ Two more open candidates for (b) were opened to make sure the ranking is not mis
 always 1, flat over the 24 hours, top 10 SKUs hold 0.08%, no licence; it looks generated or scaled, so it does not displace the
 Saci sample) and **margaritavit** `min_order_picking_path` (MIT; 25,291 pick slips of aircraft parts; opened by a search agent:
 no quantity, time or location). The second place of (b) is still the Saci sample, whose origin is unconfirmed; the
-gated Hugging Face and Kaggle files in the owner list were not opened and could displace it.
+gated Hugging Face and Kaggle files in the list that needs an account were not opened and could displace it.
 
 What each one is good for, in one sentence:
 
@@ -409,7 +409,7 @@ JSON object) and nothing says `columns {...}` there; the page sets the `columns`
 
 #### Third round: a file read wrong without a word (2026-12-27)
 
-The second sealed exam (the code of `0104157`, 54 order files and 16 other files, by the coordinator) found **3 order files read wrong with nothing said** and 2 files that are not
+The second sealed exam (the code of `0104157`, 54 order files and 16 other files, by a second person) found **3 order files read wrong with nothing said** and 2 files that are not
 orders accepted. Five cases were opened (Allegro, Easy Digital Downloads, Colorme Repeat, Handmerge, nmedia; the other 68 stay closed and I did not look for them). Four causes, each
 fixed **by principle** and each with a test on headers of my own making (`columns: nothing is read wrong without a word ...` in `lab/test/test_lab.js`), not on the five headers:
 
@@ -942,7 +942,7 @@ sample exports from eBay, Odoo, WooCommerce, Magento or BigCommerce on GitHub: d
   from the files. UCI figures are for sheet 1 only. Zenodo 14211836 "generated" is a finding from the file's statistics, not
   something its author said.
 
-## Decisions needed from the owner
+## Decisions for the maintainer
 
 1. **Logins and approvals:** the ten lines in [What needs your account or your browser](#what-needs-your-account-or-your-browser).
    Two are worth a minute each: the REES46 jewelry file on Kaggle (job 1) and access to the Hugging Face Villanova movements

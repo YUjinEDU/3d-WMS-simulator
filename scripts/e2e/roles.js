@@ -2,6 +2,7 @@
 // Role workspace: only the projection is on screen, focusable or downloadable, and the run survives the visit.
 const assert = require("node:assert/strict");
 const {launch} = require("./cdp");
+const depotUrl = require("./depotUrl");
 const {roleView} = require("../../src/core/session/roleView");
 const {create} = require("../session");
 const {playTo} = require("../../src/core/session/recording");
@@ -13,9 +14,7 @@ const {playTo} = require("../../src/core/session/recording");
   const {send,ev,waitFor} = b, size=(width,height)=>send("Emulation.setDeviceMetricsOverride",{width,height,mobile:false,deviceScaleFactor:1});
   try {
     await size(1280,800);
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-RANDOM")});
     await waitFor("!!window.__wms?.timeline");
     const file = await ev(`window.q=s=>document.querySelector(s);window.w=__wms;window.t=w.timeline;t.setPickerCount(6);q('[data-play]').click();t.update(900);t.paused=true;t.display();
       URL.createObjectURL=b=>{window.saved=b;return 'blob:x'};HTMLAnchorElement.prototype.click=()=>{};
