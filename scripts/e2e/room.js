@@ -2,7 +2,10 @@
 // at 360, 768 and 1440 px, light and dark, into scripts/e2e/out/ask/room/ (the CI keeps them with the answer page's), and what a
 // picture cannot show: no console error or CSP report, no sideways scrolling at 360 px, every field has a label, nothing of a
 // hostile file or address becomes an element, + and - move the drawing and the address, a length typed in feet is said back
-// in whole shelf bays, the line of the rooms tool comes after a change, and the ready changes fill the second room in.
+// in whole shelf bays, the line of the rooms tool comes after a change, and the ready changes fill the second room in; no label
+// or hint touches a control at ten widths (in Korean, in feet, with "What if" open); the drawing's words are 9 px or more and
+// do not touch; on a phone the drawing stays at the top while the numbers go by (a picture of the screen as it is, scrolled).
+// The browser's language is pinned to en-GB (metres) unless a state says otherwise; en-US gives feet.
 // Serves src/ask/ as the site holds it, ask/roomlab.js from dist/ (npm run build), and the order files below as files/<name>.csv.
 //   node scripts/e2e/room.js [outDir]      Env: CHROME_PATH, CDP_PORT (see cdp.js). Exit 1 on the first failed check.
 //   node scripts/e2e/room.js --serve       only serve the page, on PORT (3043): http://localhost:3043/ask/make/room.html
@@ -25,6 +28,17 @@ const HOSTILE = ['<img src=x onerror="document.title=1">', "<script>document.tit
 const FILES = {
   example: fs.readFileSync(path.join(ROOT, "src/ask/examples/footwear-2023-01-12.csv"), "utf8"),
   week: csv(rows(["2023-01-09", "2023-01-10", "2023-01-11", "2023-01-12", "2023-01-13"]).list),
+  // A candle shop in a garage: 12 scents in 5 sizes and a few things beside, 5 days of 30 orders.
+  candles: (() => {
+    let x = 11;
+    const r = (n) => ((x = (x * 1103515245 + 12345) % 2147483648) % n);
+    const items = [];
+    for (const scent of ["vanilla", "cedar", "lavender", "fig", "amber", "rose", "sage", "citrus", "pine", "tobacco", "linen", "honey"]) for (const size of ["tin", "small", "large", "pillar", "tealights"]) items.push(`${scent}-${size}`);
+    items.push("wax-melts", "wick-trimmer", "matches", "gift-box", "snuffer");
+    const out = ["order,product,qty,time"];
+    for (let d = 0; d < 5; d++) for (let o = 0; o < 30; o++) for (let l = 1 + r(3); l > 0; l--) out.push(`c${d}-${o},${items[(r(8) < 5 ? r(15) : r(items.length))]},${1 + r(2)},2026-11-${String(16 + d).padStart(2, "0")} ${String(9 + r(8)).padStart(2, "0")}:${String(r(60)).padStart(2, "0")}`);
+    return out.join("\n") + "\n";
+  })(),
   hostile: ["order,product,qty,time", ...Array.from({ length: 60 }, (_, i) => `"${HOSTILE[i % 3]}${i % 7}",${JSON.stringify(HOSTILE[(i + 1) % 3] + (i % 11))},1,2026-12-2${1 + (i % 3)} 09:${String(10 + (i % 40)).padStart(2, "0")}`)].join("\n") + "\n",
 };
 
@@ -64,6 +78,10 @@ const STATES = [
   ["smallest", "?room=LIMITS-MIN", null, "some"],
   ["ko-example", "?file=example&lang=ko", "ready:0", "some"],
   ["ko-week", "?file=week&lang=ko", "where:beside-packing ready:1", "some"],
+  ["candles", "?file=candles&room=4-3.6-1.2-3-6-m-u", null, "all"],
+  ["candles-whatif", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:1", "some"],
+  ["candles-guess", "?file=candles", "carry:basket", "some"],
+  ["us", "?file=example&locale=en-US", null, "narrow"],
   ["hostile", `?file=hostile&room=${encodeURIComponent(HOSTILE[0])}&then=${encodeURIComponent(HOSTILE[1])}`, null, "narrow"],
 ];
 
@@ -89,7 +107,8 @@ else (async () => {
       width = w;
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 600 });
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
-      await send("Page.navigate", { url: `${origin}/ask/make/room.html${query.replace("LIMITS-MAX", LIMITS_MAX).replace("LIMITS-MIN", LIMITS_MIN)}` });
+      const q = /locale=/.test(query) ? query : query + (query === "?" ? "" : "&") + "locale=en-GB";
+      await send("Page.navigate", { url: `${origin}/ask/make/room.html${q.replace("LIMITS-MAX", LIMITS_MAX).replace("LIMITS-MIN", LIMITS_MIN)}` });
       await waitFor("document.readyState === 'complete' && " + settled, 20000);
       await ev("document.fonts.ready.then(() => true)");
     };
@@ -97,7 +116,9 @@ else (async () => {
     const act = async (todo) => {
       for (const a of (todo || "").split(" ").filter(Boolean)) {
         const [k, v] = a.split(":");
-        const done = k === "ready" ? await click(`.rm-readies .rm-ready:nth-of-type(${+v + 1})`) : k === "where" ? await click(`#rm-where-${v}`) : k === "unit" ? await click(`.rm-unit-choice[data-unit="${v}"]`) : false;
+        if ((k === "ready" || k === "whatif") && await ev("document.querySelector('.rm-whatif').getAttribute('aria-expanded') !== 'true'")) await click(".rm-whatif");
+        const done = k === "ready" ? await click(`.rm-readies .rm-ready:nth-of-type(${+v + 1})`) : k === "where" ? await click(`#rm-where-${v}`) : k === "unit" ? await click(`.rm-unit-choice[data-unit="${v}"]`)
+          : k === "carry" ? await click(`#rm-carry-${v}`) : k === "whatif";
         assert.ok(done, `${a}: nothing to press`);
         await waitFor(settled, 20000);
       }
@@ -111,6 +132,20 @@ else (async () => {
       shots++;
     };
     const wrong = [];
+    // Labels, legends, headings and hints against every control they do not hold; the drawing's words against each other and their size.
+    const touching = `(() => {
+      const box = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && e.offsetParent !== null ? r : null; };
+      const meet = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      const name = (e) => e.id || (e.getAttribute('class') || e.tagName).split(' ')[0];
+      const words = [...document.querySelectorAll('.rm label, .rm legend, .rm h3, .rm .rm-cols span, .rm .rm-hint, .rm .rm-fit, .rm .rm-line, .rm svg.rm-plan text')].map((e) => [e, box(e)]).filter((x) => x[1]);
+      const controls = [...document.querySelectorAll('.rm input, .rm button')].map((e) => [e, box(e)]).filter((x) => x[1]);
+      const bad = [];
+      for (const [l, a] of words) for (const [c, b] of controls) if (!l.contains(c) && !c.contains(l) && !(c.labels && [...c.labels].includes(l) && l.contains(c)) && meet(a, b)) bad.push(name(l) + ' touches ' + name(c));
+      const texts = [...document.querySelectorAll('svg.rm-plan text')].filter((t) => getComputedStyle(t).display !== 'none' && t.closest('figure').offsetParent !== null).map((t) => [t, t.getBoundingClientRect()]);
+      for (const [t, r] of texts) if (Math.min(r.width, r.height) < 9) bad.push('drawing word ' + JSON.stringify(t.textContent) + ' ' + Math.round(Math.min(r.width, r.height)) + ' px');
+      for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) if (texts[i][0].closest('svg') === texts[j][0].closest('svg') && meet(texts[i][1], texts[j][1])) bad.push('drawing words ' + JSON.stringify(texts[i][0].textContent) + ' and ' + JSON.stringify(texts[j][0].textContent) + ' touch');
+      return bad.slice(0, 6).join('; ');
+    })()`;
     const sound = async (label) => {
       assert.equal(await ev("document.title"), "Your warehouse", `${label}: hostile text ran as code`);
       assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img,#rm-slot svg:not(.rm-plan):not(.rm-icon)') === null"), true, `${label}: hostile text became an element`);
@@ -120,6 +155,8 @@ else (async () => {
       assert.equal(unlabelled, "", `${label}: fields without a label: ${unlabelled}`);
       const small = await ev("[...document.querySelectorAll('.rm-step button, .rm-ready, .rm-unit-choice')].filter((b) => b.offsetParent && (b.getBoundingClientRect().height < 44 || b.getBoundingClientRect().width < 44)).length");
       if (small) wrong.push(`${label}: ${small} buttons smaller than 44 px`);
+      const touch = await ev(touching);
+      if (touch) wrong.push(`${label}: ${touch}`);
       const plans = await ev("document.querySelectorAll('svg.rm-plan').length");
       assert.equal(plans, 2, `${label}: ${plans} drawings`);
       assert.deepEqual(errors, [], `${label}: console or CSP errors`);
@@ -133,18 +170,57 @@ else (async () => {
       await sound(label);
       await shoot(label);
     }
+    // At any width: resized only, no pictures (in Korean, in feet, and with "What if" open, two steppers to a row).
+    for (const [name, query, todo] of [["en", "?file=example", null], ["ko-open", "?file=week&lang=ko", "where:beside-packing ready:0"], ["ft-open", "?file=example", "unit:ft ready:1"], ["candles-open", "?file=candles&room=4-3.6-1.2-3-6-m-u", "whatif"]]) {
+      await open(query, 1440, "light");
+      await act(todo);
+      for (const w of [320, 414, 600, 768, 899, 900, 1024, 1280, 1920]) {
+        width = w;
+        await send("Emulation.setDeviceMetricsOverride", { width: w, height: 900, deviceScaleFactor: 1, mobile: w < 600 });
+        await sleep(150);
+        const wide = await ev("Math.max(document.documentElement.scrollWidth, innerWidth)");
+        if (wide > w + 1) wrong.push(`sweep ${name}-${w}: ${wide} px wide`);
+        const touch = await ev(touching);
+        if (touch) wrong.push(`sweep ${name}-${w}: ${touch}`);
+      }
+    }
+    // The drawing stays: on a phone at the top of the screen while the numbers go by under it, and beside them on a desktop.
+    for (const [w, h, scheme] of [[360, 740, "light"], [360, 740, "dark"], [1440, 900, "light"]]) {
+      await open("?file=example", w, scheme);
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
+      await sleep(150);
+      await ev("(() => { const st = document.querySelector('.rm-stage').getBoundingClientRect(); const f = document.getElementById('rm-now-levels').getBoundingClientRect(); scrollBy(0, f.top - (innerWidth < 840 ? st.height : 0) - 40); return true; })()");
+      await sleep(150);
+      const before = await ev("document.querySelectorAll('svg.rm-plan')[0].querySelectorAll('.rm-face').length");
+      await click("#rm-now-aisles + button"); await waitFor(settled, 20000);
+      await sleep(100);
+      const view = await ev("(() => { const r = document.querySelector('.rm-stage').getBoundingClientRect(), d = document.querySelector('svg.rm-plan').getBoundingClientRect(); return [scrollY, r.top, r.bottom, d.height, innerHeight].map(Math.round).join(' '); })()");
+      const [y, top, bottom, high, inner] = view.split(" ").map(Number);
+      if (!(y > 100 && top >= -1 && top <= 16 && bottom <= inner && high >= 120)) wrong.push(`sticky ${w}-${scheme}: scrolled ${y}, the drawing from ${top} to ${bottom} of ${inner} px, ${high} px high`);
+      const after = await ev("document.querySelectorAll('svg.rm-plan')[0].querySelectorAll('.rm-face').length");
+      if (after === before) wrong.push(`sticky ${w}-${scheme}: + did not change the drawing`);
+      const s = await send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(dir, `sticky-${w}-${scheme}.png`), Buffer.from(s.data, "base64"));
+      shots++;
+    }
+    // en-US: feet; the address in metres decides over it.
+    await open("?file=example&locale=en-US", 360, "light");
+    assert.equal(await ev("document.querySelector('.rm-unit-choice[aria-pressed=true]').getAttribute('data-unit')"), "ft", "en-US: not in feet");
+    await open("?file=example", 360, "light");
+    assert.equal(await ev("document.querySelector('.rm-unit-choice[aria-pressed=true]').getAttribute('data-unit')"), "m", "en-GB: not in metres");
     assert.deepEqual(wrong, [], "layout");
 
     // Hostile address: ignored, said, and the guess shown; nothing of it in the page.
     await open(STATES.find((s) => s[0] === "hostile")[1], 360, "light");
     assert.ok(await ev("!document.body.textContent.includes('<img') && !document.body.textContent.includes('<script') && /could not be read/.test(document.body.textContent)"), "hostile address: shown or not said");
-    assert.ok(await ev("/^\\?file=hostile&room=\\d/.test(location.search)"), `hostile address: the address was not replaced by the room (${await ev("location.search")})`);
+    assert.ok(await ev("/[?&]room=\\d/.test(location.search) && !/%3C|</.test(location.search)"), `hostile address: the address was not replaced by the room (${await ev("location.search")})`);
 
     // + and - move the drawing and the address; the second room follows the first while it is unchanged.
     await open("?file=example", 1440, "light");
+    await click(".rm-whatif"); await waitFor(settled, 20000);
     const faces = () => ev("[...document.querySelectorAll('svg.rm-plan')].map((s) => s.querySelectorAll('.rm-face').length).join(' ')");
     const before = await faces(), bays = await ev("+document.getElementById('rm-now-length').value / 1.2");
-    assert.ok(await click("#rm-now-aisles + button, .rm-x1 .rm-field:first-child .rm-plus"), "aisles +");
+    assert.ok(await click("#rm-now-aisles + button"), "aisles +");
     await waitFor(settled, 20000);
     const after = await faces(), [a0, a1] = [before, after].map((x) => +x.split(" ")[0]);
     assert.equal(a1 - a0, 2 * bays, `aisles +: ${before} -> ${after} shelf faces`);
