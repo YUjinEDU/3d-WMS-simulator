@@ -13,7 +13,7 @@ function t(key, values) {
   if (message === undefined) return key;
   return fill(typeof message === "object" && message !== null ? message.other : message, values);
 }
-const stored = (key) => { const m = ko[key]; if (typeof m !== "string") throw Error(`stored text ${key}`); return m; };
+const stored = (key) => { if (!key.startsWith("stored.")) throw Error(`stored text ${key}: a stored sentence is a "stored.*" key`); const m = ko[key]; if (typeof m !== "string") throw Error(`stored text ${key}`); return m; };
 const shown = (text) => text; // Korean is what is stored
 const has = (key) => ko[key] !== undefined;
 

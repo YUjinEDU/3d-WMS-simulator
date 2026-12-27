@@ -1119,6 +1119,10 @@ module.exports = {
   "stored.rec.err.unitsPerBox": "The number of pairs per trolley tote cannot be changed during a run.",
   "stored.rec.err.lineRule": "The pick unit rule cannot be changed during a run.",
   "stored.rec.err.breakRule": "The break rule cannot be changed during a run.",
+  "stored.kind.picker": "Picker",
+  "stored.kind.forklift": "Reach truck",
+  "stored.kind.dockTruck": "Dock truck",
+  "stored.kind.packer": "Packer",
 
   // rp
   "rp.watch.benches": "Up to {now} packing benches can be placed now. After a reset, up to 6 are placed.",

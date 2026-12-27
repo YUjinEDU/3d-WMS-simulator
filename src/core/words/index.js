@@ -55,7 +55,7 @@ function shown(text) {
   return text;
 }
 /** The text of `key` in Korean, whatever the language of the page is: for what the engine and the run log store (see docs/glossary.md, "Stored sentences"). */
-const stored = (key) => { const m = tables.ko[key]; if (typeof m !== "string") throw Error(`stored text ${key}`); return m; };
+const stored = (key) => { if (!key.startsWith("stored.")) throw Error(`stored text ${key}: a stored sentence is a "stored.*" key (the English page holds only those of Korean)`); const m = tables.ko[key]; if (typeof m !== "string") throw Error(`stored text ${key}`); return m; };
 const has = (key, l = lang) => !!tables[l] && tables[l][key] !== undefined;
 /** A number as the language writes it (1,574 / 1.574 is not used: both write 1,574). */
 const num = (n, options) => new Intl.NumberFormat(lang, options).format(n);

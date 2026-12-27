@@ -291,6 +291,23 @@ function languageFiles() {
   if (JSON.stringify(en.en) !== JSON.stringify(tables.en)) fail("words-en.js: the English table differs from en.js");
   if (JSON.stringify(Object.keys(en.ko)) !== JSON.stringify(storedKeys) || storedKeys.some((k) => en.ko[k] !== tables.ko[k])) fail("words-en.js: the Korean part must be the stored.* sentences of ko.js, and only them");
   if (JSON.stringify(ko.ko) !== JSON.stringify(tables.ko) || ko.en !== undefined) fail("words-ko.js: must hold the whole Korean table and no English");
+  // the modules that make words when they are loaded (congestion.js asks for the Korean names of the kinds of workers), with only the tables of one language file in place of the
+  // two: a stored sentence the English file lacks is an error at load, which is a page that never draws (the browser checks found this once, words:screen)
+  for (const [file, lang] of [["words-en.js", "en"], ["words-ko.js", "ko"]]) {
+    const script = `const vm = require("vm"), fs = require("fs"), path = require("path"), root = ${JSON.stringify(root)};
+      const self = {}; self.self = self; vm.runInNewContext(fs.readFileSync(path.join(root, "dist", ${JSON.stringify(file)}), "utf8"), self);
+      const tables = require.resolve(path.join(root, "src/core/words/tables.js"));
+      require.cache[tables] = { id: tables, filename: tables, loaded: true, exports: self.__wmsWords };
+      const dir = path.join(root, "src/core/session");
+      let n = 0;
+      for (const f of fs.readdirSync(dir)) if (f.endsWith(".js") && !/worker/.test(f)) { require(path.join(dir, f)); n++; }
+      const words = require(path.join(root, "src/core/words"));
+      if (words.getLang() !== ${JSON.stringify(lang)}) throw Error("language " + words.getLang());
+      for (const k of Object.keys(self.__wmsWords.ko).filter((x) => x.startsWith("stored."))) words.stored(k);
+      console.log(n);`;
+    const r = require("child_process").spawnSync(process.execPath, ["-e", script], { encoding: "utf8", env: { ...process.env, WMS_LANG: lang } });
+    if (r.status !== 0) fail(`${file}: the session modules do not load with only this file's tables: ${(r.stderr || "").split("\n").find((l) => /Error/.test(l)) || r.stderr}`);
+  }
   for (const bundle of ["app.js", "comparison.js"]) {
     const js = fs.readFileSync(path.join(dist, bundle), "utf8");
     // the longest few texts of each table are in a bundle only if the table is (the Korean the engine stores is in the code anyway, so stored.* is left out)
