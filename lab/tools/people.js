@@ -81,7 +81,8 @@ const PEOPLE = {
       if (day.room && decision.shown !== null && decision.shown < hi) { // the slow case, at the crew and one picker more
         const k = decision.packers ?? packers, crews = [decision.shown, decision.shown + 1], slow = [];
         const frozen = crews.flatMap((p) => seeds.map((seed) => freeze({ ...base, pickers: p, packers: k, seed, rules: { ...base.rules, companySec: COMPANY_SEC } }, baseDir)));
-        const done = await runTrials(frozen, ctx);
+        ctx.onTrying?.(crews.flatMap((p) => seeds.map(() => ({ pickers: p, packers: k })))); // the page says what runs now, and counts on from the search
+        const before = records.length, done = await runTrials(frozen, { ...ctx, onProgress: (n) => ctx.onProgress?.(before + n, before + frozen.length) });
         done.records.forEach((r, i) => { records.push(r); slow.push({ pickers: crews[Math.floor(i / seeds.length)], summary: summarize(r, day.arrivals, day.pairsOf) }); });
         day.room.data.slow = slowChanges(question, decision, slow);
       }

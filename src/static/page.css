@@ -15,6 +15,7 @@ button { transition: all .15s ease-in-out; }
 .scene_list { display: flex; justify-content: center; align-items: center; }
 .scene_list .research_depot { cursor: pointer; }
 .scene_sim { display: none; }
+.first_load { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; font: 15px/1.4 system-ui, sans-serif; color: #565752; background: #efefec; z-index: 5; }
 /* the canvas of the 3D view lies under everything else of the scene */
 .viewport { position: absolute; z-index: 1; inline-size: 100vw; block-size: 100vh; }
 /* the legend sits over the canvas, top left; Monitor.js may move it into the side panel, where it is static */

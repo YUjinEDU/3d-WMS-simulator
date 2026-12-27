@@ -18,7 +18,7 @@ const { launch, sleep } = require("./cdp");
 const ROOT = path.resolve(__dirname, "../.."), SERVE = process.argv.includes("--serve");
 const dir = path.resolve((!SERVE && process.argv[2]) || path.join(__dirname, "out", "ask"));
 const FONT = path.join(ROOT, "node_modules/pretendard/dist/web/variable");
-const DIST = path.join(ROOT, "dist"), BUILT = ["/ask/engine.js", "/ask/trial.js", "/footwear.json", "/cad_layout.json", "/waves.json"];
+const DIST = path.join(ROOT, "dist"), BUILT = ["/ask/engine.js", "/ask/trial.js", "/ask/roomlab.js", "/footwear.json", "/cad_layout.json", "/waves.json"];
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".csv": "text/csv; charset=utf-8", ".woff2": "font/woff2" };
 function fileFor(url) {
   const p = decodeURIComponent(new URL(url, "http://x").pathname);
@@ -160,6 +160,39 @@ else (async () => {
       assert.equal(undone, 3, `race ${lang} ${width}: the slider at 55 % of the day (clock ${mid}) leaves ${undone} of 3 rooms still working`);
       await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
     }
+    // Step 2, the visitor's room: one line and a button; the form (room.js, mounted by page.js) opens directly under
+    // the answer, a changed number is said in the line, and the form closes back to it. The caution line links to the step.
+    const STEP = { en: require("../../src/ask/words.en.js").roomStep, ko: require("../../src/ask/words.ko.js").roomStep };
+    for (const [lang, width] of [["en", 1440], ["ko", 360]]) {
+      const w = STEP[lang];
+      await open(`?lang=${lang}`, width, "light");
+      assert.equal(await ev("document.querySelector('.caution a').getAttribute('href')"), "#ask-step-room", `room ${lang} ${width}: the caution line is not the way in to step 2`);
+      assert.equal(await ev("document.getElementById('ask-room-line').textContent"), w.example, `room ${lang} ${width}: step 2 does not say the example's room is played`);
+      assert.equal(await ev("document.getElementById('ask-room').hidden"), true, `room ${lang} ${width}: the form is open before anybody asked`);
+      await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
+      await shoot(`room-step-${lang}-${width}-light`);
+      await ev("document.getElementById('ask-room-open').click(), true");
+      await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room-form').getAttribute('data-room') === 'no-lab'", 30000);
+      assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
+      assert.equal(await ev("document.getElementById('ask-room-open').getAttribute('aria-expanded')"), "true", `room ${lang} ${width}: the button does not say the form is open`);
+      // Directly under the answer, as wide as it (from 900 px the steps stand beside both).
+      const across = await ev("(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), r = b('ask-room'), a = b('ask-answer'); return [Math.round(r.left - a.left), Math.round(r.width - a.width), Math.round(r.top - a.bottom)]; })()");
+      if (!(Math.abs(across[0]) <= 1 && Math.abs(across[1]) <= 1 && across[2] >= 0 && across[2] < 40)) wrong.push(`room ${lang} ${width}: the form is not directly under the answer and as wide (left ${across[0]}, width ${across[1]}, ${across[2]} px below it)`);
+      await ev("document.getElementById('ask-room').scrollIntoView(), true");
+      await shoot(`room-open-${lang}-${width}-light`);
+      await ev("document.querySelector('#ask-room .rm-plus').click(), true"); // one aisle more: now the visitor's own room
+      await waitFor(`document.getElementById('ask-room-line').textContent !== ${JSON.stringify(w.example)}`, 5000);
+      const line = await ev("document.getElementById('ask-room-line').textContent");
+      assert.ok(line.startsWith(w.yours(7, "", 1, "").slice(0, 6)) && /\d/.test(line), `room ${lang} ${width}: step 2 says "${line}" after a change`);
+      await ev("document.querySelector('#ask-room .roomclose button').click(), true");
+      assert.equal(await ev("document.getElementById('ask-room').hidden && document.activeElement === document.getElementById('ask-room-open')"), true, `room ${lang} ${width}: closing leaves the form open or the focus elsewhere`);
+      await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
+      await shoot(`room-changed-${lang}-${width}-light`);
+    }
+    // A room in the address (a link, a reload): said in step 2 before the form opens.
+    await open("?lang=en&room=6-9.6-1.5-4-6-m-u-c24", 1440, "light");
+    await waitFor(`document.getElementById('ask-room-line').textContent === ${JSON.stringify(STEP.en.yours(6, "9.6 m", 4, STEP.en.carry[24]))}`, 30000);
+    assert.deepEqual(wrong.filter((x) => x.startsWith("room ")), [], "room layout"); // after every room picture is taken
     await open("?lang=en", 1440, "light", true);
     await ev("document.querySelector('#ask-race').scrollIntoView(), true");
     const t1 = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')");
@@ -263,6 +296,25 @@ else (async () => {
     }
     for (const name of ["작은.csv", "small.xlsx"]) assert.equal(JSON.stringify(small[name].decision), JSON.stringify(small["small.csv"].decision), `${name} read in Chrome gives another decision than the same rows in UTF-8`);
     console.log(`ask page engine: UTF-8, CP949 and xlsx of the same rows agree in Chrome: ${small["small.csv"].answer.split(". ")[0]}`);
+    // The visitor's own room: step 2 opens the form, its people button asks the file shown above in that room; the answer says
+    // it is the room (label, caution, the room's sentences), the 3D link says it shows the example's warehouse, and the race
+    // plays the room's floor.
+    const ROOM_WORDS = require("../../src/ask/words.en.js");
+    await ev("document.getElementById('ask-room-open').click(), true");
+    await waitFor("!!document.querySelector('#ask-room .rm-people')", 30000);
+    await fresh();
+    await ev("document.querySelector('#ask-room .rm-people').click(), true");
+    await waitFor(done, 240000);
+    const inRoom = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, caution: document.querySelector('.answer .caution').textContent, room: !!(window.__answer && window.__answer.ctx && window.__answer.ctx.room), head: document.getElementById('ask-head').textContent, watch: document.getElementById('ask-watch-room').textContent, said: (window.__answer && window.__answer.words.en.assumptions || []).find((a) => a.startsWith('The room: ')) || null })"));
+    assert.ok(inRoom.room && inRoom.label === ROOM_WORDS.roomLabel("small.xlsx") && inRoom.caution === ROOM_WORDS.cautionRoom && inRoom.watch === ROOM_WORDS.watchRoom && inRoom.said, `the people button: not an answer in the room (${JSON.stringify(inRoom)})`);
+    console.log(`ask page engine: in the visitor's room: ${inRoom.head} ${inRoom.said}`);
+    await ev("document.getElementById('ask-answer').scrollIntoView(), true");
+    await shoot("room-answer-en-1440-light");
+    if (/^\d pickers? /.test(inRoom.head)) {
+      await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 240000);
+      await ev("document.getElementById('ask-race').scrollIntoView(), true");
+      await shoot("room-race-en-1440-light");
+    }
     // Stop while it runs: another unseen day, stopped after its first trial.
     await fresh();
     await choose(unseen["2023-01-13"]);

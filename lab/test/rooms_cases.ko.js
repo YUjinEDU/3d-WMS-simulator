@@ -7,5 +7,5 @@ module.exports = {
   unclear: /알 수 없습니다/,
   depends: /상품이 어디 있느냐에 달려 있습니다/,
   given: /상품은 지금 있는 그 자리에: /, // the first line with the shop's list (--where)
-  notWorth: /옮길 만한 차이가 아닙니다\. .*마침 어디 있느냐에 따라\.$/,
+  notWorth: /옮길 만한 차이가 아닙니다\. .*마침 어디 있느냐에 따라 .*걷습니다\.$/,
 };
