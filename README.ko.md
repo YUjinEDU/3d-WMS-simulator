@@ -36,8 +36,8 @@ published -->
 
 <!-- 그림: CI 아티팩트 "ask-page-screenshots"(room/candles-1440-*.png)에서 잘라냄. 화면 영상(npm run film:page)이 확정되면 이 자리에 들어갑니다. -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/room-dark.webp">
-  <img src="docs/img/readme/room-light.webp" alt="'우리 창고' 양식: 차고 안의 3.6 m 통로 4개와 선반 3단, 그리고 파일의 실제 피킹 한 바퀴를 그 안에 그린 평면도" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/room-dark-ko.webp">
+  <img src="docs/img/readme/room-light-ko.webp" alt="'우리 창고' 양식: 차고 안의 3.6 m 통로 4개와 선반 3단, 그리고 파일의 실제 피킹 한 바퀴를 그 안에 그린 평면도" width="100%">
 </picture>
 
 쇼핑몰이나 WMS에서 내려받은 CSV, 엑셀 파일을 화면에 놓고 창고를 알려 주세요. 통로 수, 통로 길이와 폭, 선반 단수, 한 사람이
@@ -46,9 +46,9 @@ published -->
 
 **무엇을 재나:** 숫자 일곱 개입니다. 줄자나 걸음으로 10분이면 됩니다. [내 창고 넣기](docs/your-warehouse.ko.md)
 
-<!-- room3d: 3D로 보는 우리 창고(product-race)가 selkie에 들어오고 CI가 초록이면 주석을 풉니다.
+<img align="right" width="240" src="docs/img/readme/room3d.webp" alt="위에서 내려다본 작은 창고의 3D 화면: 선반, 토트를 든 네 사람, 포장대의 두 사람. 양초 가게가 아니라 예시 창고입니다.">
+
 **그다음 3D로:** 답의 하루를 내가 그린 창고에서 그대로 재생합니다. 사람을 따라가거나, 통로를 걷거나, 위에서 내려다보세요.
-room3d -->
 
 <sub>그림 속 양초 가게는 지어낸 가게입니다. 크리스마스를 앞둔 닷새 동안 하루 주문 158~236건, 상품 65가지입니다. 파일은 <code>node src/ask/make/candles_csv.js candles.csv</code>로 만들 수 있습니다.</sub>
 
@@ -80,8 +80,8 @@ room3d -->
 아무렇게나 놓여 있다면, 잘 팔리는 상품을 포장대 옆 통로로 옮기기만 해도 걷는 시간이 하루 46분에서 24분으로 절반쯤 줄어듭니다.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark.webp">
-  <img src="docs/img/readme/whatif-light.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark-ko.webp">
+  <img src="docs/img/readme/whatif-light-ko.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림">
 </picture>
 
 ## 내 주문으로 해 보기
