@@ -25,7 +25,7 @@
 
 쇼핑몰이나 WMS에서 내려받은 주문 파일을 놓고 창고를 숫자 일곱 개로 그리면, 시뮬레이터가 우리 하루를 돌립니다. 몇 명이
 필요한지, 주문이 왜 늦는지, 선반을 옮기면 무엇이 달라지는지 알려 줍니다. 파일은 내 컴퓨터 밖으로 나가지 않습니다.
-[내 창고 넣기](docs/your-warehouse.ko.md)
+**[내 주문으로 해 보기](https://yujinedu.github.io/3d-WMS-simulator/ask/?lang=ko)** · [내 창고에서 무엇을 재면 되나](docs/your-warehouse.ko.md)
 
 <!-- 영상: npm run film:room3d(scripts/e2e/film_room3d.js). 방과 숫자는 docs/img/film/room3d.json에 있습니다. -->
 <img src="docs/img/film/room3d-ko.webp" alt="우리 창고의 세 장면: 3D에서 뒤따라가는 피커가 선반의 상자를 토트에 담고, 인원 화면에서 통로 수를 3에서 6으로 올리면 그림이 커지고, 같은 창고를 위에서 보면 답이 정한 인원이 일한다" width="100%">
