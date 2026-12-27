@@ -47,7 +47,8 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 
 1. A public page opens and shows a finished example without a click, on an ordinary laptop, with no server behind it.
 2. An unedited shop or WMS order export gives the People and Why answers in the browser in about a minute; with the
-   user's own room in the form it also gives the Shelves answer.
+   user's own room in the form it also gives the Shelves answer. (2026-12-27: the form and the People answer for the visitor's
+   own room are in, see [`your-warehouse.md`](your-warehouse.md); Shelves is the count of walking, its simulated half is not built.)
 3. The user describes their own rectangular warehouse in a short form (aisles, length, width, levels, cross aisles, where
    packing is), and every layout the form allows passes the movement gates. Plan and evidence:
    [`design/layout-study.md`](design/layout-study.md).
@@ -139,9 +140,9 @@ finer human animation.
 |---|---|---|
 | Orders | Shop exports are read unedited; problems are explained | csv, tsv, xlsx, returns, date styles and eight shop formats read; headers read by their parts and said; `lab/lib/orderDay.js` takes a day out of a file of months or years, and `people` and `why` use it; a row is one visit |
 | Data | Public order data for the example, for checking the model and for stress | 265 datasets in [one table](data/public-datasets.md); example that may be shipped: UCI Online Retail II (CC BY 4.0); the open sources go on |
-| Layout | Any rectangular warehouse, more than 8 pickers | the critical path; steps 0 and 1 done (the floor is one object), next the single-block pilot with totes |
+| Layout | Any rectangular warehouse, more than 8 pickers | the single block with totes is built: `people --room`, `rooms` and the page's form take 1 to 20 aisles of 2.4 to 30 m ([how an owner measures](your-warehouse.md)); two blocks, an L and packing elsewhere are refused with a reason |
 | Model check | Public comparison with a real pick log | done once, published with its disagreements |
-| Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout, with enough stock and no reach truck; Shelves is designed ([two rooms](design/two-rooms.md)) and waits for the tote pilot |
+| Answers | The three answers as functions, a command and a report | People (`node lab/cli.js people <file>`) and Why ([how](design/why-late.md), `node lab/cli.js why <file> --pickers 4 --deadline 16:00`) work on the original layout and, for People, on the visitor's own block (`--room`), with enough stock and no reach truck; Shelves is designed ([two rooms](design/two-rooms.md)): the count of walking is built (`rooms`), the simulated half is not |
 | Site | Runs without a server, no inherited demo code or keys | done: `dist/` alone is the page; MIT licence and NOTICE added; published after the merge into `main` (owner, 2026-12-27) |
 | Language | English first, Korean second | under way |
 | Screen | Drop a file, fill the form, read three answers, watch why | at `/` (the old `/ask/` forwards; the 3D page is `/3d/`): a dropped file is computed in the browser, equal to the command line down to the trial's end state; an unseen day took 14 s in Chrome on 4 CI cores. Next: the drop zone on the first screen, Korean for a dropped file, Firefox and Safari |
