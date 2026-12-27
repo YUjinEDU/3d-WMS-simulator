@@ -249,6 +249,21 @@ async function words(b, base) {
   console.log("words:", Object.entries(report).map(([tag, screens]) => tag + " " + Object.values(screens).reduce((n, r) => n + r.length, 0) + " cut or outside").join(", ") || "nothing cut", "->", dir);
 }
 
+// The people of the picture projected through the camera the page has, in px of the window, with the canvas and the card of the welcome (what the people's heads, hands and feet are at)
+const CROWD = `JSON.stringify((() => {
+  const w = window.__wms, cam = w.nav.activeCamera, box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+  cam.updateMatrixWorld();
+  const view = box(w.renderer.domElement), card = box(document.querySelector('.fw_welcome'));
+  const at = (a, y) => { const p = cam.position.clone().set(a.pos.x, y, a.pos.z).project(cam); return p.z > 1 || p.z < -1 ? null : { x: Math.round(view.left + (p.x + 1) / 2 * (view.right - view.left)), y: Math.round(view.top + (1 - p.y) / 2 * (view.bottom - view.top)) }; };
+  return { view, card, people: w.timeline.getAgents().filter((a) => (a.kind === 'picker' || a.kind === 'packer') && a.visible !== false && a.pos).map((a) => ({ id: a.id, head: at(a, 1.75), hands: at(a, 1.0), feet: at(a, 0) })) };
+})())`;
+// who is large in the free part of the picture: head and hands in the canvas and not under the card, a quarter of the canvas's height from head to feet
+function freeOf(c) {
+  const inView = (p) => p && p.x >= c.view.left && p.x <= c.view.right && p.y >= c.view.top && p.y <= c.view.bottom;
+  const underCard = (p) => p.x >= c.card.left && p.x <= c.card.right && p.y >= c.card.top && p.y <= c.card.bottom;
+  return c.people.filter((p) => p.head && p.hands && p.feet && inView(p.head) && inView(p.hands) && !underCard(p.head) && !underCard(p.hands) && (p.feet.y - p.head.y) >= 0.25 * (c.view.bottom - c.view.top));
+}
+
 // The front page, the simulator at /, as a visitor lands in it (the day running, the card): a picture in both languages at five widths (front/<lang>-<width>.png) and one fact each, which
 // fails the job: the header keeps its entries inside the window, on one row (the wordmark, "My orders", Enlarge on a phone too), with the name it should have at that width
 // (the whole name from 1280 px and from 800 to 1100 px, "3D WMS" between and below, the mark alone on a phone: docs/design/static-site.md).
@@ -263,6 +278,10 @@ async function front(b, base) {
     await ev("try { localStorage.clear() } catch (e) {}");
     await send("Page.navigate", { url: url.href });
     await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");
+    // the first picture, the moment the card is there (the day is the same for everybody up to here: ten minutes played), and the one three seconds later (the people have moved)
+    const first = JSON.parse(await ev(CROWD));
+    const f = await send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(path.join(dir, `first-${lang}-${width}.png`), Buffer.from(f.data, "base64"));
     await sleep(3000);
     const s = await send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(path.join(dir, `${lang}-${width}.png`), Buffer.from(s.data, "base64"));
@@ -273,18 +292,7 @@ async function front(b, base) {
         items: [...h.children].filter(shown).map((e) => ({ text: (e.innerText || e.textContent || e.tagName).trim().slice(0, 20), ...at(e) })),
         orders: shown(h.querySelector('[data-orders]')), enlarge: shown(h.querySelector('[data-view-all]')) };
     })())`));
-    // the first picture: somebody at work, head and hands, is in the part of it the card does not cover (the people's positions through the camera, not pixels)
-    const crowd = JSON.parse(await ev(`JSON.stringify((() => {
-      const w = window.__wms, cam = w.nav.activeCamera, box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
-      cam.updateMatrixWorld();
-      const view = box(w.renderer.domElement), card = box(document.querySelector('.fw_welcome'));
-      const at = (a, y) => { const p = cam.position.clone().set(a.pos.x, y, a.pos.z).project(cam); return p.z > 1 || p.z < -1 ? null : { x: Math.round(view.left + (p.x + 1) / 2 * (view.right - view.left)), y: Math.round(view.top + (1 - p.y) / 2 * (view.bottom - view.top)) }; };
-      return { view, card, people: w.timeline.getAgents().filter((a) => (a.kind === 'picker' || a.kind === 'packer') && a.visible !== false && a.pos).map((a) => ({ id: a.id, head: at(a, 1.75), hands: at(a, 1.0), feet: at(a, 0) })) };
-    })())`));
-    const inView = (p) => p && p.x >= crowd.view.left && p.x <= crowd.view.right && p.y >= crowd.view.top && p.y <= crowd.view.bottom;
-    const underCard = (p) => p.x >= crowd.card.left && p.x <= crowd.card.right && p.y >= crowd.card.top && p.y <= crowd.card.bottom;
-    const large = (p) => (p.feet.y - p.head.y) >= 0.25 * (crowd.view.bottom - crowd.view.top);
-    const free = crowd.people.filter((p) => p.head && p.hands && p.feet && inView(p.head) && inView(p.hands) && !underCard(p.head) && !underCard(p.hands) && large(p));
+    const crowd = JSON.parse(await ev(CROWD)), free = freeOf(crowd), freeFirst = freeOf(first);
     const whole = width >= 1280 || (width >= 800 && width <= 1100); // the tabs take the room between 1101 and 1279 px
     const want = whole ? (lang === "en" ? "3D WMS Simulator" : "3D WMS 시뮬레이터") : width > 480 ? "3D WMS" : "";
     const bad = [];
@@ -296,8 +304,10 @@ async function front(b, base) {
     if (seen.height > 60) bad.push(`the header is ${seen.height} px high: an entry is on a second row`);
     for (const it of seen.items) if (it.right > seen.window + 1 || it.left < -1) bad.push(`"${it.text}" is outside the window (${it.left}..${it.right})`);
     const portrait = crowd.view.right - crowd.view.left < crowd.view.bottom - crowd.view.top; // the canvas has a view of its own (src/core/openingView.js); a wide one keeps the view of the wide screen, listed in front.json
-    if (portrait && !free.length) bad.push(`nobody is large in the free part of the first picture (${crowd.people.length} people, the canvas ${Math.round(crowd.view.right - crowd.view.left)}x${Math.round(crowd.view.bottom - crowd.view.top)}, the card to y ${Math.round(crowd.card.bottom)})`);
-    rows.push({ lang, width, ...seen, portrait, crowd, free: free.map((p) => p.id), bad });
+    for (const [when, c, who] of [["the first picture", first, freeFirst], ["the picture three seconds later", crowd, free]]) {
+      if (portrait && !who.length) bad.push(`nobody is large in the free part of ${when} (${c.people.length} people, the canvas ${Math.round(c.view.right - c.view.left)}x${Math.round(c.view.bottom - c.view.top)}, the card to y ${Math.round(c.card.bottom)})`);
+    }
+    rows.push({ lang, width, ...seen, portrait, first, freeFirst: freeFirst.map((p) => p.id), crowd, free: free.map((p) => p.id), bad });
     for (const m of bad) problems.push(`${lang}-${width}: ${m}`);
   }
   problems.push(...await turned(b, base));
