@@ -61,7 +61,7 @@ const sum = (list) => ({ requests: list.length, bytes: list.reduce((a, e) => a +
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const cdp = await launch({ dir: OUT, windowSize: "1440,900" });
-  const { send, ev, waitFor } = cdp, results = [];
+  const { send, ev, waitFor } = cdp, results = [], sight = [];
   try {
     await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true });
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -93,13 +93,35 @@ const sum = (list) => ({ requests: list.length, bytes: list.reduce((a, e) => a +
         files: log.map((e) => ({ url: e.url, gzip: e.bytes, raw: e.raw })) });
       console.log(`${lang} ${key}: example in ${shown} ms (${shownLog.length} requests, ${kb(sum(shownLog).bytes)} kB), file: first trial ${first} ms (+${dropLog.length} requests, ${kb(sum(dropLog).bytes)} kB)`);
     }
+    // the 3D page: what a stranger's browser asks for until the first moving picture (the page marks it, wms:moving; words/Page.js), and what is the largest thing
+    for (const lang of ["en", "ko"]) for (const key of ["none", "4G", "slow"]) {
+      net = NETWORKS[key]; log = []; busyUntil = 0;
+      await send("Page.navigate", { url: "about:blank" }); await send("Network.clearBrowserCache");
+      const t0 = Date.now();
+      await send("Page.navigate", { url: `${origin}/3d/?lang=${lang}` });
+      await waitFor("performance.getEntriesByName('wms:moving').length > 0", 240000);
+      const moving = Date.now() - t0, movingLog = log.filter((e) => e.at <= t0 + moving);
+      const marks = JSON.parse(await ev("JSON.stringify(performance.getEntriesByType('mark').filter((m) => m.name.indexOf('wms:') === 0).map((m) => [m.name.slice(4), Math.round(m.startTime)]).concat(performance.getEntriesByType('paint').map((p) => [p.name, Math.round(p.startTime)])))"));
+      let quiet = Date.now(), seen = log.length;
+      while (Date.now() - quiet < 1000) { await sleep(100); if (log.length !== seen) { seen = log.length; quiet = Date.now(); } }
+      await send("Page.navigate", { url: "about:blank" });
+      sight.push({ lang, network: net.name, moving: { ms: moving, ...sum(movingLog) }, quiet: sum(log), marks,
+        files: movingLog.map((e) => ({ url: e.url, gzip: e.bytes, raw: e.raw })) });
+      console.log(`3D ${lang} ${key}: first moving picture in ${moving} ms (${movingLog.length} requests, ${kb(sum(movingLog).bytes)} kB), marks ${marks.map(([n, t]) => n + " " + t).join(", ")}`);
+    }
   } finally { await cdp.close(); server.close(); }
+  fs.writeFileSync(path.join(OUT, "first-sight-3d.json"), JSON.stringify(sight, null, 1));
   fs.writeFileSync(path.join(OUT, "first-visit.json"), JSON.stringify(results, null, 1));
   const row = (r) => `| ${r.lang} | ${r.network} | ${r.shown.requests} | ${kb(r.shown.bytes)} | ${r.shown.ms} | ${r.idle.requests} | ${kb(r.idle.bytes)} | ${r.drop.requests} | ${kb(r.drop.bytes)} | ${r.drop.busyMs} | ${r.drop.firstTrialMs} |`;
   const first = results.find((r) => r.lang === "en" && r.network === "none"), by = (key) => (e) => e[key];
   const md = ["| language | network | requests until the example shows | kB (gzip) | ms | requests until the page is quiet | kB | requests for a dropped file | kB | ms until the page reacts | ms until the first trial |", "|---|---|---|---|---|---|---|---|---|---|---|", ...results.map(row), "",
     "The largest files of the English visit, as sent (gzip for text):", "", "| file | sent kB | raw kB |", "|---|---|---|",
     ...first.files.slice().sort((a, b) => by("gzip")(b) - by("gzip")(a)).slice(0, 12).map((e) => `| ${e.url} | ${kb(e.gzip)} | ${kb(e.raw)} |`)].join("\n");
-  fs.writeFileSync(path.join(OUT, "first-visit.md"), md + "\n");
-  console.log("\n" + md);
+  const srow = (r) => `| ${r.lang} | ${r.network} | ${r.moving.requests} | ${kb(r.moving.bytes)} | ${r.moving.ms} | ${r.marks.map(([n, t]) => n + " " + t).join(", ")} |`;
+  const s1 = sight.find((r) => r.lang === "en" && r.network === "none");
+  const md3 = ["", "The 3D page, until the first moving picture:", "", "| language | network | requests | kB (gzip) | ms | marks (ms since the visit began) |", "|---|---|---|---|---|---|", ...sight.map(srow), "",
+    "The largest files of the English visit, as sent:", "", "| file | sent kB | raw kB |", "|---|---|---|",
+    ...s1.files.slice().sort((a, b) => b.gzip - a.gzip).slice(0, 10).map((e) => `| ${e.url} | ${kb(e.gzip)} | ${kb(e.raw)} |`)].join("\n");
+  fs.writeFileSync(path.join(OUT, "first-visit.md"), md + "\n" + md3 + "\n");
+  console.log("\n" + md + "\n" + md3);
 })().catch((e) => { console.error(e); process.exit(1); });

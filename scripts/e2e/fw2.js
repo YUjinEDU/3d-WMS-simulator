@@ -5,7 +5,7 @@ const { launch, sleep } = require("./cdp");
 const dir = path.resolve(process.argv[2] || path.join(__dirname, "out"));
 fs.mkdirSync(dir, { recursive: true });
 const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3041/");
-url.searchParams.set("debug", "1");
+url.searchParams.set("debug", "1"); url.searchParams.set("list", "1"); // it opens each of the four through the list
 const depot = process.argv[3] || "FOOTWEAR-CLASS-BASED";
 let cdp;
 (async () => {
@@ -667,7 +667,7 @@ let cdp;
   for (const strategy of ["RANDOM", "CLASS-BASED", "DEDICATED", "HYBRID"]) {
     const name = "FOOTWEAR-" + strategy;
     if (name === depot) continue;
-    await openDepot(url.origin + "/3d/?debug&test=" + strategy, name);
+    await openDepot(url.origin + "/3d/?debug&list&test=" + strategy, name);
     const result = await ev("[__wms.locs.length, __wms.stock.counts(), document.querySelector('.coverage').innerText]");
     console.log(name, result);
     require("node:assert/strict").equal(result[0], 2292);

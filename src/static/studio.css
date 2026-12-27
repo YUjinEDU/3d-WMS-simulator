@@ -587,3 +587,23 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
   .wm_terminal header { cursor:default; touch-action:auto; }
   .role_view .wm_terminal { bottom:0; }
 }
+
+/* The welcome (src/core/Page.js): what one sees, two ways on, and for reduced motion a large Play; the storage choice among the run settings */
+.footwear .fw_welcome { position:fixed; z-index:8; left:12px; top:calc(var(--top) + 46px); width:min(400px,calc(100vw - 24px)); box-sizing:border-box; padding:12px 38px 12px 14px; background:rgba(255,255,255,.95); border:1px solid var(--edge); border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,.18); font-size:14px; line-height:1.4; color:var(--ink); }
+.footwear .fw_welcome[hidden] { display:none; }
+.footwear .fw_welcome p { margin:0; }
+.footwear .fw_welcome .line { font-weight:650; font-size:15px; }
+.footwear .fw_welcome .note { margin-top:4px; font-size:12.5px; color:#565752; }
+.footwear .fw_welcome .go { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:10px; }
+.footwear .fw_welcome .primary { background:#ba410f; border-color:#ba410f; color:#fff; font-weight:600; padding:6px 12px; border-radius:4px; }
+.footwear .fw_welcome .primary:hover { background:#a13509; color:#fff; }
+.footwear .fw_welcome a { color:#a93a0c; font-weight:600; font-size:13px; text-underline-offset:3px; }
+.footwear .fw_welcome .close { position:absolute; top:4px; right:4px; width:30px; height:30px; padding:0; border:0; background:transparent; font-size:20px; line-height:1; border-radius:4px; color:#565752; }
+.footwear .fw_bigplay { position:fixed; z-index:8; left:calc((100vw - var(--right)) / 2); top:calc(var(--top) + (100vh - var(--top) - var(--sheet) - var(--foot)) / 2); transform:translate(-50%,-50%); padding:18px 34px; font-size:22px; font-weight:700; border-radius:40px; background:#ba410f; border:0; color:#fff; box-shadow:0 6px 24px rgba(0,0,0,.3); cursor:pointer; }
+.footwear .fw_bigplay:hover { background:#a13509; color:#fff; }
+.fw_control > label.fw_storage { grid-column:span 4; }
+@media(max-width:720px) {
+  .footwear .fw_welcome { padding:10px 34px 10px 12px; font-size:13px; }
+  .footwear .fw_welcome .line { font-size:14px; }
+  .footwear .fw_bigplay { padding:14px 28px; font-size:19px; }
+}

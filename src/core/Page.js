@@ -1,8 +1,11 @@
-// The page around the 3D scene: the list of warehouses, the loading cover, the legend of the opened one.
+// The page around the 3D scene: the opening of the warehouse (a visitor lands in it, moving), the list of warehouses for whoever asks for it, the loading cover, the legend of the opened one.
 // Everything is read from files next to the page (footwearLayout.js, waves.json); there is no server to ask.
+//   3d/                    the class-based warehouse opens and the day starts by itself (the welcome)
+//   3d/?depot=RANDOM       that warehouse (random, class-based, dedicated, hybrid, or FOOTWEAR-RANDOM), standing still at the start, as the experts and the checks have it
+//   3d/?list               the list of warehouses (an unknown name shows it too)
 import FootwearSimulator, { CLASS_COLORS } from "./FootwearSimulator";
 import { depotIds, loadFootwearLayout, FILES } from "./footwearLayout";
-import { t, shown } from "./words";
+import { t, shown, getLang } from "./words";
 import { signFonts } from "./words/dom";
 
 // label shown in the list, by depot id
@@ -12,6 +15,22 @@ const STORAGE_NAMES = new Map([
   ["FOOTWEAR-DEDICATED", t("page.storage.DEDICATED")],
   ["FOOTWEAR-HYBRID", t("page.storage.HYBRID")],
 ]);
+
+// The day a visitor lands in: ten minutes in (the pickers are in the aisles, the first orders are at the packing benches), five times faster than life.
+// The ten minutes are played before the first picture (Replay.update, as a Play of ten minutes: about a second on a phone, measured in docs/design/static-site.md).
+const DEFAULT_DEPOT = "FOOTWEAR-CLASS-BASED";
+const WARM_SECONDS = 600;
+const WELCOME_SPEED = 5;
+// the moments of the opening, for whoever measures it (scripts/e2e/first_visit.js reads them): performance.getEntriesByType("mark")
+const mark = (name) => { try { performance.mark("wms:" + name); } catch (e) { /* no marks: nothing to measure */ } };
+
+/** What the address asks for: { named: depot id or null, list: show the list }. An unknown name shows the list. */
+export function depotFromAddress(search) {
+  const p = new URLSearchParams(search), raw = (p.get("depot") || p.get("storage") || "").trim().toUpperCase();
+  if (!raw) return { named: null, list: p.has("list") };
+  const id = depotIds().find((d) => d === raw || d === "FOOTWEAR-" + raw);
+  return { named: id || null, list: p.has("list") || !id };
+}
 
 const byId = (id) => document.getElementById(id);
 const nextFrames = (n) => new Promise((resolve) => {
@@ -35,6 +54,7 @@ export default class Page {
     this.cover = byId("Loading");
     this.coverText = this.cover.querySelector("p");
     this.depotId = null;
+    this.startedAt = 0; // the sim second the visitor's own run began (after the minutes played for the welcome)
     this.simulator = null;
   }
 
@@ -68,6 +88,9 @@ export default class Page {
     search.oninput = narrow;
     byId("DepotClear").onclick = () => { search.value = ""; narrow(); };
     narrow();
+    const { named, list: wantList } = depotFromAddress(location.search);
+    if (wantList) { byId("FirstLoad")?.remove(); this.listScene.style.display = "flex"; return; }
+    this.open(named || DEFAULT_DEPOT, { welcome: !named });
   }
 
   setCover(on, text) {
@@ -75,8 +98,10 @@ export default class Page {
     if (text) this.coverText.textContent = text;
   }
 
-  async open(depotId) {
+  async open(depotId, { welcome = false } = {}) {
+    mark("open");
     this.listScene.style.display = "none";
+    byId("FirstLoad")?.remove();
     this.depotId = depotId;
     this.setCover(true);
     try {
@@ -86,6 +111,7 @@ export default class Page {
       const waves = fetch(FILES.waves);
       waves.catch(() => {});
       const layout = await this.load();
+      mark("layout");
       this.setCover(true, t("page.cover.waves"));
       const response = await waves;
       if (!response.ok) {
@@ -93,10 +119,12 @@ export default class Page {
         throw new Error(t("page.load.file", { name: FILES.waves, status: response.status }));
       }
       layout.meta.replay = await response.json();
+      mark("waves");
       this.setCover(true, t("page.cover.building"));
       await nextFrames(2); // let the browser paint the cover before the scene is built
       await signFonts(); // the signs are painted once, in the page's font
-      this.show(layout);
+      this.show(layout, { welcome });
+      mark("scene");
       this.setCover(true, t("page.cover.loading"));
     } catch (error) {
       console.error(error);
@@ -104,6 +132,7 @@ export default class Page {
       this.simScene.style.display = "none";
       this.simScene.classList.remove("footwear");
       this.listScene.style.display = "flex";
+      byId("FirstLoad")?.remove();
       alert(error && error.message ? shown(error.message) : t("page.load.failed"));
     } finally {
       this.setCover(false);
@@ -125,7 +154,7 @@ export default class Page {
     }
   }
 
-  show(layout) {
+  show(layout, { welcome = false } = {}) {
     this.simScene.classList.add("footwear");
     this.depotInfo.querySelector(".depot_id").textContent = this.depotId;
 
@@ -133,7 +162,12 @@ export default class Page {
     home.className = "fw_legend_toggle";
     home.textContent = t("page.list.label");
     home.onclick = () => {
-      if (!this.simulator?.sim?.tickCount || confirm(t("page.leave.confirm"))) location.reload();
+      if (!this.simulator?.sim?.tickCount || this.simulator.sim.simTime <= this.startedAt || confirm(t("page.leave.confirm"))) {
+        const to = new URL(location.href); // the list of warehouses is the address with ?list
+        to.searchParams.set("list", "1");
+        to.searchParams.delete("depot");
+        location.assign(to.href);
+      }
     };
     this.depotInfo.append(home);
 
@@ -168,6 +202,83 @@ export default class Page {
       })
     );
     this.simulator.init();
+    this.addStorageChoice();
+    if (welcome) this.welcome(layout);
+  }
+
+  // One choice among the four ways to store, in words, in the panel of the run settings (Tools on a phone): it opens the warehouse of that name, as the address does.
+  addStorageChoice() {
+    const control = this.simulator.timeline.panel.querySelector(".fw_control");
+    if (!control) return;
+    const label = document.createElement("label"), select = document.createElement("select");
+    label.className = "fw_storage";
+    select.setAttribute("data-storage", "");
+    select.setAttribute("aria-label", t("ws.storage"));
+    for (const id of depotIds()) {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = STORAGE_NAMES.get(id) || id;
+      option.selected = id === this.depotId;
+      select.append(option);
+    }
+    select.onchange = () => {
+      const run = this.simulator.sim;
+      if (run && run.simTime > this.startedAt + 600 && !confirm(t("ws.storage.confirm"))) { select.value = this.depotId; return; }
+      const to = new URL(location.href);
+      to.searchParams.set("depot", select.value);
+      to.searchParams.delete("list");
+      location.assign(to.href);
+    };
+    label.append(document.createTextNode(t("ws.storage")), select);
+    control.append(label);
+  }
+
+  // The welcome: the day has started when the picture comes (ten minutes played, then five times faster than life), the camera is at the packing benches, a note says what one sees.
+  // With reduced motion asked for, the same minute stands still with a large Play.
+  welcome(layout) {
+    const sim = this.simulator, timeline = sim.timeline, panel = timeline.panel;
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sim.goWelcome();
+    panel.querySelector("[data-play]").click(); // Play, as the visitor's own press (a recording holds it as that)
+    timeline.update(WARM_SECONDS);
+    this.startedAt = timeline.sim.simTime;
+    mark("warm");
+    const speed = panel.querySelector("[data-speed]");
+    speed.value = String(WELCOME_SPEED);
+    speed.dispatchEvent(new Event("change"));
+    if (reduced) { timeline.paused = true; timeline.display(); }
+    else { const first = timeline.sim.tickCount, wait = () => (timeline.sim.tickCount > first ? mark("moving") : requestAnimationFrame(wait)); requestAnimationFrame(wait); }
+    sim.hoverDirty = true;
+    this.introCard(layout, reduced);
+  }
+
+  introCard(layout, reduced) {
+    const sim = this.simulator, timeline = sim.timeline, waves = layout.meta.replay.waves;
+    const day = ((waves[0] || [])[1] || "").slice(0, 10), orders = new Set();
+    if (day) for (const wave of waves) { if (wave[1].slice(0, 10) !== day) break; for (const order of wave[3]) orders.add(order[0]); }
+    const date = day ? new Date(day + "T00:00:00Z").toLocaleDateString(getLang() === "ko" ? "ko-KR" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "";
+    const card = document.createElement("aside"), close = document.createElement("button"), line = document.createElement("p"), note = document.createElement("p"), go = document.createElement("p");
+    card.className = "fw_welcome";
+    card.setAttribute("aria-label", t("welcome.label"));
+    close.className = "close"; close.textContent = "×"; close.setAttribute("aria-label", t("welcome.close"));
+    line.className = "line";
+    line.textContent = t("welcome.line", { date, pickers: timeline.pickerCount, packers: timeline.packStationCount, orders: orders.size.toLocaleString(getLang() === "ko" ? "ko-KR" : "en-US") });
+    note.className = "note"; note.textContent = reduced ? t("welcome.still") : t("welcome.note");
+    const follow = document.createElement("button"), ask = document.createElement("a");
+    follow.className = "primary"; follow.setAttribute("data-follow", ""); follow.textContent = t("welcome.follow");
+    ask.href = "./"; ask.textContent = t("welcome.ask");
+    go.className = "go"; go.append(follow, ask);
+    card.append(close, line, note, go);
+    this.simScene.append(card);
+    const hide = () => { card.hidden = true; };
+    close.onclick = hide;
+    follow.onclick = () => { sim.cycleFollowAgent(); hide(); };
+    if (reduced) {
+      const big = document.createElement("button"), play = timeline.panel.querySelector("[data-play]");
+      big.className = "fw_bigplay"; big.textContent = "▶ " + t("ws.play");
+      big.onclick = () => { play.click(); big.remove(); };
+      this.simScene.append(big);
+    }
   }
 
   // the colour and view switches, the data note and the coverage of the pick lines
