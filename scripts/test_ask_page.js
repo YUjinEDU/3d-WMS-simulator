@@ -92,7 +92,14 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
   for (const n of ["unfinished", "untrusted"]) ok(models[`en:${n}`].tone === "bad", `${n}: bad tone`);
   ok(models["en:untrusted"].chart === null, "untrusted: no times drawn");
-  ok(models["en:partial"].headline === null && models["en:partial"].chart && models["en:partial"].actions[0] === "cancel" && models["en:partial"].progress.crews === EN.noneDone && models["en:partial"].chart.rows.filter((r) => r.kind === "scout").length === 4, "partial: the crews found so far (one try each), no sentence yet, offers stop");
+  ok(models["en:partial"].headline === null && models["en:partial"].chart && models["en:partial"].actions[0] === "cancel" && models["en:partial"].progress.crews === EN.firstResults && models["en:partial"].chart.rows.filter((r) => r.kind === "scout").length === 4, "partial: the crews found so far (one try each, said so), no sentence yet, offers stop");
+  // While it runs nothing is final: a crew without a try is "not yet", and tries already in are first results, not "none done".
+  for (const W of [EN, KO]) {
+    const m = models[`${W.lang}:running-rows`], early = Content.contentOf({ kind: "running", label: "yours", fileName: "x", done: 6, answer: { estimate: null, rounds: [{ role: null, day: null, decision: { ...SAVED.example.decision, shown: null, rows: SAVED.example.decision.rows.filter((r) => r.pickers >= 3).map((r) => ({ ...r, complete: false, tried: 1 })) } }] } }, W);
+    ok(early.progress.crews === W.firstResults && early.chart.rows.filter((r) => r.kind === "not").every((r) => r.note === W.notYet), `${W.lang} running: first results, the crews not run "not yet" (${early.progress.crews})`);
+    ok(m.chart.rows.filter((r) => r.kind === "not").every((r) => r.note === W.notYet), `${W.lang} running with rows: no crew is "not simulated" while it runs`);
+  }
+  ok(models["en:example"].chart.rows.every((r) => r.note !== EN.notYet), "a final answer says not simulated, never not yet");
   ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", answer: SAVED.atmost }, EN).notice === EN.soFar, "a sentence that arrives before the end is marked as not final");
   ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 2.", "running with rows: chart, no sentence");
   ok(models["en:days"].days.options.length === 3 && models["en:days"].days.options.find((o) => o.selected).value === "2023-01-12", "days: three to choose, busiest chosen");

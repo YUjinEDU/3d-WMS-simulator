@@ -42,7 +42,7 @@
    * Charts, one per decision, on one scale: rows per crew size from 1 to the largest, in clock minutes (minutes since the first
    * pick trip when the file has no clock), so two days of one file are read against the same ticks. list: [{ decision, title }].
    */
-  function chartsOf(list, W) {
+  function chartsOf(list, W, running) { // running: the search goes on, so a crew without a try has not had its turn yet
     const charts = [], values = [];
     let timed = false;
     for (const { decision: d, title } of list) {
@@ -51,7 +51,7 @@
       const byCrew = new Map((d.rows || []).map((r) => [r.pickers, r])), hi = Math.max(8, ...byCrew.keys()), rows = [];
       for (let n = 1; n <= hi; n++) {
         const r = byCrew.get(n), p = r && r.packed;
-        if (!r || !p || d.mode === "untrusted") { rows.push({ pickers: n, label: W.pickers(n), kind: "not", note: r && !p ? W.failed : W.notSimulated, title: `${W.pickers(n)}: ${r && !p ? W.failed : W.notSimulated}` }); continue; }
+        if (!r || !p || d.mode === "untrusted") { const note = r && !p ? W.failed : running ? W.notYet : W.notSimulated; rows.push({ pickers: n, label: W.pickers(n), kind: "not", note, title: `${W.pickers(n)}: ${note}` }); continue; }
         rows.push({ pickers: n, label: W.pickers(n), kind: !r.ok ? "failed" : r.tried === 1 ? "scout" : "done", mean: o + p.mean, min: o + p.min, max: o + p.max, chosen: d.shown === n });
       }
       const drawn = rows.filter((r) => r.kind !== "not");
@@ -79,7 +79,7 @@
       return { title: c.title, key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
     });
   }
-  const chartOf = (answer, W) => chartsOf([{ decision: answer.decision, title: W.chartTitle }], W)[0];
+  const chartOf = (answer, W, running) => chartsOf([{ decision: answer.decision, title: W.chartTitle }], W, running)[0];
 
   // The fields a visitor can name, in the reader's order (lab/lib/columns.js); order and product are needed, the rest help.
   const FIELDS = ["order", "sku", "size", "qty", "time"];
@@ -137,11 +137,12 @@
     const progressText = [W.running, state.done ? W.progress(state.done) : ""].filter(Boolean).join(" ");
     // The engine's partial is { estimate, rounds: [{ role, day, decision }] }; the stand-in's is one { decision }.
     const roundsOf = (p) => (!p ? [] : p.rounds ? p.rounds : p.decision ? [p] : []);
-    const crewsDone = (answer) => { const last = roundsOf(answer).at(-1), c = ((last && last.decision.rows) || []).filter((r) => r.complete).map((r) => r.pickers); return c.length ? W.crewsDone(c.join(", ")) : W.noneDone; };
+    // Crews with every try done; before any, tries already in are first results (one try each), not nothing.
+    const crewsDone = (answer) => { const last = roundsOf(answer).at(-1), rows = (last && last.decision.rows) || [], c = rows.filter((r) => r.complete).map((r) => r.pickers); return c.length ? W.crewsDone(c.join(", ")) : rows.some((r) => r.packed) ? W.firstResults : W.noneDone; };
     if (state.kind === "running" && !(state.answer && (state.answer.words || state.answer.answer))) {
       // Rows so far, and no sentence yet: the answer is worded when the search ends. One chart per day, on one scale.
       const rounds = roundsOf(state.answer), e = state.answer && state.answer.estimate;
-      const charts = chartsOf(rounds.map((r) => ({ decision: r.decision, title: r.role && rounds.length > 1 ? W.partTitle(r.role, String(r.day)) : W.chartTitle })), W).filter(Boolean);
+      const charts = chartsOf(rounds.map((r) => ({ decision: r.decision, title: r.role && rounds.length > 1 ? W.partTitle(r.role, String(r.day)) : W.chartTitle })), W, true).filter(Boolean);
       return { ...base, tone: "busy", label, chart: charts[0] || null, charts: charts.length > 1 ? charts : null, actions: ["cancel"], status: W.running,
         progress: { text: progressText, crews: crewsDone(state.answer), estimate: e ? W.estimate(W.seconds(e.lowSec), W.seconds(e.highSec), e.rows, e.jobs) : null, background: e ? W.background : null } };
     }
@@ -167,7 +168,7 @@
     }
     const d = answer.decision, [headline, rest] = firstSentence(words.answer);
     const out = { ...base, ...done, tone: toneOf(d), headline, rest, limit: words.limit || null,
-      notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W),
+      notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W, partial),
       // behind a closed <details>: its summary says what it is, so the caption is for screen readers only
       table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note, closed: true },
       assumed: words.assumptions, problems: words.problems.length ? words.problems : null, days: daysOf(answer, W, false) };
