@@ -6,7 +6,7 @@
 // engine would give decide() on the trials so far; see docs/design/screen.md).
 (function (root, make) {
   if (typeof module === "object" && module.exports) module.exports = make;
-  else root.AskStandIn = make(root.fetch.bind(root), root.AskContent.textKey);
+  else { const here = (root.document && root.document.currentScript && root.document.currentScript.src) || root.location.href; root.AskStandIn = make((u) => root.fetch(new URL(u, here).href), root.AskContent.textKey); } // answers/ beside this script
 })(this, function (load, textKey, wait) {
   "use strict";
   wait = wait || ((ms, signal) => new Promise((resolve, reject) => {

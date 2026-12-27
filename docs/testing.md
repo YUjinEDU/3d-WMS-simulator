@@ -1,5 +1,17 @@
 # Testing
 
+Which command (moved here from the front page on 2026-12-27; the full list is in `../CLAUDE.md`):
+
+| Command | What it checks |
+|---|---|
+| `npm run check` | Type check of `scenario.js`, doc links, camera clearance, layouts, the answer page, 2 golden runs, build, static site |
+| `npm run test:session` | Replay, role views, disruptions, work rules, findings, packing flows, yard, shipment trace, autonomous movement, PDA scan, line visit, break rule |
+| `npm run test:gates` | Dispatch policy, floor and layouts, collision gate, quick liveness, walking, movement fuzz, field-mode settings (no bash; CI runs it) |
+| `npm test` | All 11 golden runs byte-identical, build, headless verification (fast gate, about 3 min) |
+| `npm run test:full` | Slow gate before a merge: full liveness sweep, mutation runner, browser checks (about 20 min) |
+| `npm run test:lab` | The room count (`lab/test/test_room_count.js`: hand cases, the engine's route, published formulas, planted errors; about 5 s), then the lab: CLI, Python, MCP, the people and why tools |
+| `npm run test:docs` | Every relative link and `docs/` path in `README.md` and `docs/` resolves |
+
 Two gates (2026-12-16):
 
 - **Fast gate**, `npm test`: `test_golden.js`, then `scripts/verify.sh` (build and every headless check, each costly one
@@ -107,6 +119,7 @@ itself is about 18% cheaper after the object-shape work (`docs/architecture.md`,
 | webpack build | 29 / 7 | 28 / 7 | – | Browser bundle builds | Keep |
 | `check_doc_links.js` | 0.1 / 0.1 | 0.1 / 0.1 | – | Broken doc links and paths | Keep |
 | `test_footwear_layout.js` | – / 1 | – / 1 | – | The layout the engine receives differs from what `/api/GetLayout` of the removed server sent (the reshaping is `footwearLayout.js`) (SHA-256 per strategy, `golden/footwear_layout_api.json`) | Keep; in `npm run check` |
+| `test_words.js` | – / 0.5 | – / 0.5 | – | A key in one language and not the other, a different `{placeholder}`, Korean text under `src/` outside `words/ko.js` (comments and the model files excepted), a `t("key")` that does not exist or is called with other values than its message takes, `index.html` out of step with `en.js`, a wrong plural or language choice (`design/languages.md`) | Keep; in `npm run check` |
 | `test_static_site.js` | – / 1 | – / 1 | – | A file the page asks for is missing from `dist/` at the root or under a sub-path, a root-absolute address, a request to an API, a trigger on the Pages workflow other than by hand (`design/static-site.md`) | Keep; in `npm run check`, after the build |
 | `validate_dataset.js` | 2.8 / 2.7 | 2.8 / 2.6 | – | Dataset invariants (`sim/dataset-findings.md`) | Keep |
 | `test_rng_streams.js` | 0.1 / 0.2 | 0.1 / 0.2 | – | Stream algebra | Keep |

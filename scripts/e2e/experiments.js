@@ -6,7 +6,7 @@ const {reproduce} = require("../session");
 const {recompute} = require("../findings");
 (async()=>{
   const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
-  url.searchParams.set("debug","1");
+  url.searchParams.set("debug","1"); url.searchParams.set("lang","ko"); // these checks read Korean text
   const errors = [], b = await launch({bundleOrigin:url.origin, dir:process.env.SHOT_DIR, windowSize:"1366,900",
     onEvent:m=>{ if(m.method==="Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); }});
   const {send,ev,waitFor} = b, size=(width,height)=>send("Emulation.setDeviceMetricsOverride",{width,height,mobile:false,deviceScaleFactor:1});

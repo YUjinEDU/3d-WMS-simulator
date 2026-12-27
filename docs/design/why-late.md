@@ -1,6 +1,6 @@
 # Why are we late? How the answer is made, and what it says on the sample files
 
-The third answer of [`product.md`](../product.md): `node lab/cli.js why orders.csv --pickers 4 --deadline 16:00`.
+The "why are we late" answer of [`product.md`](../product.md): `node lab/cli.js why orders.csv --pickers 4 --deadline 16:00`.
 Code: `lab/lib/orderClock.js` (each order's stages, an observer of the lab's run), `lab/lib/why.js` (late, causes,
 decision; pure), `lab/lib/whyWords.js` (every sentence), `lab/tools/why.js` (the thin tool). Use: [`lab/README.md`](../../lab/README.md).
 
@@ -97,7 +97,7 @@ are gone now; answers with both changes, before and after: `docs/design/unpacked
   - Cause, in `lab/lib/crew.js` `limitOf`: the "arrivals" test compares the 3-try mean of the chosen crew (11:18) with
     the 8-picker crew, which was only tried on seed 1 ("finding the way", 11:07). The 11 min difference is under the
     13 min "little", so the bad try vanishes in the mean.
-  - Fix, for the people worker's files: test arrivals try by try against the same seeds, or say "on 2 of 3 tries".
+  - Fix, in the people answer's files: test arrivals try by try against the same seeds, or say "on 2 of 3 tries".
 
 ## What the engine does not record (asked for, not changed: `src/core/sim` is untouched)
 

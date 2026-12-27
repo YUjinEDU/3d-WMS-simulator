@@ -43,8 +43,8 @@ const server = http.createServer((req, res) => {
 });
 
 const WIDTHS = [360, 768, 1440], SCHEMES = ["light", "dark"];
-const EVERYWHERE = ["example", "late", "partial", "refused", "columns", "days", "atmost", "error"];
-const NARROW_ONLY = ["deadline", "impossible", "unfinished", "untrusted", "stuck", "reading", "running", "unavailable", "cancelled"];
+const EVERYWHERE = ["example", "late", "partial", "refused", "columns", "days", "week", "ask", "atmost", "error"];
+const NARROW_ONLY = ["twodays", "skipped", "deadline", "impossible", "unfinished", "untrusted", "stuck", "reading", "running", "unavailable", "cancelled"];
 
 if (SERVE) server.listen(Number(process.env.PORT || 3042), "127.0.0.1", () => console.log(`http://localhost:${server.address().port}/ask/`));
 else (async () => {
@@ -99,6 +99,9 @@ else (async () => {
       // The answer box ends where its text ends (padding aside).
       const empty = await ev("(() => { const a = document.querySelector('.answer'); return Math.round(a.getBoundingClientRect().bottom - Math.max(...[...a.querySelectorAll('*')].map((e) => e.getBoundingClientRect().bottom))); })()");
       if (empty > 40) wrong.push(`${label}: ${empty} px of nothing at the end of the answer box`);
+      // A table of three columns or fewer (the why table) fits the screen; only the wide crew table may scroll sideways.
+      const scrolls = await ev("[...document.querySelectorAll('.tablewrap')].filter((w) => w.offsetParent && w.querySelector('tr').children.length <= 3 && w.scrollWidth > w.clientWidth + 1).length");
+      if (scrolls) wrong.push(`${label}: ${scrolls} narrow table(s) scroll sideways`);
       const unlabelled = await ev("[...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter((e) => !e.labels || !e.labels.length).map((e) => e.id).join(',')");
       assert.equal(unlabelled, "", `${label}: fields without a label: ${unlabelled}`);
       assert.deepEqual(errors, [], `${label}: console or CSP errors`);
@@ -112,6 +115,34 @@ else (async () => {
       }
     }
     assert.deepEqual(wrong, [], "layout");
+    // The visitor's own file is on the first screen: at 1440x900 the answer, the chart and the drop zone are all in view;
+    // on a phone the drop zone comes right after the chart (only the end of the answer box between them).
+    const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
+    for (const lang of ["en", "ko"]) {
+      await open(`?lang=${lang}`, 1440, "light");
+      const at = JSON.parse(await ev(where));
+      console.log(`ask page, 1440x900 ${lang}: headline ${at.head.top}-${at.head.bottom}, chart ${at.chart.top}-${at.chart.bottom}, drop zone ${at.drop.top}-${at.drop.bottom} px`);
+      for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
+      await open(`?lang=${lang}`, 360, "light");
+      const phone = JSON.parse(await ev(where));
+      console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, drop zone starts at ${phone.drop.top} px`);
+      assert.ok(phone.drop.top > phone.chart.bottom && phone.drop.top - phone.chart.bottom < 320, `360 px ${lang}: the drop zone is not right after the chart (chart ends ${phone.chart.bottom}, drop at ${phone.drop.top})`);
+    }
+    // A file of several days (a real week of the dataset): the headline, the first day's chart and the drop zone on the first
+    // screen at 1440x900; where the second day's chart ends is reported.
+    const weekAt = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer .part figure.chart'], ['drop', '#ask-drop']].map(([k, s]) => { const r = document.querySelector(s).getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
+    for (const lang of ["en", "ko"]) {
+      await open(`?state=week&lang=${lang}`, 1440, "light");
+      const at = JSON.parse(await ev(weekAt)), second = await ev("(() => { const c = document.querySelectorAll('#ask-answer .part figure.chart'); return c.length === 2 ? Math.round(c[1].getBoundingClientRect().bottom + scrollY) : -1; })()");
+      console.log(`ask page, several days, 1440x900 ${lang}: headline ${at.head.top}-${at.head.bottom}, first chart ${at.chart.top}-${at.chart.bottom}, second chart ends ${second}, drop zone ${at.drop.top}-${at.drop.bottom} px`);
+      assert.ok(second > 0, `several days ${lang}: not two charts`);
+      for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `several days, 1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
+    }
+    // What was read, with the form to correct it opened on what was read.
+    await open("?lang=en", 1440, "light");
+    await ev("document.querySelector('#ask-answer .reading details').open = true");
+    assert.equal(await ev("[...document.querySelectorAll('#ask-answer .reading select')].map((s) => s.selectedOptions[0].textContent).join(',')"), "order_id,sku,size,qty,order_time", "the column form does not open on what was read");
+    await shoot("reading-fix-en-1440-light");
     // The example opens without a click, and its answer is the saved one.
     await open("?lang=en", 1440, "light");
     assert.match(await ev("document.getElementById('ask-head').textContent"), /^3 pickers are enough: the last order is packed at 12:20/);
@@ -131,8 +162,10 @@ else (async () => {
     };
     assert.equal(await ev("!!window.AskEngine"), true, "the page has no engine (dist/ask/engine.js did not load)");
     // When the first trial ends and when the answer comes, as the page's engine sees them (its onProgress and its promise).
-    await ev(`(() => { const e = window.AskEngine, ask = e.ask; e.ask = (f, o, p) => { const t = window.__timing = { start: performance.now(), first: null, final: null, trials: 0 };
-      return ask(f, o, (d, x) => { if (d > 0 && t.first === null) t.first = performance.now(); t.trials = d; if (p) p(d, x); }).then((a) => { t.final = performance.now(); window.__answer = a; return a; }); }; return true; })()`);
+    await ev(`(() => { const e = window.AskEngine, ask = e.ask; e.ask = (f, o, p) => { const t = window.__timing = { start: performance.now(), first: null, final: null, trials: 0, estimate: null, firstRound: null };
+      return ask(f, o, (d, x) => { if (d > 0 && t.first === null) t.first = performance.now(); t.trials = d;
+        if (x && x.estimate && t.estimate === null) t.estimate = { ...x.estimate, at: performance.now() };
+        if (x && x.rounds && x.rounds.length && t.firstRound === null) t.firstRound = performance.now(); if (p) p(d, x); }).then((a) => { t.final = performance.now(); window.__answer = a; return a; }); }; return true; })()`);
     // Each file starts with no timing, so a wait cannot be met by the run before it.
     const fresh = () => ev("(window.__timing = null, window.__answer = null, true)");
     const done = "window.__timing && window.__timing.final !== null || /^(Error|This file|Something)/.test(document.getElementById('ask-head').textContent)";
@@ -155,10 +188,15 @@ else (async () => {
     await ev("document.getElementById('ask-deadline').value = ''");
     await fresh();
     await choose(unseen["2023-01-16"]);
+    // While it runs: the estimate is said, and the first round's crews are drawn before the answer.
+    await waitFor("!!document.querySelector('.answer.busy .progress .hint') || " + done, 60000);
+    await waitFor("!!document.querySelector('.answer.busy figure.chart') || " + done, 360000);
+    if (await ev("!!document.querySelector('.answer.busy figure.chart')")) await shoot("unseen-running-en-1440-light");
     await waitFor(done, 360000);
     const head = await ev("document.getElementById('ask-head').textContent");
     assert.match(head, /^\d pickers? (is|are) enough|^No crew/, `a day the page has never seen: ${head}`);
     await shoot("unseen-final-en-1440-light");
+    assert.ok(await ev("window.__timing.estimate !== null && window.__timing.firstRound !== null && window.__timing.firstRound < window.__timing.final"), "while it ran: no estimate, or no crews before the answer");
     const timing = JSON.parse(await ev("JSON.stringify(window.__timing)")), about = JSON.parse(await ev("JSON.stringify(window.AskEngine.about())"));
     const memory = await ev(`(async () => {
       const main = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 2 ** 20) : null;
@@ -166,7 +204,8 @@ else (async () => {
       const all = await Promise.race([performance.measureUserAgentSpecificMemory(), new Promise((r) => setTimeout(() => r(null), 30000))]);
       return JSON.stringify({ mainHeapMB: main, allMB: all && Math.round(all.bytes / 2 ** 20), parts: all && all.breakdown.filter((b) => b.bytes).length });
     })()`);
-    const report = { day: "2023-01-16", answer: head, firstTrialSec: +((timing.first - timing.start) / 1000).toFixed(1), answerSec: +((timing.final - timing.start) / 1000).toFixed(1),
+    const report = { day: "2023-01-16", answer: head, firstTrialSec: +((timing.first - timing.start) / 1000).toFixed(1), firstRoundSec: timing.firstRound && +((timing.firstRound - timing.start) / 1000).toFixed(1),
+      answerSec: +((timing.final - timing.start) / 1000).toFixed(1), estimate: timing.estimate && { rows: timing.estimate.rows, jobs: timing.estimate.jobs, lowSec: timing.estimate.lowSec, highSec: timing.estimate.highSec },
       trials: timing.trials, workers: about.workers, jobs: about.jobs, cores: await ev("navigator.hardwareConcurrency"), memory: JSON.parse(memory), lateRun: JSON.parse(late),
       note: "the runner's time, not a visitor's: CI cores, load and headless Chrome; memory read after the answer, not the peak" };
     fs.writeFileSync(path.join(dir, "engine-timing.json"), JSON.stringify(report, null, 1));

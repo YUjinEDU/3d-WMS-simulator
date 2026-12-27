@@ -11,7 +11,7 @@ let cdp;
 (async () => {
   let logs = [];
   const errors = [];
-  cdp = await launch({ dir, bundleOrigin: url.origin, onEvent: (d, { send }) => {
+  cdp = await launch({ dir, bundleOrigin: url.origin, dialogs: false, onEvent: (d, { send }) => {
     if (d.method === "Log.entryAdded") {
       const { level, text, url: resource } = d.params.entry;
       // Chromium probes the default icon and reports readback stalls under SwiftShader.

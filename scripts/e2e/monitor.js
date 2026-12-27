@@ -5,7 +5,7 @@ const {launch} = require("./cdp");
 
 async function run() {
   const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
-  url.searchParams.set("debug","1");
+  url.searchParams.set("debug","1"); url.searchParams.set("lang","ko"); // these checks read Korean text
   const errors = [];
   const b = await launch({bundleOrigin:url.origin, windowSize:"1366,900",
     hardware:process.env.HARDWARE==="1",

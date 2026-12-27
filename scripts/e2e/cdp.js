@@ -20,7 +20,8 @@ async function verifyBundle(origin) {
 
 // Options: dir (screenshot folder), windowSize ("W,H"), bundleOrigin (verify dist/app.js
 // served there), onEvent(d, cdp) (called for every CDP message, after pending replies).
-async function launch({ dir, windowSize = "1400,900", bundleOrigin, onEvent, hardware = false } = {}) {
+// dialogs (default true): the page's alert/confirm is logged and accepted, so a script cannot hang on it.
+async function launch({ dir, windowSize = "1400,900", bundleOrigin, onEvent, hardware = false, dialogs = true } = {}) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "cdp-"));
   const requestedPort = Number(process.env.CDP_PORT || 0);
   const chrome = spawn(process.env.CHROME_PATH || "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
@@ -115,6 +116,11 @@ async function launch({ dir, windowSize = "1400,900", bundleOrigin, onEvent, har
       }
       if (d.method === "Inspector.targetCrashed") failPending("Chrome renderer crashed");
       if (onEvent) onEvent(d, cdp);
+      // a window.alert or confirm of the page stops every later call until somebody answers it: say what it said, and accept it (dialogs: false when the script answers itself)
+      if (dialogs && d.method === "Page.javascriptDialogOpening") {
+        console.error("DIALOG (" + d.params.type + "): " + d.params.message);
+        send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
+      }
     };
     await send("Log.enable"); await send("Runtime.enable"); await send("Page.enable");
     await send("Inspector.enable");

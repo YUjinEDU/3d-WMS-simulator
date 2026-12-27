@@ -1,7 +1,6 @@
 "use strict";
-// The Korean table for lab/lib/crewWords.js: the same keys as its EN table (scripts/test_ask_page.js checks), so that
-// render(decision, ctx, "ko") words the people answer in Korean. Not loaded by the page: the engine words the answer.
-// Patch for lab/: move this file to lab/lib/crewWords.ko.js and register it there (LANGS.ko = require("./crewWords.ko")).
+// The Korean table for crewWords.js (registered there as LANGS.ko): the same keys as its EN table (lab/test/test_lab.js checks), so that
+// render(decision, ctx, "ko") words the people answer in Korean. The answer page gets it inside its engine bundle.
 const clock = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 const where = (hi) => (hi < 8 ? "지정한 범위의" : "이 모델로 시뮬레이션할 수 있는");
 const crew = {
@@ -96,7 +95,7 @@ const crew = {
   stations: "포장 인원이 2명 이상이면 절반은 웹 주문(3줄까지, 택배 상자)을, 절반은 매장 주문(카톤)을 포장합니다. 할 일이 없는 사람은 반대편에 주문 4건이 기다리면 그쪽을 돕습니다. 1명이면 둘 다 포장합니다.",
   shortSeen: (pct) => `피킹의 ${pct}%는 여전히 재고를 찾지 못했습니다(피킹 위치가 없는 SKU). 이 피킹은 끝난 것으로 세므로, 완료가 그만큼 이릅니다.`,
   triesNote: (n) => `인원마다 운을 바꿔(걷는 속도, 끼어드는 일) ${n}번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.`,
-  day: (used, by, list) => `파일에 ${list.length}일의 주문이 있습니다(${list.map((d) => `${d.day}: ${d.lines}켤레`).join(", ")}). 이 답은 ${used}에 대한 것으로, ${by === "busiest" ? "가장 바쁜 날입니다. 다른 날은 day로 고르세요" : "고른 날입니다"}.`,
+  day: (used, by, list) => `파일에 ${list.length}일의 주문이 있습니다(${list.map((d) => `${d.day}: ${d.lines}켤레`).join(", ")}). 이 답은 ${used}에 대한 것으로, ${({ busiest: "가장 바쁜 날입니다. 다른 날은 day로 고르세요", normal: "평소 하루, 켤레 수로 가운데인 날입니다. 다른 날은 day로 고르세요", largest: "이 도구가 시뮬레이션할 수 있는 가장 바쁜 날입니다(더 바쁜 날은 하루에 받을 수 있는 양을 넘습니다). 다른 날은 day로 고르세요" })[by] ?? "고른 날입니다"}.`,
   ruleLittle: (little, given) => (given ? `"효과가 작다"는 한 명을 더 두어도 완료가 ${little}보다 덜 앞당겨진다는 뜻입니다(지정한 값).` : `"효과가 작다"는 한 명을 더 두어도 완료가 ${little}보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.`),
   stoppedEarly: "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다.",
 };

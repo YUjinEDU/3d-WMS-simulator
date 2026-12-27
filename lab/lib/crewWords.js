@@ -114,7 +114,7 @@ const EN = {
   ruleLittle: (little, given) => given ? `"Saves little" means one more picker brings the finish less than ${little} earlier (your setting).` : `"Saves little" means one more picker brings the finish less than ${little} earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.`,
   stoppedEarly: "Crew sizes that clearly could not be the answer were not simulated.",
 };
-const LANGS = { en: EN };
+const LANGS = { en: EN, ko: require("./crewWords.ko") };
 const words = (lang = "en") => ({ ...EN, ...(LANGS[lang] || {}) });
 
 /** decision from crew.decide; ctx: what the tool knows about the file and the question. Returns { answer, limit, table, assumptions, problems }. */

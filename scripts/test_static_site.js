@@ -145,18 +145,18 @@ async function checkSite(prefix) {
 
 // The pages a visitor can open, as folders of dist/: the 3D page at the root and the answer page.
 const PAGES = ["", "ask/"];
-// answers/<name>.json for every answer, and the examples: page.js puts these names together, so no scan finds them.
+// answers/<name>.json for every answer, the examples, and the words of each language (page.js loads words.<lang>.js itself):
+// page.js puts these names together, so no scan finds them.
 const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filter((f) => f.endsWith(".json")).map((f) => "ask/answers/" + f)
-  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f));
+  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f), ["ask/words.en.js", "ask/words.ko.js"]);
 
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
 const ENGINE_BUNDLES = ["ask/engine.js", "ask/trial.js"];
-const ENGINE_NAMES = new Set([
-  // the answer page's engine (ask/engine.js, ask/trial.js) is the lab's own code: lab/lib/engine.js lists the files that shape
-  // a run (SHAPING, hashed at build time, never read by the page), and these are names in its messages, not addresses
-  "lab/lib/engine.js", "lab/lib/orders.js", "lab/lib/csv.js", "lab/lib/layout.js", "lab/lib/policy.js", "lab/lib/observed.js", "lab/lib/orderClock.js",
-  "lab/lib/stats.js", "src/core/session/runLog.js", "src/core/session/findings.js", "src/core/session/orderOutcome.js", "scripts/lib/movementWatch.js", "scripts/research/sim_clone.js",
-  "src/core/sim/planning/studyArms.js", "src/core/sim/planning/predictors.js", "research/study1/tuned_matched.json",
+// the answer page's engine (ask/engine.js, ask/trial.js) is the lab's own code: lab/lib/engine.js lists the files that shape
+// a run (SHAPING, hashed at build time, never read by the page; read here from engine.js so the list cannot go stale), and the
+// rest are names in its messages, not addresses
+const SHAPING = JSON.parse(/const SHAPING = (\[[^\]]*\])/.exec(fs.readFileSync(path.join(root, "lab/lib/engine.js"), "utf8"))[1].replace(/\s+/g, " "));
+const ENGINE_NAMES = new Set([...SHAPING,
   "policy.js", "my-policy.js", // lab/lib/policy.js and spec.js: the name of a researcher's own policy file in a message
   "index.js", // scripts/model_version.js: how a folder's file is found on disk (not run on the page)
 ]);
@@ -169,7 +169,7 @@ async function localServer() {
       const res = await fetch(`${origin}/${f}`);
       if (!res.ok || !Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync(path.join(dist, f)))) fail(`serve.js does not serve ${f} as it is in dist/`);
     }
-    if (!(await (await fetch(origin + "/")).text()).includes("<title>")) fail("serve.js: / is not the page");
+    if (!(await (await fetch(origin + "/")).text()).includes("<title")) fail("serve.js: / is not the page");
     for (const bad of ["/api/GetDepots", "/package.json", "/%2e%2e/package.json", "/..%2fpackage.json", "/nope.json"]) {
       const res = await fetch(origin + bad);
       if (res.status !== 404) fail(`serve.js answers ${bad} with ${res.status}, not 404`);

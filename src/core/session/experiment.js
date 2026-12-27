@@ -1,11 +1,12 @@
 // @ts-check
 "use strict";
+const {t} = require("../words");
 // Reads the runs of findings.repeat() as an experiment: one row per condition, and its difference from the base
 // condition seed by seed. A seed fixes the orders and the draws, so the paired difference is what the condition did;
 // the plain means also carry the spread between seeds.
 const {levelOf} = require("./findings");
 /** @type {readonly [string, string, string, number][]} */
-const MEASURES = [["picked","피킹","켤레",1],["shipped","출고","건",1],["short","부족","라인",-1],["wait","대기 비중","%",-1]];
+const MEASURES = [["picked",t("exp.picked"),t("unit.pairs"),1],["shipped",t("ops.col.shipped"),t("unit.cases"),1],["short",t("ops.col.short"),t("unit.lines"),-1],["wait",t("exp.wait"),"%",-1]];
 
 function stats(values) {
   const mean = values.reduce((a,b)=>a+b,0)/values.length;

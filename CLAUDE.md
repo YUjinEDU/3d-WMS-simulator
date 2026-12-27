@@ -28,6 +28,7 @@ npm run test:e2e              # fast gate + browser checks (Chrome via CHROME_PA
 npm run test:liveness         # full movement liveness sweep, 599 runs, 10 jobs (~9 min)
 npm run test:mutation         # mutation runner, every mutant must be killed (~5 min)
 npm run test:docs             # every relative link / docs/ path in the docs resolves
+npm run test:words            # page words: en.js and ko.js same keys and placeholders, no Korean text under src/ outside ko.js (docs/design/languages.md)
 npm run build:package          # dist-package/: the web part of the npm package (prepack runs it); docs/design/package.md
 npm run test:package           # npm pack, install the tarball in a new folder outside the repo, run people and the server (~40 s)
 npm run test:appearance        # CI only (Chrome + npm start): screenshots and computed style; scripts/e2e/appearance_diff.js compares two runs
@@ -55,6 +56,8 @@ deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` (13 modu
 `picking`, `scanning`, `forklifts`, `packing`, `packers`, `outbound`, `disruptions`, `kpis`) as classes whose
 methods `attachMethods` copies onto `WarehouseSim.prototype`; they are never instantiated and `this` is the sim.
 All state lives on the sim.
+
+**Words.** The page is English first, Korean second: all text is in `src/core/words/` (`en.js`, `ko.js`, `t(key, values)`); never a Korean string in code. The engine's own Korean sentences stay as they are (the model hash covers them) and are translated at the screen with `shown()`. `docs/design/languages.md`, glossary `docs/glossary.md`. Node defaults to Korean (`WMS_LANG=en`), the browser to English.
 
 **Session & research lab.** `src/core/session/` holds the shared scenario contract (`scenario.js`), reproducible
 recordings (`recording.js`), role-scoped views (`roleView.js`), pick-to-ship pair tracing (`shipment.js`),
