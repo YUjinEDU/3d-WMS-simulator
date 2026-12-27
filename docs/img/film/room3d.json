@@ -3,7 +3,7 @@
  "from": 3,
  "file": "src/ask/examples/footwear-2023-01-12.csv",
  "speed": {
-  "follow": 1,
+  "follow": 5,
   "over": 60
  },
  "start": 1200,
@@ -14,8 +14,28 @@
  ],
  "endTick": 66400,
  "minute": 276.67,
- "ref": "9cf4a6fa535eb7925bd0924bd26a6f356babb667",
- "readme": "Three cuts: following a picker at 1x; the form, the aisles pressed from 3 to 6; the same room from above at 60x, from minute 20.",
+ "ref": "39c9e3e0cd4cb33333ff8de8f147b5f493227ffa",
+ "moment": {
+  "k": 1,
+  "id": "P2",
+  "t0": 6730,
+  "elapsed": 6,
+  "look": 5.908,
+  "pickDuration": 12.613,
+  "qty0": 31,
+  "full": 304,
+  "near": 3.09,
+  "done": 37,
+  "loc": "03-S-05-1",
+  "moments": 147,
+  "refused": {
+   "near": 207,
+   "notDone": 0,
+   "late": 30,
+   "shelf": 0
+  }
+ },
+ "readme": "Three cuts: following a picker at 5x; the form, the aisles pressed from 3 to 6; the same room from above at 60x, from minute 20.",
  "films": {
   "en": {
    "sec": 9.1,
@@ -34,28 +54,42 @@
     "zone": "aisle"
    },
    "found": {
-    "k": 2,
-    "tick": 4821,
-    "id": "P3",
-    "left": 3.42
+    "k": 1,
+    "id": "P2",
+    "t0": 6730,
+    "elapsed": 6,
+    "look": 5.908,
+    "pickDuration": 12.613,
+    "qty0": 31,
+    "full": 304,
+    "near": 3.09,
+    "done": 37,
+    "loc": "03-S-05-1",
+    "moments": 147,
+    "refused": {
+     "near": 207,
+     "notDone": 0,
+     "late": 30,
+     "shelf": 0
+    }
    },
    "endTick": 66400,
    "ticks": [
-    9634,
-    10354
+    11594,
+    12330
    ],
-   "bar": "▶ PlaySpeed 1×5×20×60×200×Time 08:17From aboveFollow a personWalk an aisle",
+   "bar": "❚❚ PauseSpeed 1×5×20×60×200×Time 08:25From aboveFollow a personWalk an aisle",
    "cardOpen": false,
    "made": {
     "odd": [],
     "webp": {
-     "width": 1080,
-     "q": 72,
-     "bytes": 804680
+     "width": 720,
+     "q": 48,
+     "bytes": 767118
     },
     "jpg": {
      "q": 2,
-     "bytes": 191080
+     "bytes": 194409
     }
    }
   },
@@ -76,28 +110,42 @@
     "zone": "aisle"
    },
    "found": {
-    "k": 2,
-    "tick": 4820,
-    "id": "P3",
-    "left": 3.67
+    "k": 1,
+    "id": "P2",
+    "t0": 6730,
+    "elapsed": 6,
+    "look": 5.908,
+    "pickDuration": 12.613,
+    "qty0": 31,
+    "full": 304,
+    "near": 3.09,
+    "done": 37,
+    "loc": "03-S-05-1",
+    "moments": 147,
+    "refused": {
+     "near": 207,
+     "notDone": 0,
+     "late": 30,
+     "shelf": 0
+    }
    },
    "endTick": 66400,
    "ticks": [
-    9632,
-    10352
+    11594,
+    12330
    ],
-   "bar": "▶ 재생속도 1×5×20×60×200×시각 08:17위에서사람 따라가기통로 걷기",
+   "bar": "❚❚ 일시정지속도 1×5×20×60×200×시각 08:25위에서사람 따라가기통로 걷기",
    "cardOpen": false,
    "made": {
     "odd": [],
     "webp": {
-     "width": 1080,
-     "q": 72,
-     "bytes": 805758
+     "width": 720,
+     "q": 48,
+     "bytes": 751378
     },
     "jpg": {
      "q": 2,
-     "bytes": 187316
+     "bytes": 190687
     }
    }
   }
