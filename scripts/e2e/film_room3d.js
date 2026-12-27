@@ -185,9 +185,12 @@ async function film(cdp, url, lang, text, day, moment, keep) {
   // The drawing and the aisles' row (side by side at this width: room.css, container rm from 840 px), the scroll that has both
   // in the window, and the box round both, 16:9, at least 640 px wide.
   const at = await read(`(() => { const plan = () => document.querySelector('#ask-room-form svg.rm-plan'), row = () => document.querySelector('#rm-now-aisles').closest('.rm-field') || document.querySelector('#rm-now-aisles').parentElement;
-    const top = Math.min(plan().getBoundingClientRect().top, row().getBoundingClientRect().top) + scrollY;
+    // the drawing with the bar above it (the size of the floor and the m/ft switch, room.js), so that line is whole
+    const bar = () => document.querySelector('#ask-room-form .rm-stage-bar'), rect = () => { const p = plan().getBoundingClientRect(), b = bar() ? bar().getBoundingClientRect() : p;
+      const left = Math.min(p.left, b.left), top = Math.min(p.top, b.top); return { left, top, right: Math.max(p.right, b.right), bottom: Math.max(p.bottom, b.bottom), width: Math.max(p.right, b.right) - left, height: Math.max(p.bottom, b.bottom) - top }; };
+    const top = Math.min(rect().top, row().getBoundingClientRect().top) + scrollY;
     scrollTo(0, Math.max(0, top - 24));
-    const s = plan().getBoundingClientRect(), r = row().getBoundingClientRect();
+    const s = rect(), r = row().getBoundingClientRect();
     const fm = document.querySelector('#ask-room-form').getBoundingClientRect();
     return { form: { x: fm.left }, stage: { x: s.left, y: s.top, w: s.width, h: s.height }, row: { x: r.left, y: r.top, w: r.width, h: r.height }, scroll: scrollY, side: r.right <= s.left || s.right <= r.left }; })()`);
   await settle();
