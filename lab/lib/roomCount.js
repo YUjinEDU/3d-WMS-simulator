@@ -222,7 +222,8 @@ function rankProducts(day, places) {
 }
 
 /** Product -> walk slot (index in walk order of the cells), and the problems; slot k is shelf locs[floor(k / perShelf)]. */
-function placeProducts(room, pl, day, places, from = null) {
+function placeProducts(room, pl, day, places, carry = null) {
+  const from = carry && carry.slotOf, limit = carry && carry.limit !== undefined ? Math.min(carry.limit, pl.slots) : pl.slots;
   const per = room.productsPerShelf, slotOf = new Map(), problems = [];
   if (places.rule === "given" && !from) {
     const list = places.list ?? {}, taken = new Map();
@@ -243,8 +244,9 @@ function placeProducts(room, pl, day, places, from = null) {
     // the changed room has fewer places, the last ones close up at its end, in the same order: the k-th of P products takes
     // min(its number, places - (P - k)), which keeps the order and changes nothing in a room as large as the first.
     const entries = [...from.entries()].sort((a, b) => a[1] - b[1] || byKey(a[0], b[0])), P = entries.length;
-    if (P > pl.slots) return { slotOf, problems: ["the changed room has fewer places than there are products"] };
-    entries.forEach(([p, k], i) => slotOf.set(p, Math.min(k, pl.slots - (P - i))));
+    // limit: only the first `limit` places along the walk in use (the farthest ones left empty).
+    if (P > limit) return { slotOf, problems: ["the changed room has fewer places than there are products"] };
+    entries.forEach(([p, k], i) => slotOf.set(p, Math.min(k, limit - (P - i))));
     return { slotOf, problems };
   }
   const ranked = rankProducts(day, places);
@@ -335,9 +337,10 @@ function formOf(room) {
 
 /**
  * One room and one day. Returns { ok, problems, room, fit, change, walking, carriers, assumed }; walking is null when the
- * room cannot hold the products or a place is missing (problems say why). `from`: internal, the now room's slots (given).
+ * room cannot hold the products or a place is missing (problems say why). `carry`: internal, { slotOf, limit }: another
+ * room's places carried over (each product keeps its number along the walk), with only the first `limit` places in use.
  */
-function countRoom(input, day, places = { rule: "sellers" }, from = null) {
+function countRoom(input, day, places = { rule: "sellers" }, carry = null) {
   const { room, problems } = normalizeRoom(input);
   if (!room) return { ok: false, problems };
   const g = geometryOf(room), pl = placesOf(room, g);
@@ -347,7 +350,7 @@ function countRoom(input, day, places = { rule: "sellers" }, from = null) {
   const change = fit.holds && fit.fitsBuilding !== false ? null : smallestChange(room, products);
   const out = { ok: false, problems: [], room, geometry: g, fit, change, walking: null, carriers: null, slotOf: null, assumed: assumedOf(room, day, places) };
   if (!fit.holds) { out.problems.push(`the room holds ${fit.places} products and the file has ${products}: ${-fit.spare} places are missing`); return out; }
-  const placed = placeProducts(room, pl, day, places, from);
+  const placed = placeProducts(room, pl, day, places, carry);
   if (placed.problems.length) { out.problems.push(...placed.problems); return out; }
   const { slotOf } = placed, per = room.productsPerShelf, locOf = (p) => pl.locs[Math.floor(slotOf.get(p) / per)];
   // The pieces of an order larger than a tote: its units in walk order (nearest packing first).
@@ -401,16 +404,41 @@ function assumedOf(room, day, places) {
  * Two rooms on one day: both counts, the differences (changed minus now), and for a list or a scattered map where each
  * product goes in the changed room (each keeps its number along the walk; `moves`). Under best sellers both rooms are
  * filled by the same ranking. So the two rooms differ only in their shape, never in a new draw of the map.
+ *
+ * parts: the difference in two parts that add up to it. A middle room has the shape of one room and only as many places in
+ * use as the smaller room has, the farthest ones left empty: the room now with the changed room's number of places when the
+ * changed room is the smaller, else the changed room with the number the room now has. "places" is what the number of places
+ * in use does (middle minus now, or changed minus middle), "shape" the rest. With products kept in their order along the
+ * walk, more places at the far end change nothing, so a larger changed room has a places part of 0; under best sellers, which
+ * fill from packing outward, the places part is always 0.
+ * closeUp: the room now with its products closed up towards packing in their order along the walk, the spare places all at
+ * the far end: what leaving the farthest places empty gives without moving a shelf (null when the room has no spare place).
  */
 function compareRooms(now, changed, day, places = { rule: "sellers" }) {
   const a = countRoom(now, day, places);
   // A list and a scattered map are carried over (products keep their order along the walk); best sellers fill both rooms
   // by the same ranking, which is the same thing.
-  const b = (places.rule === "given" || places.rule === "scattered") && a.ok ? countRoom(changed, day, places, a.slotOf) : countRoom(changed, day, places);
+  const carried = places.rule === "given" || places.rule === "scattered";
+  const carry = (limit) => (carried && a.ok ? { slotOf: a.slotOf, limit } : null);
+  const b = carried && a.ok ? countRoom(changed, day, places, carry()) : countRoom(changed, day, places);
+  const walk = (x, y) => ({ metres: y.walking.metres - x.walking.metres, perOrderM: y.walking.perOrderM - x.walking.perOrderM, perTripM: y.walking.perTripM - x.walking.perTripM, minutes: y.walking.minutes - x.walking.minutes });
   const diff = a.ok && b.ok ? {
-    places: b.fit.places - a.fit.places, spare: b.fit.spare - a.fit.spare, widthM: b.fit.floor.widthM - a.fit.floor.widthM, depthM: b.fit.floor.depthM - a.fit.floor.depthM,
-    metres: b.walking.metres - a.walking.metres, perOrderM: b.walking.perOrderM - a.walking.perOrderM, perTripM: b.walking.perTripM - a.walking.perTripM, minutes: b.walking.minutes - a.walking.minutes,
+    places: b.fit.places - a.fit.places, spare: b.fit.spare - a.fit.spare, widthM: b.fit.floor.widthM - a.fit.floor.widthM, depthM: b.fit.floor.depthM - a.fit.floor.depthM, ...walk(a, b),
   } : null;
+  let parts = null, closeUp = null;
+  if (a.ok && b.ok) {
+    const smaller = b.fit.places < a.fit.places;
+    const m = smaller ? countRoom(now, day, places, carried ? carry(b.fit.places) : { slotOf: null, limit: b.fit.places })
+      : countRoom(changed, day, places, carried ? carry(a.fit.places) : { slotOf: null, limit: a.fit.places });
+    if (m.ok) {
+      const placesPart = smaller ? walk(a, m) : walk(m, b), shapePart = smaller ? walk(m, b) : walk(a, m);
+      parts = { middle: { shapeOf: smaller ? "now" : "changed", placesInUse: Math.min(a.fit.places, b.fit.places), metres: m.walking.metres }, places: placesPart, shape: shapePart };
+    }
+    if (a.fit.spare > 0 && carried) {
+      const c = countRoom(now, day, places, { slotOf: a.slotOf, limit: a.slotOf.size });
+      if (c.ok) closeUp = { walking: c.walking, diff: walk(a, c), placesInUse: a.slotOf.size };
+    } else if (a.fit.spare > 0) closeUp = { walking: a.walking, diff: walk(a, a), placesInUse: a.fit.products }; // best sellers stand closed up already
+  }
   let moves = null;
   if (places.rule !== "sellers" && a.ok && b.ok) {
     const per = (r) => r.room.productsPerShelf, locs = (r) => placesOf(r.room, r.geometry).locs;
@@ -418,7 +446,7 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }) {
     moves = [...a.slotOf.keys()].sort(byKey).map((p) => ({ product: p, from: la[Math.floor(a.slotOf.get(p) / per(a))].id, to: lb[Math.floor(b.slotOf.get(p) / per(b))].id }));
   }
   const strip = (r) => { const { slotOf, ...rest } = r; return rest; };
-  return { now: strip(a), changed: strip(b), diff, moves };
+  return { now: strip(a), changed: strip(b), diff, parts, closeUp, moves };
 }
 
 module.exports = { PILOT, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };

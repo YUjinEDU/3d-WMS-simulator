@@ -114,6 +114,25 @@ run("relations: equal rooms give exactly 0, for every rule", () => {
   }
 });
 
+run("relations: the difference in two parts, from the number of places and from the shape", () => {
+  const day = prep(randomFile(5));
+  const rooms = [{ aisles: 8, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 9, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 3 }, { aisles: 8, aisleLengthM: 8.4, aisleWidthM: 2.0, levels: 3 },
+    { aisles: 7, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4 }];
+  let n = 0;
+  for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 2 }, { rule: "scattered", seed: 7 }]) for (const now of rooms) for (const changed of rooms) {
+    const c = rc.compareRooms(now, changed, day, places);
+    // The parts add up to the whole, to 1e-9 m.
+    for (const k of ["metres", "perOrderM", "perTripM", "minutes"]) near(c.parts.places[k] + c.parts.shape[k], c.diff[k], 1e-9, `${places.rule}: parts of ${k}`);
+    // Equal numbers of places: the first part is exactly 0. Equal rooms: both are.
+    if (c.now.fit.places === c.changed.fit.places) assert.equal(c.parts.places.metres, 0, "equal places, places part");
+    if (now === changed) { assert.equal(c.parts.shape.metres, 0); assert.equal(c.diff.metres, 0); }
+    // Best sellers already stand closed up from packing: the places part and the close-up gain are 0.
+    if (places.rule === "sellers") { assert.equal(c.parts.places.metres, 0); assert.equal(c.closeUp.diff.metres, 0); }
+    n++;
+  }
+  console.log(`     ${n} pairs of rooms: the parts add up, equal places give 0 for the first part, equal rooms 0 for both`);
+});
+
 run("relations: longer aisles and wider aisles never walk less for the same places", () => {
   const day = prep(randomFile(2));
   for (const base of [{ aisles: 5, aisleLengthM: 3.6, aisleWidthM: 1.2, levels: 6 }, { aisles: 8, aisleLengthM: 4.8, aisleWidthM: 1.5, levels: 5 }]) {
