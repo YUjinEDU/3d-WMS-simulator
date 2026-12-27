@@ -19,6 +19,7 @@ const { create } = require("./session");
 const { playTo, checkpoint } = require("../src/core/session/recording");
 const { makeDay, readDay, endOf, roomLayout } = require("../src/core/session/yourDay");
 const { wallsOf } = require("../src/core/room/roomWalls");
+const { propsOf } = require("../src/core/room/roomProps");
 const { roomHolds } = require("../src/core/sim/floorPlan");
 const { stateDigest } = require("./research/sim_clone");
 const { FIXED_DT } = require("../src/core/sim");
@@ -63,16 +64,29 @@ function tryIn(d) {
 
 /** The room player itself (src/core/room/RoomPlayer.js), fed frames of real time at a speed; frames(f) -> [seconds, speed, paused]. */
 function asThePlayer(seen, frames) {
-  const player = new RoomPlayer(seen, { speed: 20 }), W = wallsOf(roomLayout(seen.floor, seen.initial.strategy).layout.floor, seen.crew.pickers), body = 0.25;
+  const f = roomLayout(seen.floor, seen.initial.strategy).layout.floor, player = new RoomPlayer(seen, { speed: 20 }), W = wallsOf(f, seen.crew.pickers), body = 0.25;
+  // the furniture the 3D room stands on the floor (roomProps.js): each on something solid of the engine's, a rack or a staffed table
+  const props = propsOf(f), within = (p, r) => p.x0 >= r.x0 - 1e-9 && p.x1 <= r.x1 + 1e-9 && p.z0 >= r.z0 - 1e-9 && p.z1 <= r.z1 + 1e-9;
+  for (const p of props) assert.ok([...f.racks, ...f.tables.slice(0, f.staffed)].some((r) => within(p, r)), `the ${p.kind} at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) stands where the engine has nothing solid`);
+  let nearest = Infinity;
   for (let f = 0; !player.ended; f++) {
     const [seconds, speed, paused] = frames(f);
     player.speed = speed; player.paused = paused;
     player.frame(seconds);
     // nobody of the crew walks through the walls the 3D room draws (roomWalls.js); the sim's pickers beyond the crew are not drawn
-    for (const p of player.sim.pickers.slice(0, player.sim.pickerCount)) assert.ok(p.x - body >= W.west && p.x + body <= W.east && p.z - body >= W.north && p.z + body <= W.south, `${p.id} at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) is outside the walls drawn ${JSON.stringify(W)}`);
+    for (const p of player.sim.pickers.slice(0, player.sim.pickerCount)) {
+      assert.ok(p.x - body >= W.west && p.x + body <= W.east && p.z - body >= W.north && p.z + body <= W.south, `${p.id} at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) is outside the walls drawn ${JSON.stringify(W)}`);
+      // and nobody walks through that furniture: the middle of a person keeps clear of every piece of it
+      for (const q of props) {
+        const gap = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.z0 - p.z, 0, p.z - q.z1));
+        nearest = Math.min(nearest, gap);
+        assert.ok(gap > 0.1, `${p.id} at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) walks through the ${q.kind} at (${q.x.toFixed(2)}, ${q.z.toFixed(2)})`);
+      }
+    }
     assert.ok(f < 1e7, "the player never reaches the end");
   }
   assert.equal(player.end.matched, true);
+  assert.ok(nearest < Infinity, "the furniture was looked at");
   return player.sim;
 }
 

@@ -117,6 +117,11 @@ async function run() {
       assert.deepEqual([back.pathname, back.hash], [left.pathname, left.hash], `${r.name}: "Back to the answer" is not the answer page's address (${back.href}, left ${left.href})`);
 
       const room3d = { address: page.address, answer: page.head, crew: [payload.scenario.pickers, payload.scenario.packers], endTick: payload.trial.endTick, minute: payload.trial.minute, shots: [] };
+      // the first visit as the button makes it: ms from the navigation to the first picture and to the first one that moved, bytes fetched
+      await waitFor("window.__room.timing && window.__room.timing.firstMoveMs !== null", 60000);
+      room3d.firstVisit = await read("__room.timing");
+      room3d.drawMs = await read("__room.drawMs(10)"); // a picture drawn to the end in CI's software WebGL, from above
+      log.push(`${r.name}: first picture ${room3d.firstVisit.firstPictureMs} ms, first move ${room3d.firstVisit.firstMoveMs} ms, ${(room3d.firstVisit.bytes / 1000).toFixed(0)} kB fetched`);
       for (const lang of ["en", "ko"]) for (const width of [1440, 390]) {
         const tag = `${r.name}-${lang}-${width}`;
         await size(width);
@@ -134,6 +139,10 @@ async function run() {
         else assert.match(seen.line, new RegExp(`피커 ${room3d.crew[0]}명`));
         const t0 = seen.facts.tick;
         await sleep(2500);
+        // it moves: CI's Chrome draws in software, a picture can take a second there, so a slow start is waited for (and written down)
+        const still = Date.now();
+        try { await waitFor(`__room.player.sim.tickCount > ${t0}`, 15000); } catch (e) { /* the assert says it */ }
+        if (Date.now() - still > 500) log.push(`${tag}: the first move after 2.5 s and ${((Date.now() - still) / 1000).toFixed(1)} s more`);
         const t1 = Number(await ev("__room.player.sim.tickCount"));
         assert.ok(t1 > t0, `${tag}: the day does not move (${t0} -> ${t1}); the page threw: ${errors.map((e) => String(e).split("\n").slice(0, 3).join(" / ")).join(" | ") || "nothing"}`);
         await ev("__room.jump(1200), true"); // twenty minutes in: people out in the aisles
@@ -141,14 +150,26 @@ async function run() {
         const over = await read("__room.facts()");
         room3d.fill = room3d.fill || {}; room3d.fill[tag] = over.fill; room3d.wider = over.wider;
         assert.ok(over.fill && (over.fill[0] >= 0.7 || over.fill[1] >= 0.8), `${tag}: from above the room takes only ${JSON.stringify(over.fill)} of the picture`);
-        await ev("__room.view('follow', 0), true"); await sleep(600);
-        await shot(`${tag}-follow`);
+        // following a person (docs/design/room-in-3d.md): one picture with somebody at the packing tables, one in the cross way in front of
+        // the shelves, one inside an aisle; the day stands still for the picture, so the person is still there when it is taken
+        room3d.follow = room3d.follow || {};
+        for (const zone of ["table", "cross", "aisle"]) {
+          let k = -1;
+          for (let i = 0; i < 120 && k < 0; i++) { k = (await read("__room.zones()")).indexOf(zone); if (k < 0) await ev("__room.jump(6), true"); }
+          if (k < 0) { log.push(`${tag}: nobody ${zone === "table" ? "at the tables" : zone === "cross" ? "in the cross way" : "in an aisle"} for 12 minutes of the day`); continue; }
+          await ev(`__room.pause(true), __room.view('follow', ${k}), true`); await sleep(400);
+          await shot(`${tag}-follow-${zone}`); room3d.shots.push(`${tag}-follow-${zone}`);
+          const fol = await read("__room.facts()");
+          room3d.follow[`${tag}-${zone}`] = { who: k, gap: fol.followGap, clear: fol.followClear, zone: fol.followZone };
+          // near enough to see the hands, and the person and the label over the head below the header and the card (at 390 px the card covered them, run 52080260045)
+          assert.ok(fol.followGap !== null && fol.followGap < 6, `${tag}: following, the camera is ${fol.followGap} m from the person`);
+          assert.ok(fol.followClear !== null && fol.followClear > 0, `${tag}: following, the label over the person is ${fol.followClear} px under the header or the card`);
+          await ev("__room.pause(false), true");
+        }
         // the camera keeps up with the person it follows while the day plays at 20 times (8 % a frame left it metres behind)
+        await ev("__room.view('follow', 0), true"); await sleep(600);
         const gap = await read("__room.facts().followGap");
-        assert.ok(gap !== null && gap < 6, `${tag}: following, the camera is ${gap} m from the person`);
-        // the person and the label over the head stand below the bar and the card (at 390 px the card covered them, run 52080260045)
-        const clear = await read("__room.facts().followClear");
-        assert.ok(clear !== null && clear > 0, `${tag}: following, the label over the person is ${clear} px under the bar or the card`);
+        assert.ok(gap !== null && gap < 6, `${tag}: following while the day plays, the camera is ${gap} m from the person`);
         await ev(`__room.view('aisle', ${Math.floor(seen.facts.room.aisles / 2)}), true`); await sleep(1500);
         await shot(`${tag}-aisle`);
         await ev("__room.view('over'), true");
@@ -210,11 +231,14 @@ async function run() {
     const record = runJob(job, inputs), { warehouse } = floor(job, inputs);
     const bigText = makeDay({ job, inputs, orders: ownOrders(job, inputs, warehouse), record, versions, origin: day.origin });
     await handOver("en", bigText);
+    await waitFor("window.__room.timing && window.__room.timing.firstMoveMs !== null", 60000);
+    const bigVisit = await read("__room.timing");
     await ev("__room.jump(1200), true");
     const cost = await read(`(() => { const r = __room.renderer, t0 = performance.now(); for (let i = 0; i < 30; i++) __room.view('over'); const ms = (performance.now() - t0) / 30; return { ...__room.facts(), msPerFrame: +ms.toFixed(1) }; })()`);
+    cost.drawMs = await read("__room.drawMs(5)");
     await shot("largest-en-1440-over");
     await ev("__room.view('aisle', 10), true"); await sleep(1200); await shot("largest-en-1440-aisle");
-    facts.largest = { room: cost.room, shelves: cost.shelves, products: cost.products, boxes: cost.boxes, drawCalls: cost.drawCalls, triangles: cost.triangles, msPerFrame: cost.msPerFrame, payloadKB: +(bigText.length / 1000).toFixed(1) };
+    facts.largest = { room: cost.room, shelves: cost.shelves, products: cost.products, boxes: cost.boxes, drawCalls: cost.drawCalls, triangles: cost.triangles, msPerFrame: cost.msPerFrame, drawMs: cost.drawMs, firstVisit: bigVisit, payloadKB: +(bigText.length / 1000).toFixed(1) };
     log.push(`largest: ${JSON.stringify(facts.largest)}`);
     facts.notes.push("msPerFrame: CI's Chrome without a GPU (software WebGL), 30 renders of the view from above; a visitor's GPU draws it far faster.");
 
