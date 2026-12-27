@@ -754,6 +754,54 @@ What changes is that each room is asked as a visitor asks `people --room`:
 Not in this run: the slow case (`companySec` 6), the larger days (footwear, UCI), and a deadline. A day that is not reached
 within the budget is reported as not run.
 
+### The 18 pairs again: the result (2026-12-27)
+
+Run as planned (`scripts/room_decisions.js --people --jobs=2`, at `f6905707`). All 6 days and 18 pairs finished, with no
+run stuck or short: 1,273 trials, 10.1 CPU minutes. Columns as in the first result; the room now's mean finish at its crew
+is in the day's first row.
+
+| Day | Pair | Count | Crew now → changed | At the room now's crew | Simulation | Class |
+|---|---|---|---|---|---|---|
+| webshop, best sellers (climbs; 123.7 min) | one aisle more | +2.0 % now | 1+1 → 1+1 | +1.9 min [+1.4, +2.3], margin 5 | same | count names, simulation none |
+| | wider | +4.9 % now | 1+1 → 1+1 | +1.4 min [+1.2, +1.7] | same | count names, simulation none |
+| | two fewer | −1.0 % same | 1+1 → 1+1 | +0.2 min [−0.3, +0.8] | same | agrees |
+| webshop, scattered (climbs; 127.7 min) | one aisle more | +2.8 % now | 1+1 → 1+1 | −0.3 min [−1.4, +0.8] | same | count names, simulation none |
+| | wider | +7.8 % now | 1+1 → 1+1 | +1.7 min [+1.1, +2.3] | same | count names, simulation none |
+| | two fewer | −2.9 % changed | 1+1 → 1+1 | −0.8 min [−1.6, +0.1] | same | count names, simulation none |
+| morning_peak (241.3 min) | one aisle more | +2.7 % now | 5+2 → 5+2 | +0.3 min [−0.2, +0.7] | same | count names, simulation none |
+| | wider | +6.5 % now | 5+2 → 5+2 | 0.0 min [−0.2, +0.1] | same | count names, simulation none |
+| | two fewer | +2.8 % now | 5+2 → 5+2 | −0.1 min [−0.5, +0.4] | same | count names, simulation none |
+| long_orders (103.2 min) | one aisle more | +2.4 % now | 7+2 → 7+2 | +1.0 min [+0.1, +1.9] | same | count names, simulation none |
+| | wider | +7.3 % now | 7+2 → 7+2 | +0.6 min [−0.3, +1.5] | same | count names, simulation none |
+| | two fewer | −1.2 % same | 7+2 → 7+2 | −0.7 min [−1.9, +0.6] | same | agrees |
+| single_lines (climbs; 399.9 min) | one aisle more | −2.6 % changed | 1+1 → 1+1 | −4.2 min [−7.7, −0.7], margin 8 | same | count names, simulation none |
+| | wider | +7.6 % now | 1+1 → 1+1 | +6.0 min [+5.3, +6.8], margin 8 | same | count names, simulation none |
+| | two fewer | −0.9 % same | 1+1 → 1+1 | −1.9 min [−5.4, +1.6], margin 8 | same | agrees |
+| orders (89.1 min) | one aisle more | +5.6 % now | 3+1 → 3+1 | −0.3 min [−1.0, +0.3], margin 5 | same | count names, simulation none |
+| | wider | +8.3 % now | 3+1 → 3+1 | −0.2 min [−0.7, +0.4] | same | count names, simulation none |
+| | two fewer | −4.1 % changed | 3+1 → 3+1 | −0.4 min [−0.9, +0.1] | same | count names, simulation none |
+
+**Classes:** agrees 3, the count names a winner and the simulation none 15, adds a decision 0, contradicts 0, cannot tell 0.
+
+**What it says.**
+- **The one added decision of the first run is gone.** On long_orders, two fewer, both rooms now need 7+2, and every room of
+  every day needs the same crew as its room now. With the crew search fixed, the simulation never names a different crew for
+  a different shape of these rooms.
+- **The finish follows the walking in its direction where the walking is long, but stays inside the margin.** The clearest
+  are single_lines (one picker for the whole day): one aisle more, 2.6 % less walking, finishes 4.2 min earlier, and wider,
+  7.6 % more walking, 6.0 min later, both with intervals clear of zero and inside the margin of 8 min (2 % of 400 min). On
+  the days bound by their arrivals (morning_peak, orders) nothing moves more than 0.4 min.
+- **So the first result stands, now on people's own day and search:** the page counts, answers at once, and offers the
+  simulation as the second step. What walking says does not reach the crew on these days; it reaches the finish by a few
+  minutes, and only for one person working the day alone.
+- **People's day is not the calendar day.** On webshop and single_lines every order is there at the start, so people climbs
+  and names the fewest crew that is done within 480 min (1+1), where the first run named the knee (single_lines 7+7). That
+  is a different question with a different answer, not a change of the rooms.
+
+**Weak.** As the first run: small days, people pass freely (`companySec` 0), one map a scattered day, no deadline; the slow
+case and the larger days are still not run. single_lines' wider pair is 6.0 min against a margin of 8: on a longer day of one
+person, walking of 8 % would cross it.
+
 ## Decided at the merge of the count (2026-12-27)
 
 - **Packing point:** where the engine has it (`packingAt: "pilot"`), so that the count and the simulation of step 5 are about the same room. The price, 0.1 to 0.2 % between a room and its mirror image with an even number of aisles, is far below the margin.
