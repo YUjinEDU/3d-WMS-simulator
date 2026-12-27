@@ -34,11 +34,22 @@ published -->
 
 ## 내 주문, 우리 창고
 
-<!-- 그림: CI 아티팩트 "ask-page-screenshots"(room/candles-1440-*.png)에서 잘라냄. 화면 영상(npm run film:page)이 확정되면 이 자리에 들어갑니다. -->
+<!-- 영상: CI 작업 film-page(npm run film:page, docs/img/film/page-*; 화면의 기다림을 얼마나 줄였는지는 page.json에). -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/room-dark-ko.webp">
-  <img src="docs/img/readme/room-light-ko.webp" alt="'우리 창고' 양식: 차고 안의 3.6 m 통로 4개와 선반 3단, 그리고 파일의 실제 피킹 한 바퀴를 그 안에 그린 평면도" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/page-room-dark-ko.webp">
+  <img src="docs/img/film/page-room-light-ko.webp" alt="답 화면: 양초 가게 파일을 마감 16:00과 함께 놓으면 양식대로 차고가 그려지고(3.6 m 통로 4개, 파일의 실제 피킹 한 바퀴), 이어서 답이 나온다" width="100%">
 </picture>
+
+<sub>영상은 화면 그대로이고, 기다리는 시간만 줄였습니다. 통로를 하나 더하고, 통로를 한 칸 늘리고(4.8 m), 카트를 고릅니다.</sub>
+
+**카트냐 바구니냐:** 영상의 차고에서 카트를 쓰면 *"평소 하루(12월 16일, 360개)와 가장 바쁜 날(12월 14일, 506개) 모두 피커 1명과
+포장 인원 1명이면 마감 16:00을 지킵니다."* 아무것도 고르지 않았을 때 화면이 세는 작은 바구니(4개)라면, 가장 바쁜 날에는 피커 2명과
+포장 인원 2명이 필요합니다.
+
+```bash
+node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6 carry=24" --deadline 16:00 --lang ko   # 카트
+node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves=3 per-shelf=6" --deadline 16:00 --lang ko            # 바구니(4개)
+```
 
 쇼핑몰이나 WMS에서 내려받은 CSV, 엑셀 파일을 화면에 놓고 창고를 알려 주세요. 통로 수, 통로 길이와 폭, 선반 단수, 한 사람이
 한 번에 들고 다니는 것(바구니, 토트, 카트), 그리고 알고 있다면 한 사람이 한 시간에 집는 주문 줄 수면 됩니다. 숫자를 바꿀 때마다 그림이 따라 바뀌고, 답도 그 창고에 맞춰 나옵니다.
@@ -46,18 +57,23 @@ published -->
 
 **무엇을 재나:** 숫자 일곱 개입니다. 줄자나 걸음으로 10분이면 됩니다. [내 창고 넣기](docs/your-warehouse.ko.md)
 
-<img align="right" width="240" src="docs/img/readme/room3d.webp" alt="위에서 내려다본 작은 창고의 3D 화면: 선반, 토트를 든 네 사람, 포장대의 두 사람. 양초 가게가 아니라 예시 창고입니다.">
-
 **그다음 3D로:** 답의 하루를 내가 그린 창고에서 그대로 재생합니다. 사람을 따라가거나, 통로를 걷거나, 위에서 내려다보세요.
 
-<sub>그림 속 양초 가게는 지어낸 가게입니다. 크리스마스를 앞둔 닷새 동안 하루 주문 158~236건, 상품 65가지입니다. 파일은 <code>node src/ask/make/candles_csv.js candles.csv</code>로 만들 수 있습니다.</sub>
+<!-- 영상: CI 작업 film-room3d(npm run film:room3d, docs/img/film/room3d-*): 방문자의 창고, 9.6 m 통로 6개, 예시의 하루. -->
+<picture>
+  <img src="docs/img/film/room3d-ko.webp" alt="양식에 그린 통로 6개짜리 창고가 3D로 서고 위에서 내려다보인다. 토트를 든 피커들이 통로를 걷고, 포장대에서 두 사람이 일한다" width="100%">
+</picture>
+
+<sub>영상: 양식에 그린 9.6 m 통로 6개짜리 창고에서 예시의 하루(피커 5명, 포장 인원 2명)를 20배속으로.</sub>
+
+<sub>영상 속 양초 가게는 지어낸 가게입니다. 크리스마스를 앞둔 닷새 동안 하루 주문 158~236건, 상품 65가지입니다. 파일은 <code>node src/ask/make/candles_csv.js candles.csv</code>로 만들 수 있습니다.</sub>
 
 ## 이런 질문에 답합니다
 
 ### 몇 명이 필요한가?
 
-*"피커 3명과 포장 인원 2명이면 충분합니다. 마지막 주문은 12:24에 포장됩니다."* 양초 가게 차고에서 택배 차가 16:00에
-온다면, 평소에는 피커 1명과 포장 인원 1명, 가장 바쁜 날에는 2명씩이면 됩니다.
+*"피커 3명과 포장 인원 2명이면 충분합니다. 마지막 주문은 12:24에 포장됩니다."* 양초 가게 차고에서 바구니를 들고 일하고 택배 차가
+16:00에 온다면, 평소에는 피커 1명과 포장 인원 1명, 가장 바쁜 날에는 2명씩이면 됩니다(카트를 쓰면 달라집니다. 위 영상).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/answer-dark-ko.webp">
@@ -77,11 +93,11 @@ published -->
 ### 선반을 옮기면?
 
 <em>바꾸면 어떻게 될까?</em>를 누르면 바꾼 창고가 지금 창고 옆에 나란히 그려지고, 내 주문으로 둘을 비교합니다. 차고에 상품이
-아무렇게나 놓여 있다면, 잘 팔리는 상품을 포장대 옆 통로로 옮기기만 해도 걷는 시간이 하루 46분에서 24분으로 절반쯤 줄어듭니다.
+아무렇게나 놓여 있다면, 잘 팔리는 상품을 포장대 옆 통로로 옮기기만 해도 걷는 거리가 49% 줄어, 모든 사람을 합쳐 하루 약 23분 덜 걷습니다.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark-ko.webp">
-  <img src="docs/img/readme/whatif-light-ko.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/page-whatif-dark-ko.webp">
+  <img src="docs/img/film/page-whatif-light-ko.webp" alt="바꾸면 어떻게 될까?를 누르고 '잘 팔리는 상품을 포장대 옆으로'를 고르면, 바꾼 창고가 지금 창고 옆에 같은 피킹 한 바퀴와 함께 그려지고 답이 나온다: 걷는 거리 49% 감소" width="100%">
 </picture>
 
 ## 내 주문으로 해 보기
