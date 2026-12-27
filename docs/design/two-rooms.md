@@ -164,7 +164,8 @@ its result as data and `roomCount.js` is unchanged.
 This is the strongest check we have, because the two sides were written by different people. One picker walks one day in
 the engine, and its metres, summed tick by tick from its positions, are compared with the metres the count gives for the
 same room and places. `lab/test/room_metres.js` covers 20 rooms drawn by seed 20261227 over the form's range and the three
-rules: 120 runs, about 2.5 min in one process.
+rules: 120 runs, about 2.5 min in one process. The numbers below are from the run at `69e8703`, after the merge of
+the count's newer version (`cb33d9f`); they are the same as before it.
 - **Best sellers:** webshop.csv 2026-11-03, ranked by its other day.
 - **Scattered:** orders.csv, a seed per room.
 - **A given list:** orders.csv, the places of another seed written out.
@@ -407,8 +408,9 @@ list the seed does not draw.
 **The harness was checked first.** It was smoked on another seed (7, 12 runs, 0 failed), and it fails as it should when a
 planted error makes people block each other: gridlock, 8 stalls and 8 silent stops on one run.
 
-**Result: 0 of 320 runs stuck, short or thrown.** That is 9.8 min of CPU and 5.2 min of wall time with 2 processes,
-twice: a second, identical run named the runs that ran out of hours.
+**Result: 0 of 320 runs stuck, short or thrown.** That is 9.8 min of CPU and 5.2 min of wall time with 2 processes.
+It held three times: a second, identical run named the runs that ran out of hours, and a third ran at `69e8703`,
+after the merge of `cb33d9f`.
 - 13 runs did not finish within `people`'s hours. Every one was crew 1 on the long days: `long_orders` (7),
   `morning_peak` (5) and `single_lines` (1).
 - They were watched for the whole run with no finding, so they count as live, not as finished.
