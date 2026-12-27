@@ -1,104 +1,154 @@
-/* "Your warehouse" (room.js): the form, the plan from above and the room changed beside it. Built on the page's colours
+/* "Your warehouse" (room.js): the drawing first and in sight, the three steps beside or below it. Built on the page's colours
    (ask.css :root); the plan has its own: a warm floor, the packing strip, shelves in the page's blue, stronger where products are
-   ordered more often, and a person in orange for size. Light and dark follow the system. The layout follows the width of the
-   part itself (a container query), not of the window, so it fits wherever the page puts it. */
+   ordered more often, the round in orange and people in orange. Light and dark follow the system. The layout follows the width
+   of the part itself (container queries), not of the window, so it fits wherever the page puts it. */
 :root {
-  --rm-floor: #faf7f1; --rm-wall: #3b4049; --rm-strip: #f1e6cf; --rm-table: #b08e57; --rm-face: #d9dde3; --rm-empty: #eef0f3;
-  --rm-s0: #c9dcf3; --rm-s1: #94bdeb; --rm-s2: #5e9be0; --rm-s3: #2f74cc; --rm-s4: #154e9e; --rm-person: #e0662b; --rm-head: #9c3f12;
+  --rm-floor: #faf7f1; --rm-wall: #3b4049; --rm-strip: #f1e6cf; --rm-table: #b08e57; --rm-face: #d9dde3; --rm-empty: #eef0f3; --rm-rack: #7d8693; --rm-shadow: #00000022;
+  --rm-s0: #c9dcf3; --rm-s1: #94bdeb; --rm-s2: #5e9be0; --rm-s3: #2f74cc; --rm-s4: #154e9e; --rm-person: #e0662b; --rm-head: #7a2e0a; --rm-route: #e0662b; --rm-ink: #4a505a;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --rm-floor: #24262a; --rm-wall: #c9ced6; --rm-strip: #3a3326; --rm-table: #a3844f; --rm-face: #4a5058; --rm-empty: #2e3136;
-    --rm-s0: #2a4a73; --rm-s1: #2f64a6; --rm-s2: #3f82d0; --rm-s3: #6aa6ea; --rm-s4: #b3d4f9; --rm-person: #ff8a50; --rm-head: #ffc39e; }
+  :root { --rm-floor: #24262a; --rm-wall: #c9ced6; --rm-strip: #3a3326; --rm-table: #a3844f; --rm-face: #4a5058; --rm-empty: #2e3136; --rm-rack: #8a929e; --rm-shadow: #00000066;
+    --rm-s0: #2a4a73; --rm-s1: #2f64a6; --rm-s2: #3f82d0; --rm-s3: #6aa6ea; --rm-s4: #b3d4f9; --rm-person: #ff8a50; --rm-head: #ffd2b5; --rm-route: #ff9a62; --rm-ink: #b9bfc8; }
 }
-.rm { container-type: inline-size; }
+.rm { container: rm / inline-size; }
 .rm h2 { margin-bottom: 0.25rem; }
-.rm-intro { margin: 0 0 0.25rem; }
-.rm-note:empty, .rm-products-then:empty, .rm-counted:empty { display: none; }
+.rm-intro { margin: 0 0 0.5rem; }
+.rm [hidden] { display: none !important; }
+.rm-note:empty, .rm-products-then:empty, .rm-counted:empty, .rm-round:empty, .rm-fit:empty, .rm-line:empty { display: none; }
 .rm-note, .rm-cannot, .rm-counted, .rm-shades, .rm-floor-line { color: var(--muted); font-size: 0.9rem; margin: 0.25rem 0; }
-.rm-cannot { border-left: 3px solid var(--line); padding-left: 0.6rem; max-width: 60rem; }
-button:disabled { opacity: 0.4; cursor: not-allowed; }
+.rm-cannot { margin-top: 1.25rem; }
+.rm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.rm button:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* What both rooms share: what people carry (four cards and a number), and the unit. */
-.rm-shared { display: grid; gap: 0.6rem; margin-top: 0.75rem; }
-.rm-carry, .rm-where { border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.7rem 0.6rem; margin: 0; min-width: 0; }
-.rm-carry legend, .rm-where legend { font-weight: 600; padding: 0 0.25rem; }
-.rm-carry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-.rm-carry legend { grid-column: 1 / -1; }
-.rm-carry-choice { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0.25rem 0.5rem; border: 1px solid var(--line); border-radius: 8px; padding: 0.45rem 0.55rem; cursor: pointer; background: var(--bg); min-height: 44px; }
+/* The body: the stage (the drawing) and the steps. On a phone the stage stays at the top of the screen, smaller, while the
+   steps go by below it; from about 900 px of window (840 of the part) it stands at the right, large, beside the steps. */
+.rm-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin-top: 0.5rem; }
+.rm-stage { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 0.4rem 0 0.5rem; border-bottom: 1px solid var(--line); container: stage / inline-size; }
+.rm-drawings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+.rm-two .rm-drawings { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.rm-figure { margin: 0; min-width: 0; display: grid; gap: 0.15rem; }
+.rm-cap { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+.rm-stage:not(.rm-two) .rm-cap { display: none; }
+.rm-drawing { line-height: 0; }
+.rm-plan { width: 100%; height: auto; max-height: min(36vh, 300px); display: block; }
+.rm-units { position: absolute; top: 0.4rem; right: 0; z-index: 1; display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); }
+.rm-unit-choice { min-width: 44px; min-height: 44px; padding: 0 0.5rem; border: 0; border-radius: 0; background: transparent; color: var(--accent); font-size: 0.85rem; }
+.rm-unit-choice[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.rm-two .rm-units { top: auto; bottom: 0.5rem; }
+
+/* The steps. */
+.rm-steps { display: grid; gap: 1rem; min-width: 0; container: steps / inline-size; }
+.rm-stepbox { min-width: 0; display: grid; gap: 0.5rem; align-content: start; }
+.rm-stepbox > h3 { font-size: 1.1rem; margin: 0; }
+.rm-stepbox + .rm-stepbox { border-top: 1px solid var(--line); padding-top: 1rem; }
+.rm-stepbox p { margin: 0; }
+
+/* Step 1: a row a number: the label, then the room's stepper and, when "What if" is open, the changed room's. */
+.rm-form { display: grid; gap: 0.6rem; }
+.rm-cols, .rm-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem 0.75rem; align-items: center; }
+.rm-cols { color: var(--muted); font-size: 0.82rem; font-weight: 600; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rm-cols-gap { display: none; }
+.rm-form:has(.rm-cell-then:not([hidden])) .rm-field { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rm-field-label { font-weight: 600; grid-column: 1 / -1; }
+.rm-unit { color: var(--muted); font-weight: 400; }
+.rm-cell { min-width: 0; display: grid; gap: 0.15rem; }
+.rm-cell-then .rm-step { border-left: 3px solid var(--rm-route); padding-left: 0.35rem; }
+.rm-hint { color: var(--muted); font-size: 0.82rem; }
+.rm-hint:empty { display: none; }
+.rm-step { display: flex; align-items: center; gap: 0.3rem; }
+.rm-step button { flex: none; width: 44px; height: 44px; padding: 0; font-size: 1.5rem; line-height: 1; border-radius: 10px; touch-action: manipulation; }
+.rm-step input[type="text"] { width: 3.6rem; min-width: 0; flex: 0 1 3.6rem; height: 44px; padding: 0 0.2rem; text-align: center; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.rm-where { border: 1px solid var(--line); border-radius: 8px; padding: 0.3rem 0.7rem 0.5rem; margin: 0; min-width: 0; display: grid; gap: 0.1rem; }
+.rm-where legend, .rm-carry legend { font-weight: 600; padding: 0 0.25rem; }
+.rm-choice { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; }
+.rm-choice input { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; accent-color: var(--accent); }
+
+/* Step 2: what people carry, four cards (two by two where it is narrow) and a number for "another". */
+.rm-carry { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.rm-carry legend { grid-column: 1 / -1; padding: 0; margin-bottom: 0.4rem; font-weight: 400; }
+.rm-carry-choice { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; gap: 0.25rem 0.45rem;
+  border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem; background: var(--bg); min-height: 44px; }
+.rm-carry-choice input { grid-row: 1; }
 .rm-carry-choice:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.rm-carry-choice input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--accent); }
-.rm-icon { width: 36px; height: 26px; flex: none; color: var(--accent); }
+.rm-icon { width: 36px; height: 26px; color: var(--accent); grid-row: 1; }
 .rm-icon path, .rm-icon rect, .rm-icon circle { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.rm-choice-text { display: grid; min-width: 0; }
+.rm-choice-text { display: grid; min-width: 0; grid-column: 1 / -1; }
 .rm-choice-name { font-weight: 600; line-height: 1.25; }
-.rm-choice-more { color: var(--muted); font-size: 0.82rem; line-height: 1.3; }
+.rm-choice-more { color: var(--muted); font-size: 0.8rem; line-height: 1.3; }
 .rm-carry-other, .rm-carry > .rm-note { grid-column: 1 / -1; }
 .rm-carry-other { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; }
+.rm-carry-other label { font-weight: 600; }
 .rm-carry-other input[type="text"] { width: 4.6rem; height: 44px; text-align: center; font-size: 1.1rem; }
-.rm-carry-other .rm-hint { flex: 1 1 14rem; color: var(--muted); font-size: 0.85rem; }
-.rm-units { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
-.rm-units-label { color: var(--muted); font-size: 0.9rem; margin-right: 0.2rem; }
-.rm-unit-choice, .rm-ready, .rm-back { background: transparent; color: var(--accent); min-height: 44px; }
-.rm-unit-choice[aria-pressed="true"], .rm-ready[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.rm-carry-other .rm-hint { flex: 1 1 100%; }
 
-/* The two rooms: one column on a phone, side by side when there is room, the drawings level with each other. */
-.rm-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; margin-top: 1rem; }
-.rm-pair > * { min-width: 0; margin: 0; }
-.rm-pair h3 { font-size: 1.15rem; }
-.rm-t2 { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-.rm-n1, .rm-r2 { display: grid; gap: 0.5rem; align-content: start; }
-.rm-where { display: grid; gap: 0.1rem; }
-.rm-where[hidden], .rm-key[hidden] { display: none; }
-.rm-choice { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; cursor: pointer; }
-.rm-choice input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
-.rm-readies { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.rm-line { font-size: 1.1rem; font-weight: 600; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
-.rm-line.rm-quiet, .rm-line.rm-busy { font-weight: 400; color: var(--muted); font-size: 1rem; }
-.rm-line.rm-refused, .rm-line.rm-error { border-left: 4px solid var(--warn-line); padding-left: 0.6rem; }
-.rm-products-then { margin: 0; font-weight: 600; }
-
-.rm-form { display: grid; gap: 0.7rem; }
-.rm-field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.15rem 0.75rem; }
-.rm-field > label { font-weight: 600; flex: 1 1 8rem; }
-.rm-field .rm-hint { flex-basis: 100%; color: var(--muted); font-size: 0.85rem; }
-.rm-step { display: flex; align-items: center; gap: 0.35rem; flex: none; }
-.rm-step button { width: 48px; height: 48px; padding: 0; font-size: 1.6rem; line-height: 1; border-radius: 12px; touch-action: manipulation; }
-.rm-step input[type="text"] { width: 4.6rem; height: 48px; text-align: center; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
-.rm-unit { color: var(--muted); min-width: 1.4rem; }
-
-.rm-figure { margin: 0; display: grid; gap: 0.25rem; }
-.rm-figure figcaption p { margin: 0.15rem 0; }
-.rm-fit { font-weight: 600; }
-.rm-short .rm-fit { color: var(--bad-line); }
+/* Step 3 and "What if". */
+.rm-fit { font-weight: 600; font-size: 1.05rem; }
+.rm-fit.rm-bad { color: var(--bad-line); }
+.rm-round { font-weight: 600; }
 .rm-key { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem; color: var(--muted); font-size: 0.82rem; }
 .rm-key span { margin: 0 0.2rem; }
 .rm-swatch { width: 14px; height: 14px; }
-.rm-drawing { line-height: 0; }
-.rm-plan { width: 100%; height: auto; display: block; max-height: 560px; }
+.rm-whatif { justify-self: start; min-height: 48px; background: transparent; color: var(--accent); font-weight: 600; border: 1px solid var(--accent); }
+.rm-whatif[aria-expanded="true"] { background: var(--accent); color: var(--bg); }
+.rm-whatif-panel { display: grid; gap: 0.5rem; }
+.rm-readies { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.rm-ready, .rm-back { background: transparent; color: var(--accent); min-height: 44px; }
+.rm-ready[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.rm-line { font-size: 1.05rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.rm-line.rm-quiet, .rm-line.rm-busy { font-weight: 400; color: var(--muted); font-size: 0.95rem; }
+.rm-line.rm-refused, .rm-line.rm-error { border-left: 4px solid var(--warn-line); padding-left: 0.6rem; }
+.rm-products-then { font-weight: 600; }
+.rm-people { justify-self: start; min-height: 48px; }
+
+/* The plan. Its numbers are in metres: text is sized against the room, and hidden where the drawing is too small to read it. */
 .rm-floor { fill: var(--rm-floor); }
 .rm-strip { fill: var(--rm-strip); }
 .rm-wall { fill: none; stroke: var(--rm-wall); }
-.rm-face { fill: var(--rm-face); stroke: var(--rm-floor); stroke-width: 0.04; }
+.rm-shadow rect { fill: var(--rm-shadow); }
+.rm-face { fill: var(--rm-face); }
 .rm-empty { fill: var(--rm-empty); }
 .rm-swatch .rm-empty { stroke: var(--line); stroke-width: 1; }
 .rm-s0 { fill: var(--rm-s0); } .rm-s1 { fill: var(--rm-s1); } .rm-s2 { fill: var(--rm-s2); } .rm-s3 { fill: var(--rm-s3); } .rm-s4 { fill: var(--rm-s4); }
+.rm-upright { fill: none; stroke: var(--rm-floor); }
+.rm-rack rect { fill: none; stroke: var(--rm-rack); }
+.rm-num text { fill: var(--rm-ink); font-weight: 700; }
 .rm-table { fill: var(--rm-table); }
-.rm-person ellipse { fill: var(--rm-person); }
+.rm-person ellipse { fill: var(--rm-person); stroke: var(--rm-floor); stroke-width: 0.05; }
 .rm-person .rm-head { fill: var(--rm-head); }
-.rm-carrier { fill: var(--rm-table); stroke: var(--rm-head); stroke-width: 0.04; }
+.rm-carrier { fill: var(--rm-table); stroke: var(--rm-head); stroke-width: 0.05; }
+.rm-route { fill: none; stroke: var(--rm-route); stroke-linejoin: round; stroke-linecap: round; opacity: 0.85; }
+.rm-stop circle { fill: var(--rm-floor); stroke: var(--rm-route); stroke-width: 0.08; }
 .rm-bar rect { fill: var(--rm-wall); }
-.rm-label { fill: var(--muted); font-family: inherit; }
-.rm-people { justify-self: start; margin-top: 0.75rem; min-height: 48px; }
+.rm-label { fill: var(--rm-ink); font-family: inherit; }
+.rm-dim path { fill: none; stroke: var(--rm-ink); }
+.rm-dim text { fill: var(--rm-ink); font-family: inherit; font-variant-numeric: tabular-nums; }
+@container stage (max-width: 300px) { .rm-dim text, .rm-num, .rm-label { display: none; } }
+@container stage (max-width: 520px) { .rm-two .rm-dim text, .rm-two .rm-num, .rm-two .rm-label { display: none; } }
 
-@container (min-width: 560px) {
+@container steps (min-width: 440px) {
   .rm-carry { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .rm-carry-choice { grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: start; }
+  .rm-carry-choice .rm-icon { grid-row: auto; }
+  .rm-carry-choice input { grid-row: auto; }
+  .rm-field { grid-template-columns: minmax(8rem, 1fr) auto; }
+  .rm-field-label { grid-column: auto; }
+  .rm-form:has(.rm-cell-then:not([hidden])) .rm-field { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rm-form:has(.rm-cell-then:not([hidden])) .rm-field-label { grid-column: 1 / -1; }
 }
-@container (min-width: 760px) {
-  .rm-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2rem; row-gap: 0.75rem; align-items: start;
-    grid-template-areas: "t1 t2" "n1 r2" "f1 f2" "x1 x2"; }
-  .rm-t1 { grid-area: t1; } .rm-n1 { grid-area: n1; } .rm-f1 { grid-area: f1; } .rm-x1 { grid-area: x1; }
-  .rm-t2 { grid-area: t2; margin-top: 0; padding-top: 0; border-top: 0; } .rm-r2 { grid-area: r2; } .rm-f2 { grid-area: f2; } .rm-x2 { grid-area: x2; }
+@container steps (min-width: 620px) {
+  .rm-form:has(.rm-cell-then:not([hidden])) .rm-field, .rm-form:has(.rm-cell-then:not([hidden])) .rm-cols { grid-template-columns: minmax(8rem, 1fr) 10rem 10rem; }
+  .rm-form:has(.rm-cell-then:not([hidden])) .rm-field-label { grid-column: auto; }
+  .rm-cols-gap { display: block; }
+}
+@container rm (min-width: 840px) {
+  .rm-body { grid-template-columns: clamp(300px, 40%, 520px) minmax(0, 1fr); column-gap: 1.75rem; align-items: start; }
+  .rm-stage { order: 2; top: 0.75rem; border-bottom: 0; padding: 0; }
+  .rm-steps { order: 1; }
+  .rm-plan { max-height: min(calc(100vh - 3rem), 780px); }
+  .rm-two .rm-plan { max-height: min(calc(100vh - 5rem), 640px); }
+  .rm-units { top: 0; }
+  .rm-two .rm-units { top: 0; bottom: auto; }
 }
 @media (forced-colors: active) {
-  .rm-face, .rm-s0, .rm-s1, .rm-s2, .rm-s3, .rm-s4 { fill: CanvasText; } .rm-empty, .rm-floor { fill: Canvas; } .rm-wall { stroke: CanvasText; }
+  .rm-face, .rm-s0, .rm-s1, .rm-s2, .rm-s3, .rm-s4 { fill: CanvasText; } .rm-empty, .rm-floor { fill: Canvas; } .rm-wall, .rm-route { stroke: CanvasText; }
 }
