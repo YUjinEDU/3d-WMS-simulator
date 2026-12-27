@@ -27,7 +27,7 @@ const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
   shelves: "shelves", shelf: "shelves", levels: "shelves", high: "shelves", pershelf: "perShelf", productspershelf: "perShelf", onashelf: "perShelf",
-  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", pace: "pace", linesanhour: "pace", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit", packing: "packing", table: "packing", packingfrom: "packingFrom", tablefrom: "packingFrom" };
+  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", pace: "pace", linesanhour: "pace", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit", packing: "packing", table: "packing", packingfrom: "packingFrom", tablefrom: "packingFrom", pacein: "paceIn" };
 // Where the packing table stands on the front wall (roomCount PACKING_SIDES), as the page draws the room: packing at the bottom, aisle 1 on the left.
 const PACKING_NAMES = { middle: "middle", centre: "middle", center: "middle", mid: "middle", left: "left", right: "right", frontmiddle: "middle", frontleft: "left", frontright: "right" };
 const RULE_NAMES = { "beside-packing": "beside-packing", besidepacking: "beside-packing", nearest: "beside-packing", sellers: "beside-packing", fronts: "fronts", front: "fronts",

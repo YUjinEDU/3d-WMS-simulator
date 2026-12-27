@@ -123,6 +123,27 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
     assert.ok(roomSentences(kept.data, "ko").some((x) => /포장대가 앞벽 가운데에 있을 때의 자리에 그대로 있고/.test(x)));
     assert.ok(!roomSentences(again.data, "en").some((x) => /only the table moved/.test(x)));
   }
+  // A pace typed for the room now, the answer for a changed room (then=, or the page's paceIn): the same people, so the same
+  // seconds a pick; the lines an hour that follow there are said. Without it a longer walk is taken back by a faster pick.
+  {
+    const R = { aisles: 6, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 4, productsPerShelf: 2, pace: 60 }, S = { ...R, products: "scattered" };
+    const pick = (room, then) => { const q = open({ text: shop, encoding: null }, { room, ...(then !== undefined && { then }) }, null), day = q.forDay(q.asks.at(-1)); return day.room.data; };
+    const now = pick(R).pace, moved = pick(R, "packing=left"), movedPage = pick({ ...R, packing: "left", packingFrom: "middle", paceIn: R }), alone = pick({ ...R, packing: "left" }).pace;
+    assert.equal(now.pickSec, 28.9);
+    assert.ok(moved.pace.pickSec === now.pickSec && movedPage.pace.pickSec === now.pickSec && moved.pace.roomNow && movedPage.pace.roomNow && alone.pickSec < now.pickSec, `the table moved: ${moved.pace.pickSec} and ${movedPage.pace.pickSec} s against ${now.pickSec} s now (${alone.pickSec} s fitted again)`);
+    assert.equal(moved.places.tableFrom, "middle", "then= packing= alone keeps the products on their shelves");
+    assert.ok(moved.pace.on < 60, `the longer walk gives fewer lines an hour (${moved.pace.on})`);
+    const sNow = pick(S).pace, more = pick(S, { aisles: 7 }), morePage = pick({ ...S, aisles: 7, paceIn: S }), moreAlone = pick({ ...S, aisles: 7 }).pace;
+    assert.ok(more.pace.pickSec === sNow.pickSec && morePage.pace.pickSec === sNow.pickSec && moreAlone.pickSec !== sNow.pickSec, `one more aisle, products in no order: ${more.pace.pickSec} and ${morePage.pace.pickSec} s against ${sNow.pickSec} s now (${moreAlone.pickSec} s fitted again)`);
+    assert.equal(more.form.aisles, 7, "then= answers the changed room");
+    assert.equal(more.places.rule, "scattered", "then= keeps the rule of the room now");
+    assert.ok(roomSentences(more, "en").some((x) => /^One person picks 60 order lines in an hour of picking in the room now, as you said: that is [\d.]+ s a pick at the shelf\. The same people pick as fast in this room, where its walk makes that about (\d+) lines an hour\./.test(x) && x.includes(`about ${Math.round(more.pace.on)} lines`)));
+    assert.ok(roomSentences(more, "ko").some((x) => x.startsWith("지금 방에서 한 사람이 피킹하는 한 시간에 주문 60줄을 집습니다") && x.includes(`약 ${Math.round(more.pace.on)}줄`)));
+    assert.ok(!pick({ ...S, aisles: 7, paceIn: S, pace: undefined }).pace.roomNow, "no pace typed: nothing kept, the engine's own");
+  }
+  await refuses({ then: "aisles=7" }, /then \(only what changes in the room\) goes with a room/, "then= without a room");
+  await refuses({ room: ROOM, then: "products=closed-up" }, /closed-up/, "then= closed-up: people do not close the products up");
+  ok("a pace for the room now and the answer for a changed room (then=, the page's paceIn): webshop.csv's 28.9 s a pick kept with the table moved, and with one more aisle and products in no order; the lines an hour said there, in both languages");
   await refuses({ room: ROOM + " packing=left packing-from=nowhere" }, /packing=nowhere/, "packingFrom not a side");
   ok("a moved table (packingFrom): the example's and webshop.csv's products on the same places before and after, said in both languages; placed again without it");
 

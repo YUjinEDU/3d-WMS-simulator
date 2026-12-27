@@ -103,6 +103,16 @@ seconds a pick they give, or the engine's own lines an hour in that room, and th
   in an aisle (`--pass no`): at the visitor's seconds a visit (the pace on the first day in the room now, products in no
   order) instead of the engine's 15.1 s, the same people after the change. `pace=` in `--then` is refused: it is the people's,
   not the room's.
+- **A changed room** (2026-12-27) is the same people and goods, so it keeps their seconds a pick. `people --room … --then …`
+  (only what changes, as rooms `--then`) answers the changed room with the seconds a pick found in the room now on the same
+  day, and says the lines an hour that follow there next to the number typed: "One person picks 60 order lines in an hour of
+  picking in the room now, as you said: that is 28.9 s a pick at the shelf. The same people pick as fast in this room, where
+  its walk makes that about 57 lines an hour." `packing-from=` (the table moved, section on the table in
+  `docs/design/two-rooms.md`) does the same with the room as it was, and the page sends the room now as `paceIn` (an
+  object) with its changed room. Before this, people fitted the pick again in the changed room, so a longer walk was partly
+  taken back by a faster pick: on `webshop.csv` (6 aisles of 7.2 m, pace 60) 25.55 s with the table at the left end against
+  28.9 s now; with products in no order one more aisle gave 21.69 s against 23.33 s. `test_people_room.js` checks both.
+  `then=` with `products=closed-up` is refused: people do not close the products up.
 - **The page's room object** gets `pace` from the form's question (section 4).
 
 ## 4. The question in the form (`src/ask/room.js`, 2026-12-27)
@@ -123,7 +133,7 @@ said under it and counts as not said.
   shelf) the line says the most or the least the room gives and that the people cannot be counted
   with it as it is; the people button stays and people refuse it in words. The number is kept either way.
 - **Where it goes.** `pace` (lines an hour, or null) in the room of `onRoom` and `payload()`, the same in the changed room
-  (the same people); `-p72` at the end of `?room=` (not in `?then=`); the rooms tool's line counts it in the room now
+  (the same people), which with a pace also carries the room now as `paceIn` (section 3, a changed room); `-p72` at the end of `?room=` (not in `?then=`); the rooms tool's line counts it in the room now
   (section 3, rooms). `src/ask/roomstep.js` passes it to people only when said, and keeps it from the address.
 - **The drawing does not change with it**, nor the fit or the round.
 

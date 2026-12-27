@@ -269,6 +269,11 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     p.press(p.ready()[0]);
     const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), line = Room.lineOf(lab, lang, st, f);
     ok(p.api.payload().then.pace === 150 && line.kind !== "refused" && say(p) === line.text, `${lang} pace: not in the changed room, or the line not the rooms tool's with it: "${say(p)}"`);
+    // People for the changed room keep the seconds a pick of the room now (paceIn), as roomstep.js people() sends the room.
+    const tp = p.api.payload().then, as = ({ carry, pace, ...r }) => ({ ...r, ...(carry && { carry }), ...(pace && { pace }) });
+    const pick = (room) => { const q = open({ text: FILES.example, encoding: null }, { room }, null); return q.forDay(q.asks.at(-1)).room.data.pace; };
+    const inNow = pick(as({ ...tp.paceIn, carry: tp.carry, pace: tp.pace })), inThen = pick(as(tp));
+    ok(tp.paceIn && tp.paceIn.aisles === st.now.aisles && inThen.roomNow && inThen.pickSec === inNow.pickSec && inThen.perHour === 150, `${lang} pace: people fit the pick again in the changed room (${inThen.pickSec} s against ${inNow.pickSec} s in the room now)`);
     for (const [pace, carry] of [[900, 24], [30, null]]) {
       const far = Room.lineOf(lab, lang, { ...st, now: { ...st.now, pace, carry } }, f);
       ok(far.kind === "refused" && !broken(far.text) && !/pace=|--now|--then/.test(far.text) && (lang === "en" ? new RegExp(`\\b${pace}\\b`).test(far.text) : hangul(far.text)), `${lang} pace: ${pace} not refused in the page's words: "${far.text}"`);
@@ -306,6 +311,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(line.kind !== "refused" && say(p) === line.text, `${lang} table moved: the line not the rooms tool's: "${say(p)}"`);
     const tp = p.api.payload().then;
     ok(tp.packing === "left" && tp.packingFrom === "middle", `${lang} table moved: people not told where it stood (packingFrom ${tp.packingFrom}), so they would place the products again`);
+    ok(!tp.paceIn, `${lang} table moved: a room for the pace sent without a pace`);
     p.press(p.doc.find((n) => n.attributes["aria-label"] === `${W.colThen}: ${W.fields.aisles.more}`));
     ok(p.api.state().change.packing === undefined && p.api.state().change.aisles !== undefined && p.ready()[3].attributes["aria-pressed"] === "false", `${lang} table: a shelf changed after the table moved did not drop it`);
     ok(p.api.payload().then.packingFrom === undefined, `${lang} table: packingFrom sent without a moved table`);
