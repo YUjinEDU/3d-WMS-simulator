@@ -246,15 +246,19 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   Object.assign(doc, { documentElement: { lang: "" }, title: "", activeElement: null, getElementById: (id) => find(app, (n) => n.attributes && n.attributes.id === id) });
   const asked = [], local = (url) => { asked.push(String(url)); return String(url).startsWith(FILES_AT) ? path.join(ASK, String(url).slice(FILES_AT.length)) : null; };
   const fetchFile = async (url) => { const at = local(url); return at && fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")) } : { ok: false, status: 404 }; };
+  let waiting = 0; // the page's timers and scripts still to come: settle() waits for them, not for a time (30 ms were too few on a slow CI computer)
+  const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
   const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaceState() {} }, URLSearchParams, URL, AbortController,
-    setTimeout: (f) => setImmediate(f), clearTimeout() {}, console, Promise, addEventListener() {} };
+    setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names (only the words files are added so), then says load or error.
-  doc.head = { appendChild(n) { const at = local(n.src); setImmediate(() => { if (!noWords && at && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { const at = local(n.src); later(() => { if (!noWords && at && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
   for (const f of ["content.js", "view.js", "standin.js", "page.js"]) { doc.currentScript = { src: FILES_AT + f }; vm.runInContext(read(f), win, { filename: f }); doc.currentScript = null; }
-  const settle = () => new Promise((r) => setTimeout(r, 30));
+  const settle = async () => { // the page is at rest: nothing of it waiting for 20 turns in a row (a turn runs every promise that is due)
+    for (let quiet = 0, end = Date.now() + 30000; quiet < 20 && Date.now() < end; quiet = waiting ? 0 : quiet + 1) await new Promise((r) => setImmediate(r));
+  };
   await settle();
   const head = () => doc.getElementById("ask-head").textContent;
   const click = (action) => { const b = doc.getElementById("ask-answer").querySelector(`[data-action="${action}"]`); assert.ok(b, `no ${action} button`); b.listeners.click[0](); };
