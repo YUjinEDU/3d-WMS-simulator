@@ -47,8 +47,10 @@
       return { pickers: c.pickers, packers: c.packers, label: crewOf(data, W, c), answer: !data.climb && c === a, finish: finish(c), versus, short: c === a ? null : W.raceShort(d) };
     });
     const mean = a.mean === null ? null : data.origin === null ? W.duration(a.mean) : clock(o + a.mean), off = a.mean === null ? 0 : Math.abs(a.packedAt - a.mean);
-    const extra = data.crews.filter((c) => !c.tried).map((c) => c.pickers);
-    return { rooms, caption: [W.raceCaption(data.seeds, off >= 3 ? { shown: finish(a), mean } : null), extra.length ? W.raceExtra(extra) : ""].filter(Boolean).join(" "),
+    // a crew not on this try: tried with these packers on another try only (extra), or never with them (fresh: the chart's crews
+    // ran at other packers, lab/lib/race.js traces them fresh); each said as it was
+    const notHere = (had) => data.crews.filter((c) => !c.tried && (c.mean !== null) === had).map((c) => c.pickers), extra = notHere(true), fresh = notHere(false);
+    return { rooms, caption: [W.raceCaption(data.seeds, off >= 3 ? { shown: finish(a), mean } : null), extra.length ? W.raceExtra(extra) : "", fresh.length ? W.raceFresh(fresh, data.packers) : ""].filter(Boolean).join(" "),
       summary: data.climb ? W.raceSummaryCrews(rooms.map((r) => [r.label, r.finish])) : W.raceSummary(rooms.map((r) => [r.pickers, r.finish])) };
   }
 

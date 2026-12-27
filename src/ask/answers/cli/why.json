@@ -1,5 +1,5 @@
 {
-  "id": "why-20261227074154-a8544",
+  "id": "why-20261227080504-a75da",
   "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".",
   "answer": "Waiting for a free picker. With one more picker (3), 181 of 181 late orders are on time (on the same 3 tries). 181 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.",
   "causes": "The change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 85 orders waiting, on try 2.",

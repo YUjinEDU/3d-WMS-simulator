@@ -127,17 +127,6 @@
       "1 (finding the way)"
      ],
      [
-      "3",
-      "3",
-      "13:52",
-      "13:55",
-      "38.4 h",
-      "–",
-      "–",
-      "4 %",
-      "1 (finding the way)"
-     ],
-     [
       "2",
       "1",
       "13:55",
@@ -178,7 +167,6 @@
     "packers": 2,
     "packersFound": true,
     "chartPackers": 2,
-    "together": null,
     "crew": {
      "pickers": 2,
      "packers": 2,
@@ -198,6 +186,8 @@
     "earliest": null,
     "fewerPeople": null,
     "shortDay": null,
+    "nextAtOwn": null,
+    "fewerAtOwn": null,
     "closeCall": null,
     "fewerPackers": {
      "packers": 1,
@@ -685,43 +675,6 @@
       "hoursPaid": 102
      },
      {
-      "pickers": 3,
-      "packers": 3,
-      "tried": 1,
-      "complete": false,
-      "ok": true,
-      "stuck": 0,
-      "failed": 0,
-      "unfinished": 0,
-      "packed": {
-       "mean": 384.3,
-       "min": 384.3,
-       "max": 384.3
-      },
-      "picked": {
-       "mean": 381.4,
-       "min": 381.4,
-       "max": 381.4
-      },
-      "waitPct": {
-       "mean": 4.1,
-       "min": 4.1,
-       "max": 4.1
-      },
-      "shortPct": {
-       "mean": 0,
-       "min": 0,
-       "max": 0
-      },
-      "little": 15,
-      "leastWorkShare": {
-       "mean": 0.9,
-       "min": 0.9,
-       "max": 0.9
-      },
-      "hoursPaid": 38.4
-     },
-     {
       "pickers": 2,
       "packers": 1,
       "tried": 1,
@@ -937,7 +890,7 @@
      "pickers": 8,
      "packers": 8,
      "seed": 1,
-     "id": "8242db0232bb66d04df5",
+     "id": "f8eed2c88f7a77c313b6",
      "status": "ok",
      "packedAt": 382.5
     },
@@ -945,7 +898,7 @@
      "pickers": 8,
      "packers": 2,
      "seed": 1,
-     "id": "2b74255a5c8d8047f866",
+     "id": "62b2bcba89538655c5b2",
      "status": "ok",
      "packedAt": 388.5
     },
@@ -953,7 +906,7 @@
      "pickers": 7,
      "packers": 2,
      "seed": 1,
-     "id": "8c7f8b921da3ce00213a",
+     "id": "1d6a12d61e27b4b9e3df",
      "status": "ok",
      "packedAt": 388.67
     },
@@ -961,7 +914,7 @@
      "pickers": 6,
      "packers": 2,
      "seed": 1,
-     "id": "2f73af53f93f922a90ec",
+     "id": "306ad1d26c6d7bd638b3",
      "status": "ok",
      "packedAt": 388.5
     },
@@ -969,7 +922,7 @@
      "pickers": 5,
      "packers": 2,
      "seed": 1,
-     "id": "1f5c170aa44248d1375b",
+     "id": "60be797a6d61d1543e80",
      "status": "ok",
      "packedAt": 388.17
     },
@@ -977,7 +930,7 @@
      "pickers": 4,
      "packers": 2,
      "seed": 1,
-     "id": "34914ef6ac3beceb5d7f",
+     "id": "f69dc9dc6a8495268887",
      "status": "ok",
      "packedAt": 388.67
     },
@@ -985,7 +938,7 @@
      "pickers": 3,
      "packers": 2,
      "seed": 1,
-     "id": "b5ff816a05fd024adaa9",
+     "id": "c745276eed21d32139b4",
      "status": "ok",
      "packedAt": 388
     },
@@ -993,7 +946,7 @@
      "pickers": 2,
      "packers": 2,
      "seed": 1,
-     "id": "7792f1d77312346591b6",
+     "id": "bc16b4850d2bfdde0169",
      "status": "ok",
      "packedAt": 389.67
     },
@@ -1001,7 +954,7 @@
      "pickers": 1,
      "packers": 2,
      "seed": 1,
-     "id": "73aa75db6a4b29dc9821",
+     "id": "6b6fa242dbdd77b6e9f3",
      "status": "ok",
      "packedAt": 498.5
     },
@@ -1009,7 +962,7 @@
      "pickers": 2,
      "packers": 2,
      "seed": 2,
-     "id": "8afeb93f6ba13e2ee144",
+     "id": "7cd354e98c3683b96eda",
      "status": "ok",
      "packedAt": 392
     },
@@ -1017,7 +970,7 @@
      "pickers": 2,
      "packers": 2,
      "seed": 3,
-     "id": "6380b3a4bf90427a09ad",
+     "id": "41e74bf5634e7a6d1507",
      "status": "ok",
      "packedAt": 387.67
     },
@@ -1025,7 +978,7 @@
      "pickers": 3,
      "packers": 2,
      "seed": 2,
-     "id": "86ed2de0f6d89922d17b",
+     "id": "31df3543470f17c57eb8",
      "status": "ok",
      "packedAt": 387.67
     },
@@ -1033,7 +986,7 @@
      "pickers": 3,
      "packers": 2,
      "seed": 3,
-     "id": "6f4354887bc4633edc7d",
+     "id": "074438c1d467455ca78b",
      "status": "ok",
      "packedAt": 385.67
     },
@@ -1041,17 +994,9 @@
      "pickers": 2,
      "packers": 1,
      "seed": 1,
-     "id": "e29d954bfd418ea3260b",
+     "id": "a9db3a84aa48ca574d83",
      "status": "ok",
      "packedAt": 450.83
-    },
-    {
-     "pickers": 3,
-     "packers": 3,
-     "seed": 1,
-     "id": "3d81033601e542217cd0",
-     "status": "ok",
-     "packedAt": 384.33
     }
    ],
    "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\"."
@@ -1060,7 +1005,7 @@
    "role": "busiest",
    "day": "2023-01-12",
    "units": 1574,
-   "answer": "3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries). A fourth picker would save 6 min on average, which is little (under 15 min), but on 1 of 3 tries it saves 16 min: plan for that day if a late order costs you. The earliest finish tried is at 12:02, with 8 pickers and 8 packers.",
+   "answer": "3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries). A fourth picker would save 5 min, which is little (under 15 min). The earliest finish tried is at 12:02, with 8 pickers and 8 packers.",
    "limit": "The third picker still brings the finish 70 min earlier. Beyond that, pickers wait for each other in the aisles: 5 % of their time, 8 % with one more. This is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.",
    "table": {
     "columns": [
@@ -1176,6 +1121,17 @@
       "3 ok"
      ],
      [
+      "4",
+      "2",
+      "12:06",
+      "12:19",
+      "28.2 h",
+      "12:18 to 12:21",
+      "–",
+      "8 %",
+      "3 ok"
+     ],
+     [
       "3",
       "2",
       "12:16",
@@ -1216,7 +1172,6 @@
     "packers": 2,
     "packersFound": true,
     "chartPackers": 3,
-    "together": null,
     "crew": {
      "pickers": 3,
      "packers": 2,
@@ -1256,6 +1211,14 @@
     },
     "fewerPeople": null,
     "shortDay": null,
+    "nextAtOwn": {
+     "mean": 4.9,
+     "min": -1.2,
+     "max": 11.5,
+     "seeds": 3,
+     "notLittle": []
+    },
+    "fewerAtOwn": null,
     "closeCall": null,
     "fewerPackers": null,
     "nearBelow": null,
@@ -1727,6 +1690,43 @@
       "hoursPaid": 70.6
      },
      {
+      "pickers": 4,
+      "packers": 2,
+      "tried": 3,
+      "complete": true,
+      "ok": true,
+      "stuck": 0,
+      "failed": 0,
+      "unfinished": 0,
+      "packed": {
+       "mean": 281.9,
+       "min": 280.7,
+       "max": 283.8
+      },
+      "picked": {
+       "mean": 268.6,
+       "min": 266.8,
+       "max": 270.8
+      },
+      "waitPct": {
+       "mean": 8.1,
+       "min": 7.1,
+       "max": 8.8
+      },
+      "shortPct": {
+       "mean": 0,
+       "min": 0,
+       "max": 0
+      },
+      "little": 15,
+      "leastWorkShare": {
+       "mean": 0.8,
+       "min": 0.7,
+       "max": 0.9
+      },
+      "hoursPaid": 28.2
+     },
+     {
       "pickers": 3,
       "packers": 2,
       "tried": 3,
@@ -1942,7 +1942,7 @@
      "pickers": 8,
      "packers": 8,
      "seed": 1,
-     "id": "540f8d5fcdf8f82f0532",
+     "id": "51f8d8c4ea61e9e32e05",
      "status": "ok",
      "packedAt": 264.67
     },
@@ -1950,7 +1950,7 @@
      "pickers": 8,
      "packers": 2,
      "seed": 1,
-     "id": "ce1a2b6f5d017cae0c25",
+     "id": "8d2ef5755077c755e16c",
      "status": "ok",
      "packedAt": 277.5
     },
@@ -1958,7 +1958,7 @@
      "pickers": 8,
      "packers": 2,
      "seed": 2,
-     "id": "826dcd40f73f44a6a8a6",
+     "id": "00027bb5720d32e24aef",
      "status": "ok",
      "packedAt": 279.5
     },
@@ -1966,7 +1966,7 @@
      "pickers": 8,
      "packers": 8,
      "seed": 2,
-     "id": "b7e1fb70932721eaa939",
+     "id": "b37c0629dd2817be22ff",
      "status": "ok",
      "packedAt": 263.17
     },
@@ -1974,7 +1974,7 @@
      "pickers": 8,
      "packers": 2,
      "seed": 3,
-     "id": "22849a9c8b9ea6dbec9b",
+     "id": "a09fc1b34f62f9deced9",
      "status": "ok",
      "packedAt": 282.83
     },
@@ -1982,7 +1982,7 @@
      "pickers": 8,
      "packers": 8,
      "seed": 3,
-     "id": "6dbede29f8e5bd773f43",
+     "id": "f4911d2d8ff0a852659a",
      "status": "ok",
      "packedAt": 266
     },
@@ -1990,7 +1990,7 @@
      "pickers": 8,
      "packers": 3,
      "seed": 1,
-     "id": "3282fa55f59e659d159e",
+     "id": "d21c8a6a720a3500aad1",
      "status": "ok",
      "packedAt": 276.17
     },
@@ -1998,7 +1998,7 @@
      "pickers": 8,
      "packers": 3,
      "seed": 2,
-     "id": "6cf2675319cd26816b6b",
+     "id": "0301604ed179cfe33ae9",
      "status": "ok",
      "packedAt": 269.67
     },
@@ -2006,7 +2006,7 @@
      "pickers": 8,
      "packers": 3,
      "seed": 3,
-     "id": "aed32edb31325762a998",
+     "id": "8354f2b6db142248b91c",
      "status": "ok",
      "packedAt": 277.67
     },
@@ -2014,7 +2014,7 @@
      "pickers": 7,
      "packers": 3,
      "seed": 1,
-     "id": "166b38974ae56010e509",
+     "id": "ab8a235e4d25fb03d4f6",
      "status": "ok",
      "packedAt": 274.67
     },
@@ -2022,7 +2022,7 @@
      "pickers": 6,
      "packers": 3,
      "seed": 1,
-     "id": "cda8c423dcc12ba65a87",
+     "id": "32062938d94c6f21eef2",
      "status": "ok",
      "packedAt": 273.67
     },
@@ -2030,7 +2030,7 @@
      "pickers": 5,
      "packers": 3,
      "seed": 1,
-     "id": "40aad00f2b7fac72617a",
+     "id": "1572f53a49ca35ed5c11",
      "status": "ok",
      "packedAt": 284
     },
@@ -2038,7 +2038,7 @@
      "pickers": 4,
      "packers": 3,
      "seed": 1,
-     "id": "fa56e5fd21c128f992d4",
+     "id": "c553f94c68e6e2620f1d",
      "status": "ok",
      "packedAt": 282.67
     },
@@ -2046,7 +2046,7 @@
      "pickers": 3,
      "packers": 3,
      "seed": 1,
-     "id": "de468df2c5bd46d93147",
+     "id": "3da5092c34c9f1586c12",
      "status": "ok",
      "packedAt": 279.5
     },
@@ -2054,7 +2054,7 @@
      "pickers": 2,
      "packers": 3,
      "seed": 1,
-     "id": "c38099e3c76a37c77d49",
+     "id": "01f4fa855e6dca3635f9",
      "status": "ok",
      "packedAt": 349.83
     },
@@ -2062,7 +2062,7 @@
      "pickers": 3,
      "packers": 3,
      "seed": 2,
-     "id": "152a6a6dada19cd04925",
+     "id": "d1022941dfc4f6774aed",
      "status": "ok",
      "packedAt": 295.67
     },
@@ -2070,7 +2070,7 @@
      "pickers": 3,
      "packers": 3,
      "seed": 3,
-     "id": "457ca648d386ae7da4df",
+     "id": "38fc4c39372bade67e26",
      "status": "ok",
      "packedAt": 286.33
     },
@@ -2078,7 +2078,7 @@
      "pickers": 4,
      "packers": 3,
      "seed": 2,
-     "id": "ae59b67f423d26861f8d",
+     "id": "85ecc9213e5e73ea333d",
      "status": "ok",
      "packedAt": 279.33
     },
@@ -2086,7 +2086,7 @@
      "pickers": 4,
      "packers": 3,
      "seed": 3,
-     "id": "0203ef1fdfa2f144ab89",
+     "id": "7d9476ba80bdc931285b",
      "status": "ok",
      "packedAt": 280.67
     },
@@ -2094,7 +2094,7 @@
      "pickers": 3,
      "packers": 2,
      "seed": 1,
-     "id": "eb12af7493f5888b96c2",
+     "id": "15c974220204f865a1ae",
      "status": "ok",
      "packedAt": 280.17
     },
@@ -2102,7 +2102,7 @@
      "pickers": 3,
      "packers": 2,
      "seed": 2,
-     "id": "4ecda576e93b1e32e09f",
+     "id": "efc07fbf2229b43b600f",
      "status": "ok",
      "packedAt": 295.33
     },
@@ -2110,9 +2110,33 @@
      "pickers": 3,
      "packers": 2,
      "seed": 3,
-     "id": "013a8d808f1110fbe1d2",
+     "id": "ee09ac963feea62e9439",
      "status": "ok",
      "packedAt": 285.17
+    },
+    {
+     "pickers": 4,
+     "packers": 2,
+     "seed": 1,
+     "id": "677c5eb8ecce4961acb6",
+     "status": "ok",
+     "packedAt": 281.33
+    },
+    {
+     "pickers": 4,
+     "packers": 2,
+     "seed": 2,
+     "id": "71d9f17e8ed09df1ef37",
+     "status": "ok",
+     "packedAt": 283.83
+    },
+    {
+     "pickers": 4,
+     "packers": 2,
+     "seed": 3,
+     "id": "d69f119205876b324187",
+     "status": "ok",
+     "packedAt": 280.67
     }
    ],
    "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\"."
@@ -2295,17 +2319,6 @@
         "1 (finding the way)"
        ],
        [
-        "3",
-        "3",
-        "13:52",
-        "13:55",
-        "38.4 h",
-        "–",
-        "–",
-        "4 %",
-        "1 (finding the way)"
-       ],
-       [
         "2",
         "1",
         "13:55",
@@ -2354,7 +2367,7 @@
     },
     {
      "title": "Your busiest day, 12 January",
-     "answer": "3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries). A fourth picker would save 6 min on average, which is little (under 15 min), but on 1 of 3 tries it saves 16 min: plan for that day if a late order costs you. The earliest finish tried is at 12:02, with 8 pickers and 8 packers.",
+     "answer": "3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries). A fourth picker would save 5 min, which is little (under 15 min). The earliest finish tried is at 12:02, with 8 pickers and 8 packers.",
      "limit": "The third picker still brings the finish 70 min earlier. Beyond that, pickers wait for each other in the aisles: 5 % of their time, 8 % with one more. This is the worst case for narrow aisles where nobody can pass: in aisles wide enough to pass they hold each other up less, so more pickers are worth more than shown.",
      "table": {
       "columns": [
@@ -2467,6 +2480,17 @@
         "12:00 to 12:03",
         "–",
         "24 %",
+        "3 ok"
+       ],
+       [
+        "4",
+        "2",
+        "12:06",
+        "12:19",
+        "28.2 h",
+        "12:18 to 12:21",
+        "–",
+        "8 %",
         "3 ok"
        ],
        [
@@ -2639,17 +2663,6 @@
         "1 (길 찾기용)"
        ],
        [
-        "3",
-        "3",
-        "13:52",
-        "13:55",
-        "38.4시간",
-        "–",
-        "–",
-        "4%",
-        "1 (길 찾기용)"
-       ],
-       [
         "2",
         "1",
         "13:55",
@@ -2698,7 +2711,7 @@
     },
     {
      "title": "가장 바쁜 날, 1월 12일",
-     "answer": "피커 3명과 포장 인원 2명이면 충분합니다: 마지막 주문은 12:24에 포장됩니다 (3번 시도에서 12:17~12:32). 4번째 피커를 더 두면 평균 6분 앞당겨져 효과가 작지만(15분 미만), 시도 3번 중 1번은 16분 앞당겨집니다: 늦은 주문이 손해라면 그날에 맞춰 계획하세요. 시도한 것 중 가장 이른 완료는 피커 8명과 포장 인원 8명으로 12:02입니다.",
+     "answer": "피커 3명과 포장 인원 2명이면 충분합니다: 마지막 주문은 12:24에 포장됩니다 (3번 시도에서 12:17~12:32). 4번째 피커를 더 두어도 5분 앞당겨질 뿐이라 효과가 작습니다(15분 미만). 시도한 것 중 가장 이른 완료는 피커 8명과 포장 인원 8명으로 12:02입니다.",
      "limit": "3번째 피커도 완료를 70분 앞당깁니다. 그 이상은 피커들이 통로에서 서로를 기다립니다: 일하는 시간의 5%, 한 명 더 있으면 8%입니다. 이것은 아무도 지나칠 수 없는 좁은 통로의 가장 나쁜 경우입니다: 지나칠 수 있을 만큼 넓은 통로에서는 서로 덜 막으므로, 피커를 늘리는 가치가 보이는 것보다 큽니다.",
      "table": {
       "columns": [
@@ -2811,6 +2824,17 @@
         "12:00~12:03",
         "–",
         "24%",
+        "3번 정상"
+       ],
+       [
+        "4",
+        "2",
+        "12:06",
+        "12:19",
+        "28.2시간",
+        "12:18~12:21",
+        "–",
+        "8%",
         "3번 정상"
        ],
        [

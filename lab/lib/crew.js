@@ -222,8 +222,19 @@ function nextTrials(asked, seen) {
   if (isClimb(asked)) return seen.some((r) => usable(r.summary) && r.summary.shortPct > RULE.shortMaxPct) ? [] : climbOf(asked, seen).need ?? [];
   const next = searchTrials(asked, seen);
   if (next.length) return next;
-  const sd = decide(asked, seen).shortDay;
+  const d = decide(asked, seen), own = ownPackersTrials(asked, seen, d);
+  if (own.length) return own;
+  const sd = d.shortDay;
   return sd && sd.need ? [{ pickers: sd.need.pickers, packers: sd.need.packers, seed: asked.seeds[0] }] : [];
+}
+// The answer's packers differ from the chart's: one picker more (and, for a deadline, one fewer) at the answer's own packers on
+// every seed, where the chart has that row, so the sentence about it ("A fourth picker would save …", "With 2 pickers it would be
+// … too late") is said at the crew the answer names (decide: nextAtOwn, fewerAtOwn).
+function ownPackersTrials(asked, seen, d) {
+  if (!d.crew || d.shown === null || d.packers === d.chartPackers || d.mode === "none" || d.mode === "climb") return [];
+  const at = d.shown, k = d.packers, has = (p, seed) => seen.some((r) => r.pickers === p && r.packers === k && r.seed === seed), chartRow = (p) => d.rows.some((r) => r.pickers === p);
+  const want = [at + 1, ...(d.mode === "deadline" ? [at - 1] : [])].filter((p) => p >= asked.lo && p <= asked.hi && chartRow(p));
+  return want.flatMap((p) => asked.seeds.filter((seed) => !has(p, seed)).map((seed) => ({ pickers: p, packers: k, seed })));
 }
 function searchTrials(asked, seen) {
   if (seen.some((r) => usable(r.summary) && r.summary.shortPct > RULE.shortMaxPct)) return []; // decide() refuses to give times
@@ -395,9 +406,11 @@ function decide(asked, seen) {
     earliest: c && c.ok && step.mode === "knee" ? earliestOf(question, seen, c) : null,
     fewerPeople,
     shortDay: c && c.ok && step.mode === "knee" && asked.deadline === null ? shortDayOf(question, seen, at, packers, c, [...rows, ...others], found, named) : null,
-    // One more picker at the answer's own packers, when they differ from the chart's and that crew ran on every seed (else the
-    // sentence says the chart's rows); no try is added for it.
+    // One more picker at the answer's own packers, when they differ from the chart's: nextTrials runs it on every seed
+    // (ownPackersTrials), so the sentence is said at the crew named.
     nextAtOwn: c && c.ok && c.complete && packers !== question.packers && crewOf(question, seen, at + 1, packers).complete ? saving(c, crewOf(question, seen, at + 1, packers)) : null,
+    // One picker fewer at the answer's own packers on a deadline day ("With 2 pickers it would be …, too late"), the same way.
+    fewerAtOwn: c && c.ok && step.mode === "deadline" && packers !== question.packers && crewOf(question, seen, at - 1, packers).complete ? fewerOf(question, seen, at - 1, packers) : null,
     closeCall: !(c && c.ok && step.mode === "knee" && asked.deadline === null) ? null : found && chart.close && packers === chart.packers ? chart.close : closeCallOf(question, seen, c, found),
     fewerPackers: fewerK, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
     limit, rows, others, problems, top: bestOf(found, top, crewOf(question, seen, question.hi, PACKERS_MAX)), rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.little, given: question.little ?? null } };
@@ -494,6 +507,11 @@ function nearBelow(question, seen, c) {
 function bestOf(found, top, reference) {
   const crew = found && reference.ok ? reference : top;
   return crew.ok ? { pickers: crew.pickers, packers: found ? crew.packers : null, packed: crew.packed } : null;
+}
+// One picker fewer at given packers on a deadline day, as a row says it: tried, packed and on how many tries it is late.
+function fewerOf(question, seen, p, k) {
+  const f = crewOf(question, seen, p, k);
+  return { pickers: p, packers: k, tried: f.tried, packed: f.packed, late: [...f.bySeed.values()].filter((x) => !usable(x) || x.packedAt > question.deadline).length };
 }
 // "One more packer" that the answer has already taken (raisedPackers): said as such.
 const taken = (limit, packers) => (limit && limit.kind === "packing" && limit.morePackers.packers <= packers ? { ...limit, kind: "packing-taken", answerPackers: packers } : limit);

@@ -86,6 +86,7 @@
     "fewerPeople": null,
     "shortDay": null,
     "nextAtOwn": null,
+    "fewerAtOwn": null,
     "closeCall": null,
     "fewerPackers": null,
     "nearBelow": null,
