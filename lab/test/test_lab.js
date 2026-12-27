@@ -734,7 +734,7 @@ test("locations: columns by the parts of their names (product, place, quantity),
   for (const [sys, header] of layouts) {
     const [p, l, q] = expect[header], r = readLocations(textOf(header, p, l, q));
     // Shoptet's "Kód" says only "code": the reader asks which column is the product, and does not guess.
-    if (sys === "Shoptet") { assert.equal(cols(r)[0], null); assert.ok(r.errors.length); assert.ok(r.ask.some((a) => a.field === "product" && a.candidates.some((c) => c.column === "Kód")), "Shoptet: asked, with the column named"); continue; }
+    if (sys === "Shoptet") { assert.equal(cols(r)[0], "Kód"); assert.deepEqual(r.errors, []); assert.match(r.warnings[0], /^"Kód" is read as the product: the place is certain \("Pozice ve skladu"\)/, "Shoptet: the one column of codes, taken and said"); continue; }
     assert.deepEqual(cols(r), [p, l, q], sys); right++;
   }
   assert.equal(right, layouts.length - 1);
@@ -868,8 +868,8 @@ test("locations: never a guess without a word: labelled codes are confirmed, two
   assert.equal(readLocations(csv("Barkod,Raf Adı,Stok", R(12, (i) => `${8690000000000 + i * 13},R${i + 1},4`))).errors.length, 0, "with a quantity it is a list of products");
   // 5. A warehouse in the column read as the place, and the bins in another column: the other column is offered.
   const two = readLocations(csv("Item,Location,Sublocation", R(12, (i) => `S${i},Main Warehouse,A-${pad(1 + i % 4)}-${pad(1 + i % 3)}`)));
-  assert.match(two.errors[0], /every row has the same place \("Main Warehouse" in "Location"\).* Is the place in "Sublocation" \(A-01-01, A-02-02, A-03-03\)\? Add --column "place=Sublocation" to say so\.$/);
-  assert.equal(two.ask.at(-1).option.place, "Sublocation");
+  assert.deepEqual([two.errors, two.header[two.at.place]], [[], "Sublocation"]); // one other column holds codes: taken, and said
+  assert.match(two.warnings[0], /^"Location" says "Main Warehouse" in every row, so the place is read from "Sublocation" \("A-01-01", "A-02-02", "A-03-03"\)\.$/);
   // 6. The columns left out are named: two columns with a quantity, and a shelf barcode beside the SKU.
   const seen = readLocations(csv("SKU,Barcode,Bin,Qty on hand,Qty available", R(8, (i) => `S${i},400000${i},A-0${1 + i % 4}-01,${i + 5},${i + 3}`)));
   assert.match(seen.warnings.join(" "), /Your file was read as: .*also in the file, not used: /);
@@ -887,6 +887,42 @@ test("locations: never a guess without a word: labelled codes are confirmed, two
     { name: "Stock", rows: `<row r="1">${inline("A1", "SKU")}${inline("B1", "Bin")}${inline("C1", "Qty")}</row><row r="2">${inline("A2", "S1")}${inline("B2", "A-01-01")}<c r="C2"><v>4</v></c></row>` }]);
   const sheet = toCsv(bytes, looksLikeLocations);
   assert.equal(sheet.sheet, "Stock"); assert.deepEqual(readLocations(sheet.text).items, [{ product: "S1", place: "A-01-01", qty: 4 }]);
+});
+
+test("locations: the five opened cases of the sealed half are read, not asked, and the reading is said", () => {
+  const { readLocations } = require("../lib/locations"), cases = JSON.parse(fs.readFileSync(path.join(__dirname, "locations_opened_1.json"), "utf8")).cases;
+  const said = { x001: /^"Location" says "Main warehouse" in every row, so the place is read from "Sublocation"/, x002: /^"Location" says "Main warehouse" in every row, so the place is read from "Sublocation"/,
+    x003: /^"nummer" is read as the product: the place is certain \("lager_platz"\)/, x004: /^"nummer" is read as the product: the place is certain \("lager_platz"\)/, x005: /^No column is called a place, so "Segment" is read as the place: .*"Magazyn" names the warehouse/ };
+  for (const c of cases) {
+    const r = readLocations([c.header, ...c.rows].join("\n") + "\n");
+    assert.deepEqual([r.errors, r.header[r.at.product], r.header[r.at.place], r.items.length], [[], c.truth.product, c.truth.place, c.rows.length], c.id);
+    assert.match(r.warnings[0], said[c.id], c.id);
+  }
+  // Two columns that could be the place are still asked; a quantity is no rival; a list with a name or an order number in place of a product is not taken.
+  const R = (n, f) => Array.from({ length: n }, (_, i) => f(i)), csv = (h, rows) => [h, ...rows].join("\n") + "\n";
+  const two = readLocations(csv("Item,Location,Sublocation,Zone", R(12, (i) => `S${i},Main,A-0${1 + i % 4}-01,Z-${1 + i % 3}`)));
+  assert.match(two.errors[0], /every row has the same place.*Is the place in "Sublocation" \(.*\) or "Zone"/);
+  const qty = readLocations(csv("Item,Location,Sublocation,Quantity", R(12, (i) => `S${i},Main,A-0${1 + i % 4}-01,${i + 5}`)));
+  assert.deepEqual([qty.errors, qty.header[qty.at.place]], [[], "Sublocation"]);
+  assert.match(readLocations(csv("Naam,Bovenliggende locatie,Actief", R(12, (i) => `Rek ${i},A-0${1 + i % 4}-01,ja`))).errors[0] ?? "", /Is the product in/);
+});
+
+test("orders: the same file with other product codes gives the same mapping onto the warehouse (ties go by first appearance, not by spelling)", () => {
+  const { readOrders } = require("../lib/orders");
+  const wh = { all: new Set(["A", "B", "C", "D", "E", "F"]), face: new Set(["A", "B", "C", "D", "E", "F"]), demand: { A: 6, B: 5, C: 4, D: 3, E: 2, F: 1 } };
+  // Four products sell one unit each or two (ties), one sells three; the codes are renamed in two ways that put the names in opposite orders.
+  const rows = [["1", "p1", 1], ["1", "p2", 1], ["2", "p3", 1], ["2", "p4", 3], ["3", "p5", 1], ["3", "p1", 1]];
+  const text = (name, clock) => (clock ? "order,sku,qty,time\n" : "order,sku,qty\n") + rows.map(([o, s, q], i) => `${o},${name[s]},${q}${clock ? `,2026-03-0${1 + (i % 2)} ${String(8 + i).padStart(2, "0")}:00` : ""}`).join("\n") + "\n";
+  const up = { p1: "a", p2: "b", p3: "c", p4: "d", p5: "e" }, down = { p1: "z5", p2: "z4", p3: "z3", p4: "z2", p5: "z1" };
+  const lines = (r) => JSON.stringify(r.waves.map((w) => w.orders.map((o) => o.lines)));
+  for (const clock of [true, false]) {
+    const x = readOrders(text(up, clock), wh), y = readOrders(text(down, clock), wh);
+    assert.deepEqual([x.errors, y.errors], [[], []]);
+    assert.equal(lines(x), lines(y), `clock ${clock}: other names, same places`);
+  }
+  // The product that sells most (p4, three units) stands in the warehouse's best place; p1 (two units) in the next; the tied ones in order of appearance.
+  const r = readOrders(text(down, true), wh), all = r.waves.flatMap((w) => w.orders.flatMap((o) => o.lines));
+  assert.deepEqual([all.filter((l) => l === "A").length, all.filter((l) => l === "B").length], [3, 2]);
 });
 
 test("columns: names are read by their parts in eleven languages, the cells break ties, and what is not clear is asked with the setting that settles it", () => {

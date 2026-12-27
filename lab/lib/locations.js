@@ -228,7 +228,7 @@ function placeLike(header, rows, skip) {
     if (skip.has(j)) return;
     const col = rows.map((r) => String(r.cells[j] ?? "").trim()).filter(Boolean);
     if (col.length < 0.5 * rows.length || new Set(col).size < 2) return;
-    const codeLike = col.filter((c) => /\d/.test(c) && /[\p{L}\-./_:]/u.test(c)).length / col.length;
+    const codeLike = col.filter((c) => /\d/.test(c) && /[\p{L}\-./_:]/u.test(c) && !/^[+-]?\d+([.,]\d+)?$/.test(c) && !cellOf(c).kind).length / col.length; // not a plain number, not a date
     if (codeLike >= 0.7) out.push({ column: h, samples: [...new Set(col)].slice(0, 3) });
   });
   return out;
@@ -245,6 +245,30 @@ function readLocations(text, options = {}) {
   const { header, rows, sep, headerLine } = table;
   res.header = header;
   const detail = readColumns(header, rows, { chosen, known: knownIn(header), when: cellOf, profile: "locations" });
+  // What only one column can be is taken, and said; a person would not be asked. The place: no name says it, a column of the file names a warehouse or a place, and one column holds codes
+  // with numbers in them. The product: the place is certain, and one column holds codes that differ from row to row.
+  const whWord = header.find((h) => { const t = tagsOf(h); return t.wh > 0 || t.locw > 0 || t.place > 0; });
+  // a column is taken by its cells only when its name says nothing else (no order, name, address, serial, date ...)
+  const plainName = (h) => Object.entries(tagsOf(h)).every(([k, v]) => typeof v !== "number" || v === 0 || ["id", "product", "strong", "realProduct", "itemOnly", "place", "locw"].includes(k));
+  const takeOnly = (field) => {
+    const a = detail.ask.find((x) => x.field === field);
+    if (!a || a.candidates.length !== 1 || !plainName(a.candidates[0].column)) return null;
+    const j = header.indexOf(a.candidates[0].column);
+    if (j < 0 || j === detail.at.sku || j === detail.at.place) return null;
+    detail.at[field] = j; detail.ask = detail.ask.filter((x) => x !== a); detail.reading.push({ field, label: a.label, column: header[j], how: "cells" });
+    return { column: header[j], samples: (a.candidates[0].samples ?? []).slice(0, 3).map(quote).join(", ") };
+  };
+  const placeTaken = detail.at.place === undefined && whWord !== undefined && !chosen.place ? takeOnly("place") : null;
+  if (placeTaken) detail.notes = [...(detail.notes ?? []), `No column is called a place, so "${placeTaken.column}" is read as the place: its cells are codes with numbers in them (${placeTaken.samples}) and "${whWord}" names the warehouse.`];
+  const placeName = detail.at.place === undefined ? null : tagsOf(header[detail.at.place]);
+  if (detail.at.sku === undefined && !chosen.sku && detail.at.place !== undefined && (placeTaken || placeName.place > 0 || placeName.locw > 0)) {
+    // Only a column whose name says nothing else (no order, name, address, serial ...) and in a file that has a count of things (a place list with a postal code or a name is not a stock list).
+    const a = detail.ask.find((x) => x.field === "sku"), name = a && a.candidates.length === 1 ? tagsOf(a.candidates[0].column) : null;
+    const plain = name && Object.entries(name).every(([k, v]) => typeof v !== "number" || v === 0 || ["id", "product", "strong", "realProduct", "itemOnly"].includes(k));
+    const counts = header.some((h, j) => j !== detail.at.place && header[j] !== a?.candidates[0]?.column && (detail.at.qty === j || tagsOf(h).qty > 0 || (() => { const c = rows.map((r) => String(r.cells[j] ?? "").trim()).filter(Boolean); return c.length >= 0.5 * rows.length && c.filter((x) => /^\d{1,6}$/.test(x)).length >= 0.9 * c.length; })()));
+    const t = plain && counts ? takeOnly("sku") : null;
+    if (t) detail.notes = [...(detail.notes ?? []), `"${t.column}" is read as the product: the place is certain ("${header[detail.at.place]}") and it is the one column whose cells are codes that differ from row to row (${t.samples}).`];
+  }
   res.reading = detail.reading.map((r) => ({ ...r, field: OUT_FIELD[r.field] ?? r.field })); res.seen = detail.seen; res.notes = detail.notes ?? [];
   res.at = { product: detail.at.sku, place: detail.at.place, qty: detail.at.qty };
   res.warnings.push(...res.notes);
@@ -283,8 +307,17 @@ function readLocations(text, options = {}) {
   const named = options.columns && options.columns.place !== undefined; // the visitor said it is the place: not second-guessed
   const noDigit = ![...distinct].some((p) => /\d/.test(p) || tagsOf(p).place > 0 || ROLE_OF.has(fold(p.split(/[^\p{L}]+/u)[0] ?? ""))); // a number in it, or a word of shelves ("Scaffale A"), and it is a place
   const rival = () => { const c = placeLike(header, rows, new Set([at.sku, at.place, at.qty])); if (!c.length) return ""; res.ask.push({ field: "place", kind: "column", label: "place", candidates: c, option: { place: c[0].column } }); return " " + askSentence({ field: "place", label: "place", candidates: c, option: { place: c[0].column } }); };
-  if (!named && res.items.length >= 6 && distinct.size >= 2 && distinct.size <= 3 && noDigit && !(tagsOf(header[at.place]).place > 0)) { res.errors.push(`the places in "${header[at.place]}" are only ${distinct.size} names with no numbers (${[...distinct].map(quote).join(", ")}): they look like warehouses, not places on a shelf, so the file does not say where "${header[at.product ?? at.sku]}" stands. If they are shelves, say so with ${columnsSetting({ place: header[at.place] })}.${rival()}`); return res; }
-  if (distinct.size === 1 && res.items.length >= 3 && !named) { res.errors.push(`every row has the same place (${quote([...distinct][0])} in "${header[at.place]}"): that is a warehouse, not a bin, so the file does not say where each product stands. Name the column that does with ${columnsSetting({ place: "<header>" })}.${rival()}`); return res; }
+  const switchTo = (why) => { // one other column holds codes: the place is read from it, said, and the file is read again with that column named
+    const c = named ? [] : placeLike(header, rows, new Set([at.sku, at.place, at.qty]));
+    if (c.length !== 1) return null;
+    const again = readLocations(text, { ...options, columns: { ...(options.columns ?? {}), place: c[0].column } });
+    again.warnings.unshift(`"${header[at.place]}" ${why}, so the place is read from "${c[0].column}" (${c[0].samples.map(quote).join(", ")}).`);
+    return again;
+  };
+  if (!named && res.items.length >= 6 && distinct.size >= 2 && distinct.size <= 3 && noDigit && !(tagsOf(header[at.place]).place > 0)) {
+    const sw = switchTo(`has only ${distinct.size} names with no numbers (${[...distinct].map(quote).join(", ")}), the warehouses`); if (sw) return sw; res.errors.push(`the places in "${header[at.place]}" are only ${distinct.size} names with no numbers (${[...distinct].map(quote).join(", ")}): they look like warehouses, not places on a shelf, so the file does not say where "${header[at.product ?? at.sku]}" stands. If they are shelves, say so with ${columnsSetting({ place: header[at.place] })}.${rival()}`); return res; }
+  if (distinct.size === 1 && res.items.length >= 3 && !named) {
+    const sw = switchTo(`says ${quote([...distinct][0])} in every row`); if (sw) return sw; res.errors.push(`every row has the same place (${quote([...distinct][0])} in "${header[at.place]}"): that is a warehouse, not a bin, so the file does not say where each product stands. Name the column that does with ${columnsSetting({ place: "<header>" })}.${rival()}`); return res; }
   if (distinct.size === 2 && res.items.length >= 6) res.warnings.push(`Only two different places (${[...distinct].map(quote).join(" and ")}): they look like warehouses or zones more than shelves.`);
   // A list of shelves with the barcode of each shelf: its only "product" is a barcode, and it pairs one to one with the places, with no quantity.
   const BARCODE = new Set("barcode barcodes barkod barkodu ean gtin upc jan streepjescode codigo barras bar code codice barre".split(" "));
