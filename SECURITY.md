@@ -3,6 +3,7 @@
 ## Reporting a vulnerability
 Please do not open a public issue for a vulnerability. Use GitHub's private vulnerability reporting: on the repository page, **Security**,
 then **Report a vulnerability**. Say what you found, how to see it, and what it could do. You will get an answer on the same page.
+If the button is not there, open an issue that says only that you found one and would like a private place to describe it, without details.
 
 ## What this project is, for the question of what is a vulnerability
 It runs on your own computer and sends nothing anywhere: the page is files served from a local server (`npm start`, or the command
