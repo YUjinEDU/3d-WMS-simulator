@@ -2,7 +2,7 @@
   "name": "warehouse-whatif",
   "version": "0.0.1",
   "private": true,
-  "description": "Drop in an order file and see how many pickers you need: a 3D footwear-warehouse simulator and a local what-if lab. Runs on your computer; nothing is sent anywhere.",
+  "description": "Drop in your order file and see what happens before you hire people or move shelves: how many pickers you need, why orders are late, whether moving shelves would help. A browser page, a command line and a 3D warehouse; runs on your computer, nothing is sent anywhere.",
   "keywords": [
     "warehouse",
     "wms",
@@ -13,7 +13,8 @@
     "logistics",
     "picking",
     "simulator",
-    "staffing"
+    "staffing",
+    "warehouse-layout"
   ],
   "homepage": "https://github.com/YUjinEDU/3d-WMS-simulator#readme",
   "bugs": {
@@ -72,6 +73,7 @@
     "film:3d": "node scripts/e2e/film_3d.js",
     "film:race": "node scripts/film/race.js",
     "test:day": "node scripts/test_your_day.js",
+    "test:watch": "node scripts/test_watch_day.js",
     "test:monitor": "node scripts/e2e/monitor.js",
     "test:appearance": "node scripts/e2e/appearance.js",
     "test:visit": "node scripts/e2e/first_visit.js",
@@ -92,11 +94,12 @@
     "test:static": "node scripts/test_footwear_layout.js && node scripts/test_static_site.js",
     "test:words": "node scripts/test_words.js",
     "test:words:screen": "node scripts/e2e/words.js && node scripts/e2e/welcome.js",
+    "test:yourday": "node scripts/e2e/yourday.js",
     "test:wms": "node scripts/test_wms_adapter.js",
     "sim": "node scripts/sim_headless.js",
     "reproduce": "node scripts/session.js",
     "findings": "node scripts/findings.js",
-    "test:session": "node scripts/test_session.js && node scripts/test_run_log.js && node scripts/test_role_view.js && node scripts/test_disruptions.js && node scripts/test_work_rules.js && node scripts/test_findings.js && node scripts/test_packing_flow.js && node scripts/test_packing_line.js && node scripts/test_yard.js && node scripts/test_shipment_trace.js && node scripts/test_autonomous_movement.js && node scripts/test_pda_scan.js && node scripts/test_line_visit.js && node scripts/test_break_rule.js && node scripts/test_your_day.js",
+    "test:session": "node scripts/test_session.js && node scripts/test_run_log.js && node scripts/test_role_view.js && node scripts/test_disruptions.js && node scripts/test_work_rules.js && node scripts/test_findings.js && node scripts/test_packing_flow.js && node scripts/test_packing_line.js && node scripts/test_yard.js && node scripts/test_shipment_trace.js && node scripts/test_autonomous_movement.js && node scripts/test_pda_scan.js && node scripts/test_line_visit.js && node scripts/test_break_rule.js && node scripts/test_your_day.js && node scripts/test_watch_day.js",
     "test:mix": "node scripts/test_disruption_mix.js",
     "test:operations": "node scripts/e2e/operations.js",
     "test:handling": "node scripts/e2e/handling.js",

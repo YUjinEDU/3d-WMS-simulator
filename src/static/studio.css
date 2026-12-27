@@ -608,3 +608,6 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
   .footwear .fw_welcome .line { font-size:14px; }
   .footwear .fw_bigplay { padding:14px 28px; font-size:19px; }
 }
+.footwear .fw_welcome .warn { margin-top:6px; padding:6px 8px; border-radius:4px; background:#fff3e0; color:#7a3a00; font-size:12.5px; }
+.footwear .fw_day[data-end="matched"] .line { color:#1f6b3a; }
+.footwear .fw_day[data-end="mismatch"] .line { color:#8a2a0b; }

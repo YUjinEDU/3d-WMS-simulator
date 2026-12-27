@@ -4,7 +4,7 @@
 >
 > 내 주문 파일만 넣으면, 사람을 더 뽑거나 선반을 옮기기 전에 결과를 미리 보여준다.
 
-Decided by the owner on 2026-12-27. This page is the reference for every task: work that does not serve it waits.
+Decided by the project's owner on 2026-12-27. This page is the reference for the project: work that does not serve it waits.
 Research (study 1) is finished and is not a goal of the product.
 
 ## Who it is for
@@ -22,6 +22,9 @@ A CSV export is the connector: it works with every WMS, so v1 needs no integrati
 | How many people do I need? | "4 pickers finish at 11:25, 5 at 11:10. A sixth saves 1 minute." The smallest crew that meets the deadline, with the range over seeds |
 | What if I move my shelves? | "With your orders the changed room finishes 14 minutes earlier with the same 3 people." The room as it is beside the room as it would be, the difference with its range, and what was not counted (the work of moving) |
 | Why are we late? | "Aisle 7 was blocked for 14 minutes around 10:40." The 3D view opens at that moment |
+
+Today (2026-12-27) People and Why answer on the page and in the terminal; Shelves is a count of how far people walk in the two rooms, not yet
+the day played through; the 3D view cannot yet open at the moment a late order waits. The table "Work" at the end says where each stands.
 
 What each answer needs from the user:
 

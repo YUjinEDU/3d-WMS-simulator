@@ -253,7 +253,7 @@ the waiting places of the second and later pickers lie further out, and their le
 leaves out 0.9 m a trip with 2 pickers, 1.8 with 4, 2.7 with 6 and 3.6 with 8, whatever the number of packers; the outer
 tables add 0.07 m more (room_packers below). In a comparison of two rooms at the same crew this is the same in both, so the
 metres between them do not move; for the metres of one room, or between crews, it is more than the 1 m a trip the
-coordinator allowed. Whether the count should take the number of pickers is open (asked 2026-12-27).
+the project allowed. Whether the count should take the number of pickers is open (asked 2026-12-27).
 
 **The check that would have caught it.** `lab/test/room_packers.js` runs long_orders.csv in one room (6 aisles of 7.2 m,
 scattered places) with 6 pickers, 1 to 8 packers and seeds 11001 to 11003. Each time a picker stands at table k's unload place, its
@@ -655,7 +655,7 @@ exploratory run after the fact, not part of the plan, put every room of that day
 So 8+3 saves about 17 minutes in every room. The search found it in one room and not in the others, because its first try
 of one seed at 8 pickers came out faster there. The difference lies in the path of the crew search, not in the room. The
 page would have said "two people more" for a room that needs none more. It is a fault of `crew.js` (it tries one more
-packer only at the crew it picked), and it is the product-people worker's to settle.
+packer only at the crew it picked), and it is to be settled in the people answer.
 
 The floor has a part in it too, found in review of these runs. On seed 11001, 8 pickers with 8 packers finish later than
 with 3 in all four rooms (94.7 against 89.8, 93.3 against 86.3, 105.5 against 90.2, 92.0 against 83.2 min): the pickers'
@@ -723,7 +723,7 @@ One more of both at 30 min is not taken in any of the 40.
 - The crew search is path-dependent, and a packer more makes the pickers walk further (above). Whether a room "needs one
   person fewer" cannot be trusted from `crew.js` until both are fixed, in either direction.
 
-The coordinator moved this measurement behind `people` in the visitor's room (2026-12-27). It is to be run again with
+This measurement was moved behind `people` in the visitor's room (2026-12-27). It is to be run again with
 `people --room` as its tool, on larger days.
 
 ## Decided at the merge of the count (2026-12-27)
