@@ -97,6 +97,7 @@ that is the reason to use it. The 3D view is there to make an answer believable,
   data that open without a login; the search goes on where it is unfinished. A jewelry shop's three years of orders
   may be the best small example; it needs a Kaggle account and has not been opened.
 - A day with 20 pickers costs about two minutes of processor time per run, so large crews need fewer or smarter runs.
+- A trip takes at most 8 orders, each in its own box (`footwear/routing.js` `TROLLEY_TOTES`), in the simulation and in the room's count. A shop that picks many one-item orders in one go and sorts them at the table walks less; there is no setting for it yet ([two-rooms](design/two-rooms.md), what people carry).
 
 ## Decisions
 

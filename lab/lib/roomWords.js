@@ -96,6 +96,7 @@ const EN = {
   days: (w, n, all) => (all === 1 ? "Days: the file's one day." : `Days: ${n} of the file's ${all}${n < all ? " (every day but the first and the last, evenly spaced)" : ""}; the answer is over them.`),
   rules: (w, rules) => `Where products stand: ${rules.map((r) => w.rule[r]).join("; ")}${rules.includes("given") ? ", from your list" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " Best sellers by the sales of the file's other days." : ""}${rules.includes("scattered") ? " Products in no order on three maps, each product keeping its place along the walk in the room after the change." : ""}`,
   tote: (w, n, given) => `${given ? `People carry ${num(n)} shoe ${n === 1 ? "box" : "boxes"} on a trip, as you said,` : `People carry a tote of ${n} shoe boxes (assumed),`} and walk at 1.2 m/s; every trip starts and ends at packing; orders go into totes in time order.`,
+  cartOrders: (w, cap) => `A cart takes at most ${cap} orders at a time, each in its own box; a shop that picks many one-item orders in one go and sorts them at the table walks less than this.`, // when the orders closed a trip before the boxes did (also people --room)
   notCounted: "Counted with every trip: the steps at packing, from the waiting place to the table and back, the same in every room. Not counted: picking time, waiting for each other.",
 
   // no room given
@@ -122,7 +123,9 @@ const EN = {
 
   // refusals
   refusedHolds: (w, which, f, change, unit) => `The room ${which === "now" ? "as you gave it" : "after the change"} cannot hold your products: it has places for ${num(f.places)} and the file has ${num(f.products)}, ${num(-f.spare)} missing.${change ? ` The smallest change that holds them: ${w.fix(w, change, unit)}.` : " No single change of aisles, shelves or length holds them within what the count takes: change two at once."}`,
-  refusedBuilding: (w, which, f, change, unit) => `The shelves ${which === "now" ? "as you gave them" : "after the change"} do not fit your building: they need ${w.len(f.floor.widthM, unit)} across and ${w.len(f.floor.depthM, unit)} in depth with packing, the building is ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}.${change ? ` The smallest change that fits: ${w.fix(w, change, unit)}.` : " No single change of aisles, length or width makes them fit and still hold your products: change two at once, or measure the building again."}`,
+  refusedBuilding: (w, which, f, change, unit) => `The shelves ${which === "now" ? "as you gave them" : "after the change"} do not fit your building: they need ${w.len(f.floor.widthM, unit)} across and ${w.len(f.floor.depthM, unit)} in depth with packing, the building is ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}.${change ? ` The smallest change that fits: ${w.fix(w, change, unit)}.` : " No single change of aisles, length or width makes them fit and still hold your products: change two at once, or measure the building again."}${f.floor.depthM > f.building.depthM ? " " + w.closedBack(w, f, unit) : ""}`,
+  // Too deep: what a room closed at the back (a garage) would get from the nearest room the tool builds (two-rooms.md, "a garage").
+  closedBack: (w, f, unit) => `The nearest room this tool builds has a walkway behind the shelves and is ${w.len(f.floor.depthM, unit)} deep for aisles of ${w.len(f.floor.depthM - rc.PILOT.backCross - rc.PILOT.frontCross - rc.PILOT.packDepth, unit)}. In a room closed at the back people walk 10 to 60 % more in the aisles than it counts.`,
   fix: (w, c, unit) => ({ aisleLengthM: `aisles of ${w.len(c.to, unit)}`, aisleWidthM: `aisles ${w.len(c.to, unit)} wide`, levels: `${c.to} shelves one above the other`, aisles: `${c.to} aisles` }[c.key]) + ` (${num(c.places)} places)`,
   error: {
     noAisle: () => "No part of your list's codes is the aisle, so its places cannot be put in aisles: say which part is the aisle with --parts.",
@@ -300,7 +303,7 @@ function render(d, ctx = {}, lang = "en") {
   if (d.then.fit.places !== d.now.fit.places) for (const r of d.rules) if (r.parts && r.verdict !== "same" && d.changes.some((c) => c.code !== "products")) { limit.push(w.parts(w, r.parts, d.rules.length > 1 ? r.rule : null)); break; } // the split of a change that is about nothing is noise
   if (sc?.closeUp && !d.changes.some((c) => c.code === "products")) limit.push(w.closeUp(w, sc.closeUp, sc.rule));
   if (d.pass === false) for (const r of d.rules) limit.push(w.passNo(w, r.rule, r.busiest));
-  assumptions.push(w.days(w, n, d.allDays ?? n), w.rules(w, d.rules.map((r) => r.rule)), w.tote(w, d.toteUnits ?? 4, !!d.toteGiven), w.notCounted);
+  assumptions.push(w.days(w, n, d.allDays ?? n), w.rules(w, d.rules.map((r) => r.rule)), w.tote(w, d.toteUnits ?? 4, !!d.toteGiven), ...(d.days.some((x) => x.byOrders > 0) ? [w.cartOrders(w, d.orderCap)] : []), w.notCounted);
   return { answer, limit, table: { head: w.head, rows: d.rules.map((r) => w.row(w, r, n)), note: w.tableNote(n) }, assumptions, also: alsoOf(d) };
 }
 

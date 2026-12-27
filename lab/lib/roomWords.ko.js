@@ -2,7 +2,7 @@
 // The Korean table for roomWords.js (registered there as LANGS.ko): the same keys as its EN table (lab/test/test_rooms.js
 // checks), so that render(data, ctx, "ko") words the rooms answer in Korean.
 const FT = 0.3048;
-const { LIMITS } = require("./roomCount"); // the form's range, written once
+const { LIMITS, PILOT } = require("./roomCount"); // the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("ko-KR");
 const pctOf = (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)}%`; };
 const dir = (x) => (x < 0 ? "덜" : "더");
@@ -95,6 +95,7 @@ module.exports = {
   products: (w, d) => `파일의 모든 상품에 자리가 있습니다: 상품 ${num(d.kept ?? d.products)}가지${d.kept ? `(보관 ${num(d.kept)}가지, 파일에는 ${num(d.products)}가지)` : ""}.`,
   days: (w, n, all) => (all === 1 ? "날짜: 파일의 하루." : `날짜: 파일의 ${all}일 중 ${n}일${n < all ? "(첫날과 마지막 날을 빼고 고르게 뽑음)" : ""}. 답은 이 날들에 대한 것입니다.`),
   rules: (w, rules) => `상품 위치: ${rules.map((r) => `${w.rule[r]} 놓인 경우`).join(", ")}${rules.includes("given") ? "(목록에 따라)" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " 잘 팔리는 상품은 파일의 다른 날 판매로 정합니다." : ""}${rules.includes("scattered") ? " 순서 없는 배치는 세 가지로 세며, 바꾼 뒤의 방에서도 각 상품은 동선상의 순번을 지킵니다." : ""}`,
+  cartOrders: (w, cap) => `카트 하나는 한 번에 주문을 ${cap}건까지, 주문마다 따로 상자에 담아 나릅니다. 한 품목 주문을 한꺼번에 많이 집어 포장대에서 나누는 가게라면 이보다 덜 걷습니다.`,
   tote: (w, n, given) => `${given ? `사람은 한 번에 신발 상자 ${num(n)}개를 나릅니다(알려 준 대로).` : `사람은 신발 상자 ${n}개가 드는 토트를 듭니다(가정).`} 초속 1.2m로 걷고, 모든 이동은 포장대에서 시작해 포장대에서 끝나며, 주문은 시간 순서대로 토트에 담깁니다.`,
   notCounted: "이동마다 함께 센 것: 대기 자리에서 포장대까지 오가는 걸음(어느 방에서나 같음). 세지 않은 것: 피킹하는 시간, 서로 기다리는 시간.",
 
@@ -120,7 +121,8 @@ module.exports = {
   alone: (w, f, ex) => `방에는 상품 ${num(f.places)}개 자리가 있고 파일의 상품은 ${num(f.products)}가지라서 ${num(f.spare)}자리가 남습니다. 무엇을 바꿀지 --then으로 알려 주세요. 예: --then "${ex}" 또는 --then products=fronts.`,
 
   refusedHolds: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 방에는 상품이 다 들어가지 않습니다: 자리는 ${num(f.places)}개, 파일의 상품은 ${num(f.products)}가지라서 ${num(-f.spare)}자리가 모자랍니다.${change ? ` 다 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : " 통로 수, 선반 단수, 길이 가운데 하나만 바꾸어서는 계산이 받는 범위 안에서 다 들어가지 않습니다: 두 가지를 함께 바꾸어 보세요."}`,
-  refusedBuilding: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 선반은 건물에 들어가지 않습니다: 포장대까지 가로 ${w.len(f.floor.widthM, unit)}, 깊이 ${w.len(f.floor.depthM, unit)}가 필요한데 건물은 ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}입니다.${change ? ` 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : " 통로 수, 길이, 폭 가운데 하나만 바꾸어서는 건물에 들어가면서 상품도 다 들어가게 할 수 없습니다: 두 가지를 함께 바꾸거나 건물을 다시 재어 보세요."}`,
+  refusedBuilding: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 선반은 건물에 들어가지 않습니다: 포장대까지 가로 ${w.len(f.floor.widthM, unit)}, 깊이 ${w.len(f.floor.depthM, unit)}가 필요한데 건물은 ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}입니다.${change ? ` 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : " 통로 수, 길이, 폭 가운데 하나만 바꾸어서는 건물에 들어가면서 상품도 다 들어가게 할 수 없습니다: 두 가지를 함께 바꾸거나 건물을 다시 재어 보세요."}${f.floor.depthM > f.building.depthM ? " " + w.closedBack(w, f, unit) : ""}`,
+  closedBack: (w, f, unit) => `이 도구가 만드는 가장 가까운 방은 선반 뒤에 통로가 있고, 길이 ${w.len(f.floor.depthM - PILOT.backCross - PILOT.frontCross - PILOT.packDepth, unit)}의 통로에 깊이 ${w.len(f.floor.depthM, unit)}입니다. 뒤가 막힌 방에서는 통로 안에서 계산보다 10~60 % 더 걷습니다.`,
   fix: (w, c, unit) => ({ aisleLengthM: `통로 길이 ${w.len(c.to, unit)}`, aisleWidthM: `통로 폭 ${w.len(c.to, unit)}`, levels: `선반 ${c.to}단`, aisles: `통로 ${c.to}개` }[c.key]) + `(자리 ${num(c.places)}개)`,
   error: {
     notLength: (w, v) => `${v.key}=${v.value}는 길이가 아닙니다: 미터(12 또는 12m)나 피트(40ft)로 쓰세요.`,

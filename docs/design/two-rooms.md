@@ -835,7 +835,7 @@ So "where is your packing table" changes the answer by more than the margin in m
 | `long_orders.csv` | +56 to +57 % | +61 % |
 | `single_lines.csv` | +20 to +23 % | +23 to +27 % |
 
-The sentence the tool could print in place of the refusal: the nearest room it builds has a walkway behind the shelves and needs 15.2 m of depth for 7.2 m aisles; in a room closed at the back people walk about 10 to 60 % more in the aisles than counted, more when orders spread over both aisles.
+The compact form is not built (decided 2026-12-27): the page's form never asks for the building, so a garage's owner is not refused there, and the 6 m too many at the front cost a few seconds a trip. When the building given is too shallow, the refusal of `rooms`, `people --room` and `why --room` ends: "The nearest room this tool builds has a walkway behind the shelves and is 15.2 m deep for aisles of 7.2 m. In a room closed at the back people walk 10 to 60 % more in the aisles than it counts."
 
 ## Interfaces
 
@@ -972,11 +972,14 @@ for the tools and for the answer worded again (`answerWords.js`, the page's othe
   when 24 units of orders have come in (the wave), and the simulated trolley holds 27 boxes and 8 orders, fixed in the
   engine. On morning_peak, 6 aisles, 4 pickers: 337 trips with 4, 181 with 8, 93 with 16, 47 with 24, 27 and 48 alike (45
   with waves of 200 lines), and the count's trips are 47 at 24 too.
-  The 8 orders a trip are not in the count. On orders of one box the engine walks a trip per 8 orders whatever the cart:
-  `single_lines` (400 one-line orders, 4 pickers, seed 11001) walks 50 trips at carry 8, 16 and 24, the count 50, 25 and 17;
-  `webshop`'s busiest day 21, 11 and 11 against the count's 18, 9 and 6. So with a cart the count understates the trips, and
-  the walking, of a day of small orders, up to three times. Open (asked 2026-12-27): cap the count at 8 orders a trip too, or
-  make the 8 orders a setting of the engine (`TROLLEY_TOTES`, a carrier with sort bins).
+  The count closes a trip at the engine's 8 orders too, and at its 9 compartments of 4 boxes (decided 2026-12-27; `prepareDay`
+  reads `TROLLEY_TOTES`, `TOTAL_COMPARTMENTS` and `TOTE_CAPACITY` from `footwear/routing.js`). Before, on orders of one box,
+  the engine walked a trip per 8 orders whatever the cart and the count did not: `single_lines` (400 one-line orders) 50 trips
+  at carry 8, 16 and 24 against the count's 50, 25 and 17. Now (`lab/test/test_room_trips.js`, 4 pickers, seed 11001):
+  - `single_lines` at carry 4, 8, 16 and 24: 100, 50, 50, 50 trips in both;
+  - `webshop`'s busiest day: 38/40, 18/21, 10/11, 10/11 (count/engine). The engine never mixes two waves on a trip; the count's day is one wave.
+
+  When the orders close a trip before the boxes do, `rooms` and `people --room` say so in the assumed list: "A cart takes at most 8 orders at a time, each in its own box; a shop that picks many one-item orders in one go and sorts them at the table walks less than this." A setting for it is a known gap (`docs/product.md`).
   - Given: said back.
   - Guessed: said as a guess, with how far it moves the crew (what-to-ask.md: 5 pickers with a tote of 4, 3 with a cart of 24).
   - Above 8: the sentence adds that somebody with a cart passes others here as freely as somebody with a tote, so this is

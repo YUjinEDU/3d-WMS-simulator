@@ -63,6 +63,7 @@ const notYours = /not yours|1\.47 m|three corridors|narrow aisles|trolley/;
   ok("refused in words: too many aisles, too narrow as an object, perShoeBox with a room, products without one, no shelves, a cart above 24 (with why)");
   const GARAGE = "aisles=2 length=7.2 width=1.2 shelves=4 building=10x6", tooSmall = /do not fit your building: they need 4\.4 m across and 15\.2 m in depth with packing, the building is 10 m x 6 m/;
   await refuses({ room: GARAGE }, tooSmall, "people: shelves that do not fit the building");
+  await refuses({ room: GARAGE }, /The nearest room this tool builds has a walkway behind the shelves and is 15\.2 m deep for aisles of 7\.2 m\. In a room closed at the back people walk 10 to 60 % more/, "too shallow: the nearest room and the walking it misses");
   await assert.rejects(call("why", { file: WEBSHOP, room: GARAGE, pickers: 2, packers: 2 }, ctx), tooSmall, "why: the same");
   ok("a room that does not fit its building is refused by people and why in the words of rooms (the garage: 10 m x 6 m)");
 
