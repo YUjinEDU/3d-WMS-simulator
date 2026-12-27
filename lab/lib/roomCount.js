@@ -168,6 +168,15 @@ function dayInputs(items) {
   return { days, sales, ordersByDay, products: [...sales.keys()].sort(byKey) };
 }
 
+/**
+ * The days a comparison is made on: every day of the file but the first and the last (often cut short), oldest first, `n`
+ * of them evenly spaced (index round((k + 0.5) * days / n)); a file of one or two days: all of them. -> { dated, chosen }
+ */
+function chooseDays(inputs, n) {
+  const dated = inputs.days.filter((d) => d.day !== null), inner = dated.length > 2 ? dated.slice(1, -1) : inputs.days;
+  return { dated, chosen: inner.length <= n ? inner : Array.from({ length: n }, (_, k) => inner[Math.min(inner.length - 1, Math.round((k + 0.5) * inner.length / n))]) };
+}
+
 // A sale's stamp: day, then time, as text that sorts as they do ("~" sorts after every stamp: no sale).
 const stampOf = (d, t) => `${d ?? ""} ${t === null ? "" : t.toFixed(3).padStart(12, "0")}`;
 const TOTALS = new WeakMap(); // inputs -> Map product -> { units, lines, first, firstDay, second } over all days
@@ -562,4 +571,4 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }) {
   return { now: strip(a), changed: strip(b), diff, parts, closeUp, moves };
 }
 
-module.exports = { PILOT, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };
+module.exports = { PILOT, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };
