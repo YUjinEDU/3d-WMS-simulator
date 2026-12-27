@@ -68,7 +68,16 @@ else (async () => {
     if (d.method === "Log.entryAdded" && ["error", "warning"].includes(d.params.entry.level) && !/favicon/.test(d.params.entry.url || "")) errors.push("log: " + d.params.entry.text + " " + (d.params.entry.url || ""));
     if (d.method === "Runtime.exceptionThrown") errors.push("exception: " + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text).slice(0, 400));
   } });
-  const { send, ev, waitFor } = cdp;
+  const { send, ev } = cdp;
+  // a wait that runs out says where the page was: its headline and its address
+  const waitFor = async (expr, ms) => {
+    try { return await cdp.waitFor(expr, ms); } catch (e) {
+      let where = "?";
+      try { where = await ev("JSON.stringify([(document.getElementById('ask-head') || {}).textContent || null, location.href])"); } catch (_) { /* the page itself gone */ }
+      e.message += ` (the page's headline and address: ${where})`;
+      throw e;
+    }
+  };
   let shots = 0, asked = 0;
   try {
     // motion: false asks for reduced motion, so the day played through (race.js) shows its last picture and a picture is the same every time
@@ -95,13 +104,15 @@ else (async () => {
     const wrong = [];
     const sound = async (label) => {
       assert.equal(await ev("document.title === '1'"), false, `${label}: a hostile file name ran as code`);
-      assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img,svg') === null"), true, `${label}: a hostile file name became an element`);
+      // The room form draws the room itself (room.js, createElementNS): an svg is right inside it and nowhere else.
+      assert.equal(await ev("![...document.querySelectorAll('[onerror],[onload],script:not([src]),img,svg')].some((n) => n.localName !== 'svg' || n.attributes.onload || n.attributes.onerror || !n.closest('#ask-room'))"), true, `${label}: a hostile file name became an element`);
       // Against the width we asked for: a phone zooms out when something is too wide, and innerWidth grows with it.
       const wide = await ev("Math.max(document.documentElement.scrollWidth, innerWidth)");
       if (wide > asked + 1) wrong.push(`${label}: ${wide} px wide on a screen of ${asked} px`);
-      // The answer box ends where its text ends (padding aside).
-      const empty = await ev("(() => { const a = document.querySelector('.answer'); return Math.round(a.getBoundingClientRect().bottom - Math.max(...[...a.querySelectorAll('*')].map((e) => e.getBoundingClientRect().bottom))); })()");
-      if (empty > 40) wrong.push(`${label}: ${empty} px of nothing at the end of the answer box`);
+      // The answer box ends where its text ends (padding aside); from 900 px it may end where the steps beside it end instead,
+      // the two cards being as tall as each other.
+      const [empty, besides] = await ev("(() => { const a = document.querySelector('.answer'), y = document.querySelector('#ask-main > .yours'), b = a.getBoundingClientRect().bottom; return [Math.round(b - Math.max(...[...a.querySelectorAll('*')].map((e) => e.getBoundingClientRect().bottom))), innerWidth >= 900 && Math.abs(b - y.getBoundingClientRect().bottom) <= 1]; })()");
+      if (empty > 40 && !besides) wrong.push(`${label}: ${empty} px of nothing at the end of the answer box`);
       // A table of three columns or fewer (the why table) fits the screen; only the wide crew table may scroll sideways.
       const scrolls = await ev("[...document.querySelectorAll('.tablewrap')].filter((w) => w.offsetParent && w.querySelector('tr').children.length <= 3 && w.scrollWidth > w.clientWidth + 1).length");
       if (scrolls) wrong.push(`${label}: ${scrolls} narrow table(s) scroll sideways`);
@@ -160,13 +171,17 @@ else (async () => {
       assert.equal(undone, 3, `race ${lang} ${width}: the slider at 55 % of the day (clock ${mid}) leaves ${undone} of 3 rooms still working`);
       await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
     }
-    // Step 2, the visitor's room: one line and a button; the form (room.js, mounted by page.js) opens directly under
-    // the answer, a changed number is said in the line, and the form closes back to it. The caution line links to the step.
+    // Step 2, the visitor's room: one line and a button; the form (room.js, mounted by page.js) opens under the answer and
+    // the steps (on a phone under its button), a changed number is said in the line, and the form closes back to it. The
+    // caution line links to the step.
     const STEP = { en: require("../../src/ask/words.en.js").roomStep, ko: require("../../src/ask/words.ko.js").roomStep };
     for (const [lang, width] of [["en", 1440], ["ko", 360]]) {
       const w = STEP[lang];
       await open(`?lang=${lang}`, width, "light");
       assert.equal(await ev("document.querySelector('.caution a').getAttribute('href')"), "#ask-step-room", `room ${lang} ${width}: the caution line is not the way in to step 2`);
+      // a phone's first screen has a way to the visitor's own file (the steps stand far below the example's answer)
+      const jump = await ev("(() => { const a = document.querySelector('.tojump a'), r = a && a.getBoundingClientRect(); return a ? [a.getAttribute('href'), Math.round(r.height), Math.round(r.bottom)] : null; })()");
+      if (!(jump && jump[0] === "#ask-yours" && (width >= 900 ? jump[1] === 0 : jump[1] > 0 && jump[2] < 900))) wrong.push(`room ${lang} ${width}: the way to the own file under the title is wrong (${JSON.stringify(jump)})`);
       assert.equal(await ev("document.getElementById('ask-room-line').textContent"), w.example, `room ${lang} ${width}: step 2 does not say the example's room is played`);
       assert.equal(await ev("document.getElementById('ask-room').hidden"), true, `room ${lang} ${width}: the form is open before anybody asked`);
       await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
@@ -175,9 +190,12 @@ else (async () => {
       await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room-form').getAttribute('data-room') === 'no-lab'", 30000);
       assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
       assert.equal(await ev("document.getElementById('ask-room-open').getAttribute('aria-expanded')"), "true", `room ${lang} ${width}: the button does not say the form is open`);
-      // Directly under the answer, as wide as it (from 900 px the steps stand beside both).
-      const across = await ev("(() => { const b = (id) => document.getElementById(id).getBoundingClientRect(), r = b('ask-room'), a = b('ask-answer'); return [Math.round(r.left - a.left), Math.round(r.width - a.width), Math.round(r.top - a.bottom)]; })()");
-      if (!(Math.abs(across[0]) <= 1 && Math.abs(across[1]) <= 1 && across[2] >= 0 && across[2] < 40)) wrong.push(`room ${lang} ${width}: the form is not directly under the answer and as wide (left ${across[0]}, width ${across[1]}, ${across[2]} px below it)`);
+      // From 900 px: the answer and the steps as tall as each other, the form directly under both and across them, its drawing
+      // beside its numbers. Narrower: directly under the steps (its button), as wide.
+      const across = await ev(`(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), r = b('#ask-room'), a = b('#ask-answer'), y = b('#ask-main > .yours'), plan = b('#ask-room svg.rm-plan');
+        return { left: Math.round(r.left - (${width} >= 900 ? a.left : y.left)), right: Math.round(r.right - y.right), below: Math.round(r.top - Math.max(a.bottom, y.bottom)), tall: Math.round(a.height - y.height), plan: Math.round(plan.width) }; })()`);
+      const at = width >= 900 ? Math.abs(across.tall) <= 1 && across.plan >= 400 : true;
+      if (!(Math.abs(across.left) <= 1 && Math.abs(across.right) <= 1 && across.below >= 0 && across.below < 40 && at)) wrong.push(`room ${lang} ${width}: the form is not directly under the answer and the steps, across them, or they differ in height (${JSON.stringify(across)})`);
       await ev("document.getElementById('ask-room').scrollIntoView(), true");
       await shoot(`room-open-${lang}-${width}-light`);
       await ev("document.querySelector('#ask-room .rm-plus').click(), true"); // one aisle more: now the visitor's own room
@@ -310,17 +328,38 @@ else (async () => {
     console.log(`ask page engine: in the visitor's room: ${inRoom.head} ${inRoom.said}`);
     await ev("document.getElementById('ask-answer').scrollIntoView(), true");
     await shoot("room-answer-en-1440-light");
+    // The race of the room's day: left out when only one crew could run (a file of few orders), so it is shot only if it came.
     if (/^\d pickers? /.test(inRoom.head)) {
-      await waitFor("!!document.querySelector('#ask-race .race[data-ready]')", 240000);
-      await ev("document.getElementById('ask-race').scrollIntoView(), true");
-      await shoot("room-race-en-1440-light");
+      await waitFor("!document.querySelector('#ask-race .race.preparing')", 240000);
+      if (await ev("!!document.querySelector('#ask-race .race[data-ready]')")) {
+        await ev("document.getElementById('ask-race').scrollIntoView(), true");
+        await shoot("room-race-en-1440-light");
+      } else console.log("ask page engine: the room's day has no race (one crew only), and the page says nothing of it");
+      assert.ok(await ev("!document.querySelector('#ask-race .race:not([data-ready])')"), "the room's race: something half-made in its place");
     }
-    // Stop while it runs: another unseen day, stopped after its first trial.
+    // Stop while it runs: another unseen day, stopped after its first trial. The room above was the form's guess, pressed
+    // but never changed: not the visitor's, so this file is asked in the example's warehouse and the form guesses again.
     await fresh();
     await choose(unseen["2023-01-13"]);
     await waitFor("window.__timing && window.__timing.first !== null && !!document.querySelector('[data-action=cancel]')", 120000);
     await ev("document.querySelector('[data-action=cancel]').click()");
     await waitFor("document.getElementById('ask-head').textContent.startsWith('Stopped')", 10000);
+    // The visitor's own room, made too small for that file: the form counts it at once, keeps its people button from running
+    // and offers the smallest change; the file asked in it says the room is short (not the file); the change frees the button.
+    await waitFor("!!document.querySelector('#ask-room .rm-people') && !document.querySelector('#ask-room .rm-people').disabled", 30000);
+    for (let i = 0; i < 12 && !(await ev("document.querySelector('#ask-room .rm-people').disabled")); i++)
+      await ev(`(() => { for (const k of ["perShelf", "levels", "aisles"]) { const minus = document.getElementById("rm-now-" + k).parentNode.children[0]; if (!minus.disabled) { minus.click(); return true; } } return false; })()`);
+    await waitFor("document.querySelector('#ask-room .rm-people').disabled && !!document.querySelector('#ask-room .rm-makeroom:not([hidden])')", 10000);
+    await fresh();
+    await choose(unseen["2023-01-13"]);
+    await waitFor("window.__timing && window.__timing.final !== null", 60000);
+    const short = JSON.parse(await ev("JSON.stringify({ head: document.getElementById('ask-head').textContent, fix: document.querySelector('#ask-room .rm-makeroom').textContent, why: (document.querySelector('#ask-room .rm-people-short') || {}).textContent || '', said: document.getElementById('ask-answer').textContent })"));
+    assert.ok(short.head === ROOM_WORDS.roomShortHead && /has \d+ products and this room has \d+ places/.test(short.said) && !short.said.includes(ROOM_WORDS.refusedNext) && short.fix && short.why, `a file too big for the visitor's room: ${JSON.stringify(short)}`);
+    console.log(`ask page engine: a file too big for the visitor's room: "${short.head}", the form offers "${short.fix}"`);
+    await ev("document.getElementById('ask-answer').scrollIntoView(), true");
+    await shoot("room-short-en-1440-light");
+    await ev("document.querySelector('#ask-room .rm-makeroom').click(), true");
+    await waitFor("!document.querySelector('#ask-room .rm-people').disabled && document.querySelector('#ask-room .rm-makeroom').hidden", 10000);
     // A hostile refused file chosen by hand.
     await choose("refused.csv");
     await waitFor("document.getElementById('ask-head').textContent === 'This file cannot be used yet'", 10000);

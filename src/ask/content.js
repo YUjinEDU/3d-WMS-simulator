@@ -87,12 +87,12 @@
   const columnForm = (header, chosen, W, intro, fields) => ({ intro, header: header.map(String), none: W.columnNone, keep: W.columnKeep, run: W.columnsRun,
     fields: fields.map((f) => ({ field: f, label: W.fields[f], need: f === "order" || f === "sku", at: chosen[f] === undefined ? -1 : header.map(String).indexOf(String(chosen[f])) })) });
 
-  /** "Your file was read as: ...", and the form to correct it when the file's header came with the answer. */
-  function readingOf(answer, W) {
+  /** "Your (the example's) file was read as: ...", and the form to correct it when the file's header came with the answer. */
+  function readingOf(answer, W, example) {
     const cols = (answer.orders && answer.orders.columns) || {}, pairs = FIELDS.filter((f) => cols[f] !== undefined && cols[f] !== null).map((f) => [W.fields[f], String(cols[f])]);
     if (!pairs.length) return null;
     const header = Array.isArray(answer.header) && answer.header.length ? answer.header : null;
-    return { text: W.readAs(pairs), fix: header ? { summary: W.readFix, ...columnForm(header, cols, W, null, FIELDS) } : null };
+    return { text: W.readAs(pairs, example), fix: header ? { summary: W.readFix, ...columnForm(header, cols, W, null, FIELDS) } : null };
   }
 
   /**
@@ -104,7 +104,8 @@
     const own = answer.words && answer.words[W.lang] && answer.words[W.lang].refused, kind = answer.refused.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const lines = (own || answer.refused).split("\n"), reasons = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const more = reasons.length && /^and \d+ more$/.test(reasons.at(-1)) ? Number(/\d+/.exec(reasons.pop())[0]) : 0;
-    const list = reasons.length ? reasons : [answer.refused];
+    const list = reasons.length ? reasons : [own || answer.refused]; // one sentence: the page's words of it too
+    const roomShort = !!(answer.words && answer.words.en && answer.words.en.room);
     // A needed column nothing in the file looks like cannot be asked with buttons: then the form with the whole header asks for both.
     const open = answer.ask || [], blank = open.some((x) => (x.field === "order" || x.field === "sku") && !(x.candidates && x.candidates.length));
     const asks = blank ? [] : open.filter((x) => x.candidates && x.candidates.length);
@@ -113,7 +114,8 @@
       choices: x.candidates.map((c) => ({ text: W.askUse(String(c.column)), why: W.askWhy(String(c.why || "")), samples: Array.isArray(c.samples) && c.samples.length ? W.samples(c.samples.slice(0, 4).map(String)) : null,
         option: { ...(x.option || {}), [x.field]: String(c.column) } })) })) } : null;
     return {
-      refusal: { head: ask ? W.askHead : columns ? W.columnsHead : W.refusedHead, reasons: list, more: more ? W.refusedMore(more) : null, next: columns || ask ? null : W.refusedNext, said: W.readerSaid },
+      // a room too small for the file: the room is short, not the file (the sentence names the form's button)
+      refusal: { head: ask ? W.askHead : columns ? W.columnsHead : roomShort ? W.roomShortHead : W.refusedHead, reasons: list, more: more ? W.refusedMore(more) : null, next: columns || ask || roomShort ? null : W.refusedNext, said: W.readerSaid },
       columns: columns ? columnForm(answer.header || [], {}, W, W.columnsIntro, ["order", "sku"]) : null, ask,
     };
   }
@@ -164,7 +166,7 @@
     }
     const { words, notice } = wordsFor(answer, W), partial = state.kind === "partial" || state.kind === "running";
     const notCovered = state.inRoom ? W.notCoveredRoom : W.notCovered;
-    const done = { label, reading: readingOf(answer, W), caution: state.inRoom ? W.cautionRoom : W.caution, notCovered: { open: [], more: notCovered, moreText: W.moreNotCovered(notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
+    const done = { label, reading: readingOf(answer, W, state.label === "example" || !!state.exampleOrders), caution: state.inRoom ? W.cautionRoom : W.caution, notCovered: { open: [], more: notCovered, moreText: W.moreNotCovered(notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
       status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
     if (answer.parts) {
       // A file of several days: one headline over the days, then each day's answer and chart (one scale); what is assumed is said once.

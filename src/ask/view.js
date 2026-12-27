@@ -163,12 +163,11 @@
     pasteRun.addEventListener("click", () => { if (paste.value.trim()) on("paste", { text: paste.value }); });
     return el("div", { class: "page" },
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
-      el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline)), lang),
+      el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline),
+        el("p", { class: "tojump" }, el("a", { href: "#ask-yours" }, W.yoursHead))), lang), // a phone's first screen: the way to the file
       el("main", { id: "ask-main" },
         // The answer, the day played through (race.js, mounted by page.js), then the visitor's own orders and room (beside them from 900 px), then the rest.
         el("div", { id: "ask-answer", class: "answerslot" }),
-        // the visitor's room (room.js, mounted by page.js when step 2 opens it): directly under the answer, in its column
-        el("div", { id: "ask-room", class: "answerslot", tabindex: "-1", hidden: true }, el("p", { class: "roomclose" }, roomClose), el("div", { id: "ask-room-form" })),
         el("div", { id: "ask-race", class: "answerslot" }),
         el("section", { class: "yours", "aria-labelledby": "ask-yours" },
           el("h2", { id: "ask-yours" }, W.yoursHead),
@@ -182,6 +181,8 @@
             // which room is played, in one line, and the button that opens the form (page.js roomLine)
             el("li", { id: "ask-step-room", tabindex: "-1" }, el("h3", null, el("span", { class: "stepno", "aria-hidden": "true" }, "2"), W.roomStep.head),
               el("p", { id: "ask-room-line" }, W.roomStep.example), el("p", { id: "ask-room-note", class: "hint" }), el("p", null, roomOpen)))),
+        // the room form (room.js, mounted when step 2 opens it): after the steps, so a phone opens it under its button
+        el("div", { id: "ask-room", class: "answerslot", tabindex: "-1", hidden: true }, el("p", { class: "roomclose" }, roomClose), el("div", { id: "ask-room-form" })),
         el("div", { id: "ask-more", class: "answerslot" }),
         el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.comingHead),
