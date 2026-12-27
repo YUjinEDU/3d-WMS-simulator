@@ -75,7 +75,9 @@ const same = (a, b) => JSON.stringify([a.decision?.mode, a.decision?.recommended
 // ties of one minute in file order too). Then: the same crew, and every finish within the larger spread of the two.
 const close = (a, b) => a.decision?.recommended === b.decision?.recommended &&
   [...rowsOf(a)].every(([k, r]) => { const x = rowsOf(b).get(k); return !x || Math.abs(x.packed.mean - r.packed.mean) <= Math.max(1, r.packed.max - r.packed.min, x.packed.max - x.packed.min); });
-const brief = (a) => (a.error ? `error: ${a.error}` : `${a.decision.recommended ?? "-"} pickers (${a.decision.mode}), ${[...rowsOf(a)].map(([k, r]) => `${k}:${r.packed.mean}`).join(" ")}`);
+// closeCall: the answer itself says the crew is a close call (crew.js closeCallOf); a flip it announces is not a fault.
+const closeOf = (a) => (a.decision?.closeCall ? `, close call ${JSON.stringify(a.decision.closeCall)}` : "");
+const brief = (a) => (a.error ? `error: ${a.error}` : `${a.decision.recommended ?? "-"} pickers (${a.decision.mode}${closeOf(a)}), ${[...rowsOf(a)].map(([k, r]) => `${k}:${r.packed.mean}`).join(" ")}`);
 
 // ------------------------------------------------------------------ the relations
 // Each: applies(c) -> bool; check(t, c, base) -> { ok, detail, worst } where base is the people answer on t.
