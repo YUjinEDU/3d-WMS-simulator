@@ -16,10 +16,11 @@ const { freeze, readTextInfo } = require("../lab/lib/spec");
 const { floor, runJob } = require("../lab/lib/engine");
 const { ownOrders } = require("../lab/lib/orders");
 const { create } = require("./session");
-const { Recording, playTo, checkpoint } = require("../src/core/session/recording");
+const { playTo, checkpoint } = require("../src/core/session/recording");
 const { makeDay, readDay, endOf } = require("../src/core/session/yourDay");
 const { stateDigest } = require("./research/sim_clone");
 const { FIXED_DT } = require("../src/core/sim");
+const { RoomPlayer } = require("../src/core/room/RoomPlayer");
 const versions = (({ model, data }) => ({ model, data }))(require("./model_version"));
 
 const EXAMPLE = "src/ask/examples/footwear-2023-01-12.csv", WEBSHOP = "lab/samples/people/webshop.csv";
@@ -51,17 +52,17 @@ function tryIn(d) {
   return { job, inputs, record, text, labSec, makeSec: cpu() - t, day };
 }
 
-/** As the room player: loadScenario's playTo to tick 0, then each frame advances dt * speed in pieces of at most one tick. */
+/** The room player itself (src/core/room/RoomPlayer.js), fed frames of real time at a speed; frames(f) -> [seconds, speed, paused]. */
 function asThePlayer(seen, frames) {
-  const sim = create(seen.initial, seen.day, seen.floor), rec = new Recording(sim, seen.initial.strategy);
-  rec.commands = playTo(sim, seen.file, 0).commands;
-  rec.stopAt = seen.file.endTick;
-  for (let f = 0; sim.tickCount < seen.file.endTick; f++) {
-    const seconds = frames(f);
-    for (let elapsed = 0; elapsed < seconds;) { const step = Math.min(seconds - elapsed, FIXED_DT); elapsed += step; rec.advance(sim, step, false); }
+  const player = new RoomPlayer(seen, { speed: 20 });
+  for (let f = 0; !player.ended; f++) {
+    const [seconds, speed, paused] = frames(f);
+    player.speed = speed; player.paused = paused;
+    player.frame(seconds);
     assert.ok(f < 1e7, "the player never reaches the end");
   }
-  return sim;
+  assert.equal(player.end.matched, true);
+  return player.sim;
 }
 
 for (const d of ROOMS) {
@@ -89,8 +90,8 @@ for (const d of ROOMS) {
   const ref = digestBut(sim, ["_accum"]), speeds = [1, 4, 20, 60];
   t = cpu();
   for (const [how, frames] of Object.entries({
-    "speed 20": () => 20 / 60,
-    "uneven, paused": (f) => (f % 97 < 7 ? 0 : f % 89 === 0 ? FIXED_DT : (speeds[(f >> 8) % 4] * (1 + (f % 7) / 10)) / 60),
+    "60 frames a second at 20x": () => [1 / 60, 20, false],
+    "uneven frames, pauses, speeds 1 to 60, single ticks": (f) => (f % 97 < 7 ? [1 / 60, 20, true] : f % 89 === 0 ? [FIXED_DT, 1, false] : [(1 + (f % 7) / 10) / 60, speeds[(f >> 8) % 4], false]),
   })) {
     const s = asThePlayer(seen, frames);
     assert.equal(s.tickCount, seen.file.endTick, `${d.name}, ${how}: stops at the end`);
@@ -114,4 +115,21 @@ for (const d of ROOMS) {
     console.log("PASS refusals: a damaged room, a changed hall");
   }
 }
-console.log("room day: all passed");
+// The answer page's side for a room (src/ask/engine/watchDay.js): the people answer in the garage, its race, and the text watchDay makes of it,
+// which readDay takes with the room's floor and the player plays to the answer's try. (people runs its own tries: about 15 s CPU.)
+(async () => {
+  if (only && !"watchDay".includes(only)) return console.log("room day: all passed");
+  const [PEOPLE] = require("../lab/tools/people"), { watchDay } = require("../src/ask/engine/watchDay");
+  const races = [], g = ROOMS[0], answer = await PEOPLE.run({ file: g.file, room: g.room }, { baseDir: ROOT, jobs: Number(process.env.LAB_TEST_JOBS || 1), onRace: (i, r) => { races[i] = r; } });
+  assert.equal(races.length, 1, "a room's answer has a race");
+  const text = await watchDay({ race: races[0], answer, versions, runTrials: async (list) => ({ records: list.map((f) => runJob(f.job, f.inputs)) }) });
+  const seen = readDay(text, versions);
+  assert.equal(seen.ok, true, seen.sentence);
+  assert.equal(seen.floor.kind, "room");
+  assert.deepEqual([seen.crew.pickers, seen.crew.packers], [answer.decision.crew.pickers, answer.decision.crew.packers]);
+  assert.ok(seen.said && seen.said.tries >= 1, "the answer's mean and range for its crew");
+  const s = asThePlayer(seen, () => [1 / 60, 60, false]);
+  assert.equal(endOf(s, seen).matched, true);
+  console.log(`PASS watchDay: the garage's answer (${seen.crew.pickers}+${seen.crew.packers}) as the text the 3D page reads, played to its try's end at minute ${seen.minute}`);
+  console.log("room day: all passed");
+})().catch((e) => { console.error(e); process.exitCode = 1; });

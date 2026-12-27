@@ -27,7 +27,7 @@ function saidOf(answer, pickers, packers) {
  */
 function dayFrom({ frozen, record, plan, answer, versions }) {
   const { warehouse } = floor(frozen.job, frozen.inputs);
-  return makeDay({ job: frozen.job, orders: ownOrders(frozen.job, frozen.inputs, warehouse), record, versions, origin: plan.origin,
+  return makeDay({ job: frozen.job, inputs: frozen.inputs, orders: ownOrders(frozen.job, frozen.inputs, warehouse), record, versions, origin: plan.origin,
     said: saidOf(answer, frozen.job.pickers, frozen.job.packers) });
 }
 

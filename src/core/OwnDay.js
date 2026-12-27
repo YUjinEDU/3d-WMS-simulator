@@ -18,7 +18,7 @@ const WHY = { damaged: "day.why.damaged", size: "day.why.size", format: "day.why
 
 /** The depots of the 3D page a day can be shown in, by the strategy of its scenario. null: no scene for that day yet. */
 function floorOf(seen) {
-  if (seen.floor) return null; // a day that names a floor of its own (a block) waits for its scene
+  if (seen.floor) return seen.floor.kind === "room" ? "ROOM" : null; // the visitor's own room: its own scene (src/core/room/openRoom.js)
   return { "CLASS-BASED": "FOOTWEAR-CLASS-BASED" }[seen.initial.strategy] || null;
 }
 
