@@ -46,7 +46,7 @@ export function makeInboundStaging({ lanes = 3, positions = 5, laneWidth = 1.5, 
   const atlas = labelAtlas([
     ...Array.from({ length: cap }, (_, i) => ({ text: lpnFor(i), sub: `PO 88${(seed * 37 + i * 13) % 1000} / ${1 + (i % 4)} OF 4`, barcode: true })),
     ...Array.from({ length: lanes }, (_, i) => ({ text: labels[i] || `RCV ${i + 1}`, sub: "INBOUND", bg: "#2f7dff", fg: "#ffffff" })),
-  ], { cols: 6, cellW: 256, cellH: 112, font: "bold 38px Arial" });
+  ], { cols: 6, cellW: 256, cellH: 112, font: 'bold 38px "Pretendard Variable", Arial' });
   const tagMat = atlasMaterial(atlas.texture);
   let tagMesh = null;
 

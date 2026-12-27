@@ -14,3 +14,7 @@ scripts/e2e/out/
 dist-package/
 lab-results/
 scripts/film/out/
+# npm run film:race also writes GIFs and stills; the READMEs need the WebP films and two stills only
+docs/img/film/*.gif
+docs/img/film/race-light-*.png
+docs/img/film/race-phone-*.png

@@ -34,7 +34,7 @@ function makeWaitTexture() {
   g.stroke();
 
   g.fillStyle = "#ffffff";
-  g.font = "bold 54px Segoe UI, Arial, sans-serif";
+  g.font = 'bold 54px "Pretendard Variable", Segoe UI, Arial, sans-serif';
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText("WAIT", 128, 66);

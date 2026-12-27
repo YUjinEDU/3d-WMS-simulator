@@ -46,7 +46,11 @@ const CLIPPED = `(() => {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     const hidden = /hidden|clip|auto|scroll/.test(cs.overflowX);
     const cut = el.scrollWidth > el.clientWidth + 1 && (hidden || cs.textOverflow === "ellipsis") && cs.display !== "inline";
-    const out = r.right > innerWidth + 1 || r.left < -1;
+    // what lies inside a scrolling box (a table, the row of camera buttons) is reached by scrolling it: only the box itself has to fit the window
+    const scrolls = (() => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (/auto|scroll/.test(o) && p.scrollWidth > p.clientWidth + 1) return true; } return false; })();
+    const out = !scrolls && (r.right > innerWidth + 1 || r.left < -1);
+    // a cell of a table of the sheets is cut by design (an ellipsis, 300 px at most): the whole text is in the detail line under the table when its row is chosen
+    if (cut && !out && /^(td|th)$/.test(el.tagName.toLowerCase()) && cs.textOverflow === "ellipsis" && el.closest(".wm_rows,.wm_lines")) continue;
     if (!cut && !out) continue;
     const text = el.textContent.trim().replace(/\\s+/g, " ").slice(0, 60), k = name(el) + "|" + text;
     if (seen.has(k)) continue;
@@ -56,17 +60,133 @@ const CLIPPED = `(() => {
   return JSON.stringify(rows);
 })()`;
 
+// What the first pass above does not reach: the panels in use (role views, the manual pick and its replay, the comparison, repeat and disruption
+// windows) and the signs painted on textures in the 3D scene, in the same two languages and widths. Each picture is its own try: a window that
+// does not open is written to failed.json and the others are still taken. Opened from a fresh page each time, so one cannot leave the next in a state.
+async function inUse(b, url, tag, width, shot, clipped, failed) {
+  const { send, ev, waitFor, sleep } = b;
+  const fresh = async (play) => {
+    await ev("try { localStorage.clear() } catch (e) {}");
+    await send("Page.navigate", { url: url.href });
+    await waitFor("!!document.querySelector('#Depots li')");
+    await ev("window.q=s=>document.querySelector(s);q('#DepotSearch').value='random';q('#DepotSearch').oninput()");
+    await ev("q('#Depots li:not([hidden]) button').click()");
+    await waitFor("!!window.__wms?.timeline");
+    if (play) await ev("(() => { const w = __wms, t = w.timeline; t.setPickerCount(6); q('[data-play]').click(); t.update(900); t.paused = true; t.display(); w.hoverDirty = true; })()");
+    await sleep(1200);
+  };
+  const part = async (name, fn) => {
+    try { await fn(); } catch (e) { failed.push({ tag, name, error: String((e && e.message) || e).slice(0, 300) }); console.log("appearance:", tag, name, "did not open:", String((e && e.message) || e).slice(0, 120)); }
+  };
+  const take = async (name) => { await sleep(500); await shot(name); await clipped(name); };
+  await part("roles", async () => {
+    await fresh(true);
+    await ev("window.role=(r)=>{q('[data-role]').value=r;q('[data-role]').onchange();}");
+    for (const role of ["picker", "operator", "supervisor"]) {
+      await ev(`role(${JSON.stringify(role)})`);
+      await sleep(600);
+      await take("role-" + role);
+      const tabs = await ev("[...document.querySelectorAll('[data-role-tab]')].map((x) => x.dataset.roleTab)");
+      if (tabs.length > 1) { await ev(`q('[data-role-tab=${JSON.stringify(tabs[tabs.length - 1])}]').click()`); await take("role-" + role + "-last"); }
+    }
+  });
+  await part("picking", async () => {
+    await fresh(false);
+    await ev("(() => { const f = document.querySelector('.fw_tools form'); f.querySelector('input').value = 'H-10-13'; f.requestSubmit(); })()");
+    await sleep(2000);
+    await ev("q('[data-pick]').click()");
+    await take("pick-armed");
+    await ev("(() => { const w = __wms, loc = w.locs.find((l) => l.id === 'H-10-13'); w.timeline.manual({ loc, slot: loc.cartons[0] }); })()");
+    await sleep(1500);
+    await take("picking");
+    await ev("q('[data-replay]').click()");
+    await sleep(1500);
+    await take("picking-replay");
+  });
+  await part("compare", async () => {
+    await fresh(true);
+    await ev("q('[data-sessions]').click()");
+    await sleep(500);
+    await ev("q('.wh_session [data-compare]').click()");
+    await waitFor("!!document.querySelector('.wm_compare [data-calc]')");
+    await take("compare-form");
+    if (width < 1000) return;
+    await ev("q('.wm_compare [data-calc]').click()");
+    await waitFor("!document.querySelector('.wm_compare [data-output]').hidden", 150000);
+    await take("compare-result");
+  });
+  await part("repeat", async () => {
+    await fresh(true);
+    await ev("q('[data-sessions]').click()");
+    await sleep(500);
+    await ev("q('.wh_session [data-repeat]').click()");
+    await sleep(800);
+    await take("repeat-form");
+  });
+  await part("disruptions", async () => {
+    await fresh(true);
+    await ev("q('[data-disruptions]').click()");
+    await waitFor("!!document.querySelector('.wm_disrupt [data-kind]')");
+    await take("disrupt-form");
+    await ev("(() => { const set = (s, v) => { const e = q('.wm_disrupt ' + s); e.value = v; e.onchange && e.onchange(); }; set('[data-kind]', 'aisle'); const o = q('.wm_disrupt [data-target]').options; if (o.length) set('[data-target]', o[0].value); set('[data-after]', 1); set('[data-length]', 5); q('.wm_disrupt [data-apply]').click(); })()");
+    await sleep(600);
+    await take("disrupt-applied");
+  });
+  await part("signs", async () => {
+    await fresh(false);
+    // every picture painted on a canvas texture of the scene, as the canvas holds it, and the camera in front of the largest few
+    const found = JSON.parse(await ev(`(() => {
+      const w = __wms, V = w.camera.position.constructor, canvases = new Map(), meshes = [];
+      w.scene.traverse((m) => {
+        const mats = m.isMesh ? [].concat(m.material) : [];
+        for (const mat of mats) { const map = mat && mat.map; if (!map || !map.isCanvasTexture || !map.image) continue;
+          if (!canvases.has(map.image)) canvases.set(map.image, canvases.size);
+          m.geometry.computeBoundingBox(); m.updateWorldMatrix(true, false);
+          const box = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), size = box.getSize(new V()), at = box.getCenter(new V());
+          meshes.push({ m, size, at, wide: map.image.width / map.image.height, canvas: canvases.get(map.image) }); }
+      });
+      // a sign is wide and of a size a person reads: not the ground, not the whole facade; the five largest of those, apart from each other, seen from the side the overview camera is on
+      const eye = w.camera.position.clone(), chosen = [], tan = Math.tan(w.camera.fov * Math.PI / 360);
+      for (const c of meshes.filter((x) => x.wide >= 1.8 && Math.max(x.size.x, x.size.z) > 1.5 && Math.max(x.size.x, x.size.z) < 40 && x.size.y < 20).sort((a, b) => Math.max(b.size.x, b.size.z) - Math.max(a.size.x, a.size.z))) {
+        if (!chosen.every((o) => Math.hypot(o.x - c.at.x, o.z - c.at.z) > 6)) continue;
+        let n = c.m.getWorldDirection(new V()); n.y = 0; n.normalize();
+        if (n.dot(eye.clone().sub(c.at)) < 0) n.negate();
+        const width = Math.max(c.size.x, c.size.z), d = Math.max((c.size.y / 2) / tan, (width / 2) / (tan * w.camera.aspect)) * 1.3 + 1.5;
+        chosen.push({ x: c.at.x, y: c.at.y, z: c.at.z, d, n, size: width });
+        if (chosen.length >= 5) break;
+      }
+      window.__signs = chosen;
+      // every picture painted on a canvas, on one sheet (grey behind, so a transparent sign shows), 5 across
+      const list = [...canvases.keys()], cell = 330, sheet = document.createElement("canvas"), g = sheet.getContext("2d");
+      sheet.width = 5 * cell; sheet.height = Math.ceil(list.length / 5) * cell;
+      g.fillStyle = "#777"; g.fillRect(0, 0, sheet.width, sheet.height);
+      list.forEach((c, i) => { const k = Math.min((cell - 10) / c.width, (cell - 24) / c.height), x = (i % 5) * cell + 5, y = Math.floor(i / 5) * cell + 20; g.drawImage(c, x, y, c.width * k, c.height * k); g.fillStyle = "#fff"; g.font = "13px sans-serif"; g.fillText(i + " " + c.width + "x" + c.height, x, y - 6); });
+      return JSON.stringify({ images: [sheet.toDataURL("image/png")], places: chosen.map((c) => ({ x: c.x, y: c.y, z: c.z, size: c.size })) });
+    })()`));
+    const dir = path.join(out, "words");
+    found.images.forEach((d) => fs.writeFileSync(path.join(dir, tag + "-sign-textures.png"), Buffer.from(d.split(",")[1], "base64")));
+    for (let i = 0; i < found.places.length; i++) {
+      await ev(`(() => { const w = __wms, c = window.__signs[${i}], V = w.camera.position.constructor, d = c.d;
+        const target = new V(c.x, c.y, c.z), pos = target.clone().add(c.n.clone().multiplyScalar(d)); pos.y = Math.max(1.6, c.y);
+        w.nav.goTo(pos, target); w.hoverDirty = true; })()`);
+      await sleep(900);
+      await take("sign-" + i);
+    }
+    if (!found.places.length) failed.push({ tag, name: "signs", error: "no canvas texture in the scene" });
+  });
+}
+
 async function words(b, base) {
   const { send, ev, waitFor, sleep } = b;
   const dir = path.join(out, "words");
   fs.mkdirSync(dir, { recursive: true });
-  const report = {};
+  const report = {}, failed = [];
   for (const lang of ["en", "ko"]) {
     const url = new URL(base);
     url.searchParams.set("debug", "1");
     url.searchParams.set("lang", lang);
-    for (const width of [1440, 1024]) {
-      const height = width === 1440 ? 900 : 768, tag = lang + "-" + width;
+    for (const width of [1440, 390]) {
+      const height = width === 1440 ? 900 : 844, tag = lang + "-" + width;
       await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 });
       const shot = async (name) => { const s = await send("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(path.join(dir, tag + "-" + name + ".png"), Buffer.from(s.data, "base64")); };
       const clipped = async (name) => { const rows = JSON.parse(await ev(CLIPPED)); if (rows.length) (report[tag] = report[tag] || {})[name] = rows; };
@@ -105,14 +225,17 @@ async function words(b, base) {
           }
         }
       }
+      await inUse(b, url, tag, width, shot, clipped, failed);
     }
   }
   fs.writeFileSync(path.join(dir, "clipped.json"), JSON.stringify(report, null, 1));
+  fs.writeFileSync(path.join(dir, "failed.json"), JSON.stringify(failed, null, 1));
+  if (failed.length) console.log("appearance:", failed.length, "pictures not taken:", failed.map((f) => f.tag + " " + f.name).join(", "));
   console.log("words:", Object.entries(report).map(([tag, screens]) => tag + " " + Object.values(screens).reduce((n, r) => n + r.length, 0) + " cut or outside").join(", ") || "nothing cut", "->", dir);
 }
 
 async function run() {
-  const url = new URL(process.env.BASE_URL || "http://localhost:3001/");
+  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
   url.searchParams.set("debug", "1");
   fs.mkdirSync(out, { recursive: true });
   const b = await launch({ bundleOrigin: url.origin, windowSize: "1280,800" });
@@ -146,7 +269,7 @@ async function run() {
     await size(390, 800); await sleep(1500);
     await shot("scene-390"); await keep("scene-390");
     fs.writeFileSync(path.join(out, "styles.json"), JSON.stringify(styles));
-    await words(b, process.env.BASE_URL || "http://localhost:3001/");
+    await words(b, new URL("3d/", process.env.BASE_URL || "http://localhost:3001/").href);
     console.log("appearance:", Object.entries(styles).map(([k, v]) => k + " " + Object.keys(v).length + " elements").join(", "), "->", out);
   } finally { await b.close(); }
 }

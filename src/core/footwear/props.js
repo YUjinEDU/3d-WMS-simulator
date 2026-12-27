@@ -221,7 +221,7 @@ function toteTagTexture() {
     g.fillStyle = colHex;
     g.fillRect(ox + 6, 8, 52, 48);
     g.fillStyle = "#ffffff";
-    g.font = "bold 36px Segoe UI, Arial, sans-serif";
+    g.font = 'bold 36px "Pretendard Variable", Segoe UI, Arial, sans-serif';
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText(TOTE_LABELS[i], ox + 32, 34);

@@ -19,6 +19,10 @@ import { createInventory, totals } from "./footwear/inventory";
 import { hashString, disposeObject } from "./footwear/util3d";
 import { t } from "./words";
 
+// A phone has no keyboard: on a narrow screen the buttons of the camera row say "Plan", not "Plan T" (the letter is the shortcut at the end of the words).
+const narrowScreen = () => typeof matchMedia === "function" && matchMedia("(max-width: 720px)").matches;
+const hudText = (key, values) => (narrowScreen() ? t(key, values).replace(/ [A-Z]$/, "") : t(key, values));
+
 export const CLASS_COLORS = {
   A: "#d64545", B: "#e8a33d", C: "#5aa469",
   X: "#3f6fd8", Y: "#8e5bd6", Z: "#2bb3c0",
@@ -510,13 +514,13 @@ class FootwearSimulator {
     hud.className = "fw_hud";
     hud.innerHTML =
       `<div class="fw_buttons">` +
-      `<button data-act="walk">${t("hud.walk")}</button>` +
-      `<button data-act="top">${t("hud.top")}</button>` +
-      `<button data-act="follow">${t("hud.follow")}</button>` +
+      `<button data-act="walk">${hudText("hud.walk")}</button>` +
+      `<button data-act="top">${hudText("hud.top")}</button>` +
+      `<button data-act="follow">${hudText("hud.follow")}</button>` +
       `<button data-act="follow-style" style="display:none">Cam: Shoulder (C)</button>` +
-      `<button data-act="heatmap">${t("hud.heat")}</button>` +
+      `<button data-act="heatmap">${hudText("hud.heat")}</button>` +
       Object.entries(this.presets).map(([n, p]) => `<button data-preset="${n}" title="${p.label}">${n}<span class="fw_pl"> ${p.label}</span></button>`).join("") +
-      `<button data-act="help">${t("hud.help")}</button></div>` +
+      `<button data-act="help">${hudText("hud.help")}</button></div>` +
       `<div class="fw_help">` +
       `<p><b>${t("hud.orbit")}</b> ${t("hud.orbit.text")}</p>` +
       `<p><b>${t("hud.top")}</b> ${t("hud.top.text")}</p>` +
@@ -586,10 +590,10 @@ class FootwearSimulator {
     this.camera = this.nav.activeCamera;
     const walk = mode === "walk";
     const top = mode === "top";
-    this.hud.querySelector('[data-act="walk"]').textContent = walk ? t("hud.orbit.btn") : t("hud.walk");
+    this.hud.querySelector('[data-act="walk"]').textContent = walk ? hudText("hud.orbit.btn") : hudText("hud.walk");
     const topBtn = this.hud.querySelector('[data-act="top"]');
     if (topBtn) {
-      topBtn.textContent = top ? t("hud.3d") : t("hud.top");
+      topBtn.textContent = top ? hudText("hud.3d") : hudText("hud.top");
       topBtn.style.background = top ? "#42433f" : "";
       topBtn.style.color = top ? "#ffffff" : "";
     }
@@ -609,15 +613,15 @@ class FootwearSimulator {
     const sBtn = this.hud.querySelector('[data-act="follow-style"]');
     const labelMap = { shoulder: t("ins.shoulder"), behind: t("hud.behind"), top: t("hud.above") };
     if (agent) {
-      fBtn.textContent = t("hud.follow.id", { id: agent.id });
+      fBtn.textContent = hudText("hud.follow.id", { id: agent.id });
       fBtn.style.background = "#42433f";
       fBtn.style.color = "#ffffff";
       sBtn.style.display = "";
-      sBtn.textContent = `${labelMap[style] || style} C`;
+      sBtn.textContent = narrowScreen() ? (labelMap[style] || style) : `${labelMap[style] || style} C`;
       this.followHint.style.display = "block";
       this.followHint.textContent = t("hud.follow.hint", { label: agent.label, statusText: agent.statusText });
     } else {
-      fBtn.textContent = t("hud.follow");
+      fBtn.textContent = hudText("hud.follow");
       fBtn.style.background = "";
       fBtn.style.color = "";
       sBtn.style.display = "none";

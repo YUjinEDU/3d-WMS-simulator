@@ -65,7 +65,7 @@ function makeBadgeTexture(id, color, kind) {
 
   // Crisp upright label
   g.fillStyle = kind === "forklift" ? "#141d26" : "#ffffff";
-  g.font = "bold 48px Segoe UI, Arial, sans-serif";
+  g.font = 'bold 48px "Pretendard Variable", Segoe UI, Arial, sans-serif';
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(id, cx, cy + 2);

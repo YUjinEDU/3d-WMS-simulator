@@ -8,6 +8,7 @@ const { finish, patch, SEEDS } = require("../lib/experiment");
 const { summarize, nextTrials, decide, RULE } = require("../lib/why");
 const { render, text, words } = require("../lib/whyWords");
 const { open, hhmm } = require("../lib/question");
+const { words: crewWords } = require("../lib/crewWords");
 const store = require("../lib/store");
 const PEOPLE = require("./people")[0];
 
@@ -15,7 +16,7 @@ const WHY = {
   name: "why", description: "Why are orders late, and what would help? Give an order file and your crew; optional deadline. Tests each suspected cause by running the change on the same seeds.",
   fromFile: (file, fields) => ({ file, ...fields }),
   schema: { type: "object", additionalProperties: false, required: ["file"], properties: {
-    file: PEOPLE.schema.properties.file, deadline: PEOPLE.schema.properties.deadline, start: PEOPLE.schema.properties.start, day: PEOPLE.schema.properties.day, which: PEOPLE.schema.properties.which,
+    file: PEOPLE.schema.properties.file, deadline: PEOPLE.schema.properties.deadline, start: PEOPLE.schema.properties.start, cutoff: PEOPLE.schema.properties.cutoff, day: PEOPLE.schema.properties.day, which: PEOPLE.schema.properties.which,
     pickers: { type: "integer", minimum: 1, maximum: 8, description: "Pickers on shift (4)" }, packers: { ...PEOPLE.schema.properties.packers, description: "Packers on shift (4)" },
     seeds: { ...SEEDS, minItems: RULE.minSeeds, description: "Tries with different luck, at least 3 (1, 2, 3)" },
     skuMapping: PEOPLE.schema.properties.skuMapping, columns: PEOPLE.schema.properties.columns, dateOrder: PEOPLE.schema.properties.dateOrder,
@@ -33,7 +34,7 @@ const WHY = {
     let file = input.file, baseDir = ctx.baseDir;
     if (day.changed) { file = store.save(store.at("inputs", sha(day.text)), day.text); baseDir = process.cwd(); }
     const { read } = day, base = q.base(file, day, { packers, pickers }); // as the people tool: a row is one visit
-    const question = { seeds, pickers, packers, deadlineMin, linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin, namedWaves: read.columns.wave !== undefined };
+    const question = { seeds, pickers, packers, assumed: { pickers: input.pickers === undefined, packers: input.packers === undefined }, deadlineMin, linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin, namedWaves: read.columns.wave !== undefined };
 
     const seen = [], records = [];
     let version = null;
@@ -47,8 +48,9 @@ const WHY = {
     const assumptions = [w.stock, w.layout, ...q.fileSentences(w, day)];
     const said = render(decision, { origin: day.origin, question, assumptions }, input.lang);
     said.reading = day.reading;
+    if (day.workday) said.answer = `${crewWords(input.lang).workday(day.workday)} ${said.answer}`; // first: what a day of work is here
     const output = { reading: day.reading, answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
-      decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
+      decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, ...(day.workday && { workday: day.workday }), orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
     const answer = finish("why", input, output, records, version);
     return { ...answer, text: text(said, input.lang) };

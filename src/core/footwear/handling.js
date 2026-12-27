@@ -61,16 +61,16 @@ function displayScreen(surface) {
   function drawDefault(code) {
     ctx.fillStyle="#eef3f5"; ctx.fillRect(0,0,192,256);
     ctx.fillStyle="#1b3244"; ctx.fillRect(0,0,192,50);
-    ctx.font="bold 22px sans-serif"; ctx.fillStyle="#ffffff"; ctx.fillText("P1   08/24",12,33);
+    ctx.font='bold 22px "Pretendard Variable", sans-serif'; ctx.fillStyle="#ffffff"; ctx.fillText("P1   08/24",12,33);
     ctx.fillStyle="#178556"; ctx.fillRect(10,62,172,36);
-    ctx.fillStyle="#ffffff"; ctx.font="bold 20px sans-serif"; ctx.fillText("SCAN READY",24,87);
+    ctx.fillStyle="#ffffff"; ctx.font='bold 20px "Pretendard Variable", sans-serif'; ctx.fillText("SCAN READY",24,87);
     ctx.fillStyle="#1e2932"; ctx.font="bold 18px monospace";
     ctx.fillText("LOC: P-01-12",12,128);
     ctx.fillText("TOTE: A  QTY:1",12,158);
     ctx.fillStyle="#455562"; ctx.font="bold 16px monospace";
     ctx.fillText(code || "2000000000015",12,192);
     ctx.fillStyle="#d8e3e8"; ctx.fillRect(12,210,168,30);
-    ctx.fillStyle="#1b3244"; ctx.font="bold 16px sans-serif"; ctx.fillText("WMS RF LINK OK",28,231);
+    ctx.fillStyle="#1b3244"; ctx.font='bold 16px "Pretendard Variable", sans-serif'; ctx.fillText("WMS RF LINK OK",28,231);
     map.needsUpdate=true;
   }
   drawDefault();
@@ -83,11 +83,11 @@ function displayScreen(surface) {
     const view=terminalView(sim,p.id);
     ctx.fillStyle="#eef3f5";ctx.fillRect(0,0,192,256);
     ctx.fillStyle="#1b3244";ctx.fillRect(0,0,192,48);
-    ctx.font="bold 23px sans-serif";ctx.fillStyle="#fff";ctx.fillText(view.id+"   "+view.done+"/"+view.total,10,33);
+    ctx.font='bold 23px "Pretendard Variable", sans-serif';ctx.fillStyle="#fff";ctx.fillText(view.id+"   "+view.done+"/"+view.total,10,33);
     ctx.fillStyle=view.tone==="bad"?"#b82920":"#178556";
     ctx.fillRect(10,56,172,34);
-    ctx.fillStyle="#fff";ctx.font="bold 19px sans-serif";ctx.fillText(view.state,16,80,160);
-    ctx.fillStyle="#22303a";ctx.font="bold 19px sans-serif";
+    ctx.fillStyle="#fff";ctx.font='bold 19px "Pretendard Variable", sans-serif';ctx.fillText(view.state,16,80,160);
+    ctx.fillStyle="#22303a";ctx.font='bold 19px "Pretendard Variable", sans-serif';
     for (const [i,[,value]] of view.rows.slice(0,4).entries()) ctx.fillText(String(value),10,122+i*32,170);
     map.needsUpdate=true;
   };

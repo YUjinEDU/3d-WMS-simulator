@@ -3,6 +3,7 @@
 // what to type next. The tool's answer (lab/tools/run.js) stays the data; the Python client and the MCP server get that
 // and not this. The reader's own sentences (readingText, errors, warnings: orders.js, columns.js) are printed as given.
 const { questionOf } = require("./columns");
+const workdayWords = (d) => require("./crewWords").words("en").workday(d);
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 // An argument as it is typed in Command Prompt, PowerShell and bash alike: in double quotes unless it is plain.
 const quote = (arg) => (/^[\w.\\/:=-]+$/.test(arg) ? arg : `"${arg}"`);
@@ -27,6 +28,7 @@ function checkText(a, { cmd, file, columns = {}, day, which }) {
     const counts = `${plural(s.rows, "row")}, ${plural(s.orders, "order")}, ${plural(s.skus, "product")}, ${plural(s.pairs, "unit")}`;
     out.push(days.count > 1 ? `${days.chosen?.day ?? days.busiest}, the day read (the file has ${days.count} days, ${days.list[0].day} to ${days.list.at(-1).day}): ${counts}.`
       : days.count === 1 ? `${days.list[0].day}: ${counts}.` : `${counts}; the file has no dates.`);
+    if (a.workday) out.push(workdayWords(a.workday)); // the day of work as people and why use it (docs/design/workday.md)
     if (a.clock) out.push(`Orders arrive from ${a.clock.first} to ${a.clock.last}.`); // without one the reader's warnings say how orders arrive
     const left = a.leftOut || {}, said = (a.warnings || []).some((w) => /^Left out/.test(w));
     if (!said && (left.zeroRows || left.negativeRows)) out.push(`Left out: ${[left.zeroRows && `${plural(left.zeroRows, "row")} with quantity 0`, left.negativeRows && `${plural(left.negativeRows, "row")} with a negative quantity (${plural(left.negativeUnits, "unit")}, returns or cancellations)`].filter(Boolean).join(" and ")}.`);

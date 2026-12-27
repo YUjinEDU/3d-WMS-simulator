@@ -15,7 +15,7 @@ Node 20, 22 or 24 (`engines`); webpack needs no OpenSSL flag.
 
 ```bash
 npm run build                 # webpack -> dist/
-npm start                     # serve.js: dist/ on http://localhost:3001 (the page needs no server, see docs/design/static-site.md)
+npm start                     # serve.js: dist/ on http://localhost:3001 (the answer page; the 3D page is /3d/; no server needed, see docs/design/static-site.md)
 npm run check                 # fast Windows-safe check: check:types, doc links, clearance, 2 goldens, build
 npm test                      # fast gate: test:golden, then verify (build + headless tests in reduced form, ~3 min)
 npm run test:session          # session, recording, roleView, disruptions, workRules, findings, packing, shipment, autonomous, pda
@@ -32,6 +32,7 @@ npm run test:words            # page words: en.js and ko.js same keys and placeh
 npm run build:package          # dist-package/: the web part of the npm package (prepack runs it); docs/design/package.md
 npm run test:package           # npm pack, install the tarball in a new folder outside the repo, run people and the server (~40 s)
 npm run test:appearance        # CI only (Chrome + npm start): screenshots and computed style; scripts/e2e/appearance_diff.js compares two runs
+npm run test:visit             # CI only (Chrome): bytes, requests and time of the first visit to the answer page, as Pages would serve it; docs/design/static-site.md
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
 ```
 
