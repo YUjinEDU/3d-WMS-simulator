@@ -8,7 +8,7 @@ const { runTrials } = require("../lib/trials");
 const { finish, SEEDS } = require("../lib/experiment");
 const { summarize, nextTrials, decide } = require("../lib/crew");
 const { render, text, words: wordsOf } = require("../lib/crewWords");
-const { open, hhmm, ITEM_SIZES } = require("../lib/question");
+const { open, hhmm, PER_SHOE_BOX } = require("../lib/question");
 const { secondQuestion, headline, joinText, dayWords } = require("../lib/crewDays");
 const store = require("../lib/store");
 const { record } = require("../lib/sayLater");
@@ -23,15 +23,15 @@ const PEOPLE = {
     day: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Which day of a file with several (without day or which: a normal day and the busiest one the engine takes)" },
     which: { enum: ["normal", "busiest"], description: "Only the normal day, or only the busiest day, of a file with several" },
     minPickers: { type: "integer", minimum: 1, maximum: 8, description: "Fewest pickers to consider (1)" }, maxPickers: { type: "integer", minimum: 1, maximum: 8, description: "Most pickers to consider (8, the model's limit)" },
-    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift (4)" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
+    packers: { type: "integer", minimum: 1, maximum: 8, description: "Packers on shift; without it the answer finds the fewest that keep up" }, seeds: { ...SEEDS, description: "Tries with different luck (1, 2, 3)" },
     skuMapping: TRIAL_SCHEMA.properties.orders.properties.skuMapping, columns: TRIAL_SCHEMA.properties.orders.properties.columns, dateOrder: TRIAL_SCHEMA.properties.orders.properties.dateOrder,
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
-    itemSize: { enum: Object.keys(ITEM_SIZES), description: "How big is a typical item? hand: fits in a hand; shoebox: about a shoe box (the model's own, and what is assumed without it); bigger" },
+    perShoeBox: { enum: PER_SHOE_BOX, description: "How many of your typical item fit in a shoe box (33 x 20 x 12 cm)? 0.5 when it takes two, or 1 to 24 (1 when not given); parcels and cartons hold as many times more" },
     unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
     little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
     lang: { enum: ["en", "ko"], description: "Language of the answer (en, or ko for Korean)" } } },
   async run(input, ctx) {
-    const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? 4;
+    const seeds = input.seeds ?? [1, 2, 3], lo = input.minPickers ?? 1, hi = input.maxPickers ?? 8, packers = input.packers ?? null; // null: crew.js finds them
     if (lo > hi) throw Error("minPickers must not be above maxPickers");
     if (new Set(seeds).size !== seeds.length) throw Error("seeds must differ");
     for (const s of seeds) freeze({ seed: s }); // refuses the study's reserved seeds
@@ -63,11 +63,11 @@ const PEOPLE = {
       const decision = decide(question, seen);
       // The words' ctx as plain data beside the decision (said: the sentences about the file, sayLater.js), so a page can word the answer in another language without computing again.
       const fileOf = (w) => q.fileSentences(w, day, { noStart: true });
-      const wordsCtx = { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers, said: record(fileOf), lead: null };
+      const wordsCtx = { origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null };
       const words = render(decision, { ...wordsCtx, file: fileOf }, input.lang);
       const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
         decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, ctx: wordsCtx, orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },
-        trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
+        trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status, packedAt: t.summary.packedAt ?? null })) };
       words.reading = output.reading = day.reading; // the first line of the answer: which column was read as what
       parts.push({ ask, day, decision, words, output });
     }

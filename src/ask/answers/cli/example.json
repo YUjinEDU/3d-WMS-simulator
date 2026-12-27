@@ -1,10 +1,11 @@
 {
-  "id": "people-20261227013052-5ad83",
-  "answer": "3 pickers are enough: the last order is packed at 12:20 (12:13 to 12:29 over 3 tries). A fourth picker would save 7 min, which is little (under 14 min).",
-  "limit": "49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers finish no earlier.",
+  "id": "people-20261227020005-2a510",
+  "answer": "3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries). A fourth picker would save 5 min, which is little (under 14 min). The earliest finish tried is at 12:02, with 8 pickers and 8 packers (one try).",
+  "limit": "49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers and 2 packers finish only 3 min earlier.",
   "table": {
     "columns": [
       "Pickers",
+      "Packers",
       "Last pick",
       "Last order packed",
       "Range over tries",
@@ -15,45 +16,40 @@
     "note": "Times are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.",
     "rows": [
       [
-        "1",
-        "18:49",
-        "18:51",
+        "2",
+        "2",
+        "13:24",
+        "13:33",
         "–",
         "–",
-        "0 %",
+        "3 %",
         "1 (finding the way)"
       ],
       [
-        "2",
-        "13:57",
-        "14:00",
-        "13:26 to 14:58",
-        "–",
-        "2 %",
-        "3 ok"
-      ],
-      [
         "3",
+        "2",
         "12:16",
-        "12:20",
-        "12:13 to 12:29",
-        "99 min",
+        "12:24",
+        "12:17 to 12:32",
+        "–",
         "5 %",
         "3 ok"
       ],
       [
         "4",
+        "2",
         "12:06",
-        "12:14",
-        "12:13 to 12:15",
-        "7 min",
+        "12:19",
+        "12:18 to 12:21",
+        "5 min",
         "8 %",
         "3 ok"
       ],
       [
         "5",
+        "2",
         "12:05",
-        "12:12",
+        "12:18",
         "–",
         "–",
         "12 %",
@@ -61,29 +57,42 @@
       ],
       [
         "6",
-        "12:03",
-        "12:10",
+        "2",
+        "12:00",
+        "12:16",
         "–",
         "–",
-        "16 %",
+        "13 %",
         "1 (finding the way)"
       ],
       [
         "7",
-        "11:56",
-        "12:06",
+        "2",
+        "12:01",
+        "12:15",
         "–",
         "–",
-        "19 %",
+        "20 %",
         "1 (finding the way)"
       ],
       [
         "8",
+        "2",
         "11:58",
-        "12:06",
+        "12:15",
         "–",
         "–",
-        "24 %",
+        "23 %",
+        "1 (finding the way)"
+      ],
+      [
+        "8",
+        "8",
+        "11:57",
+        "12:02",
+        "–",
+        "–",
+        "23 %",
         "1 (finding the way)"
       ]
     ]
@@ -95,9 +104,10 @@
     "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
     "Pickers start with the first pick trip, at 07:37; give start (e.g. 08:00) if your shift begins later.",
     "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec (e.g. 4.3) for whole cases or bulky goods).",
-    "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.",
+    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller, give perShoeBox (e.g. 6), how many fit in a shoe box: a trip takes more of them, and fewer people are needed.",
     "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
-    "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
+    "Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 14 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
+    "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
     "Every order of the file is packed on every try; the finish is the last one.",
     "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
     "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
@@ -111,13 +121,53 @@
     "mode": "knee",
     "recommended": 3,
     "shown": 3,
+    "packers": 2,
+    "packersFound": true,
+    "chartPackers": 2,
+    "crew": {
+      "pickers": 3,
+      "packers": 2,
+      "picked": {
+        "mean": 278.5,
+        "min": 271.1,
+        "max": 286.7
+      },
+      "packed": {
+        "mean": 286.9,
+        "min": 280.2,
+        "max": 295.3
+      },
+      "complete": true
+    },
+    "addsUp": null,
+    "earliest": {
+      "pickers": 8,
+      "packers": 8,
+      "saving": {
+        "mean": 15.5,
+        "min": 15.5,
+        "max": 15.5,
+        "seeds": 1,
+        "notLittle": [
+          1
+        ]
+      },
+      "packed": {
+        "mean": 264.7,
+        "min": 264.7,
+        "max": 264.7
+      },
+      "tries": 1
+    },
+    "fewerPackers": null,
+    "nearBelow": null,
     "limit": {
       "kind": "arrivals",
       "lastArrival": 233,
       "afterLast": {
-        "mean": 50.3,
-        "min": 42.7,
-        "max": 58.7
+        "mean": 53.9,
+        "min": 47.2,
+        "max": 62.3
       },
       "top": {
         "pickers": 8,
@@ -127,33 +177,40 @@
           "max": 261.1
         },
         "packed": {
-          "mean": 269.3,
-          "min": 269.3,
-          "max": 269.3
+          "mean": 277.5,
+          "min": 277.5,
+          "max": 277.5
         },
         "waitPct": {
-          "mean": 24.2,
-          "min": 24.2,
-          "max": 24.2
+          "mean": 22.9,
+          "min": 22.9,
+          "max": 22.9
         }
+      },
+      "topSaves": {
+        "mean": 2.7,
+        "min": 2.7,
+        "max": 2.7,
+        "seeds": 1,
+        "notLittle": []
       },
       "lastGroup": {
         "count": 49,
         "atMin": 233,
-        "firstMin": 7.7,
-        "medianMin": 23.4,
-        "lastMin": 49.5,
+        "firstMin": 8.3,
+        "medianMin": 27.6,
+        "lastMin": 52.1,
         "lastOrder": {
-          "id": "91062",
-          "pairs": 1,
+          "id": "91039",
+          "pairs": 2,
           "stages": {
             "picker": 34.8,
             "walk": 4.4,
-            "handle": 2.9,
-            "others": 3.4,
+            "handle": 3.7,
+            "others": 2.7,
             "blocked": 0.6,
-            "bench": 2.2,
-            "packing": 1.1,
+            "bench": 5,
+            "packing": 1,
             "held": 0,
             "records": 0
           }
@@ -164,8 +221,8 @@
     },
     "rows": [
       {
-        "pickers": 1,
-        "packers": 4,
+        "pickers": 2,
+        "packers": 2,
         "tried": 1,
         "complete": false,
         "ok": true,
@@ -173,55 +230,19 @@
         "failed": 0,
         "unfinished": 0,
         "packed": {
-          "mean": 674,
-          "min": 674,
-          "max": 674
+          "mean": 355.5,
+          "min": 355.5,
+          "max": 355.5
         },
         "picked": {
-          "mean": 672.4,
-          "min": 672.4,
-          "max": 672.4
-        },
-        "waitPct": {
-          "mean": 0,
-          "min": 0,
-          "max": 0
-        },
-        "shortPct": {
-          "mean": 0,
-          "min": 0,
-          "max": 0
-        },
-        "little": 15,
-        "leastWorkShare": null,
-        "savedByLast": null,
-        "savedOnAllTries": false,
-        "meets": null,
-        "late": null
-      },
-      {
-        "pickers": 2,
-        "packers": 4,
-        "tried": 3,
-        "complete": true,
-        "ok": true,
-        "stuck": 0,
-        "failed": 0,
-        "unfinished": 0,
-        "packed": {
-          "mean": 382.5,
-          "min": 348.8,
-          "max": 441.3
-        },
-        "picked": {
-          "mean": 380.4,
+          "mean": 347.1,
           "min": 347.1,
-          "max": 440.1
+          "max": 347.1
         },
         "waitPct": {
-          "mean": 2.3,
-          "min": 1.7,
-          "max": 2.8
+          "mean": 2.5,
+          "min": 2.5,
+          "max": 2.5
         },
         "shortPct": {
           "mean": 0,
@@ -234,22 +255,14 @@
           "min": 1,
           "max": 1
         },
-        "savedByLast": {
-          "mean": 325.2,
-          "min": 325.2,
-          "max": 325.2,
-          "seeds": 1,
-          "notLittle": [
-            1
-          ]
-        },
+        "savedByLast": null,
         "savedOnAllTries": false,
         "meets": null,
         "late": null
       },
       {
         "pickers": 3,
-        "packers": 4,
+        "packers": 2,
         "tried": 3,
         "complete": true,
         "ok": true,
@@ -257,9 +270,9 @@
         "failed": 0,
         "unfinished": 0,
         "packed": {
-          "mean": 283.3,
-          "min": 275.7,
-          "max": 291.7
+          "mean": 286.9,
+          "min": 280.2,
+          "max": 295.3
         },
         "picked": {
           "mean": 278.5,
@@ -276,30 +289,28 @@
           "min": 0,
           "max": 0
         },
-        "little": 14.164000000000001,
+        "little": 14.344500000000004,
         "leastWorkShare": {
           "mean": 0.9,
           "min": 0.8,
           "max": 1
         },
         "savedByLast": {
-          "mean": 99.2,
-          "min": 73.2,
-          "max": 149.7,
-          "seeds": 3,
+          "mean": 75.3,
+          "min": 75.3,
+          "max": 75.3,
+          "seeds": 1,
           "notLittle": [
-            1,
-            2,
-            3
+            1
           ]
         },
-        "savedOnAllTries": true,
+        "savedOnAllTries": false,
         "meets": null,
         "late": null
       },
       {
         "pickers": 4,
-        "packers": 4,
+        "packers": 2,
         "tried": 3,
         "complete": true,
         "ok": true,
@@ -307,9 +318,9 @@
         "failed": 0,
         "unfinished": 0,
         "packed": {
-          "mean": 276.7,
-          "min": 275.7,
-          "max": 278.3
+          "mean": 281.9,
+          "min": 280.7,
+          "max": 283.8
         },
         "picked": {
           "mean": 268.6,
@@ -326,16 +337,16 @@
           "min": 0,
           "max": 0
         },
-        "little": 13.833333333333336,
+        "little": 14.097166666666666,
         "leastWorkShare": {
           "mean": 0.8,
           "min": 0.7,
           "max": 0.9
         },
         "savedByLast": {
-          "mean": 6.6,
-          "min": -0.3,
-          "max": 13.3,
+          "mean": 4.9,
+          "min": -1.2,
+          "max": 11.5,
           "seeds": 3,
           "notLittle": []
         },
@@ -345,7 +356,7 @@
       },
       {
         "pickers": 5,
-        "packers": 4,
+        "packers": 2,
         "tried": 1,
         "complete": false,
         "ok": true,
@@ -353,9 +364,9 @@
         "failed": 0,
         "unfinished": 0,
         "packed": {
-          "mean": 275.2,
-          "min": 275.2,
-          "max": 275.2
+          "mean": 280.5,
+          "min": 280.5,
+          "max": 280.5
         },
         "picked": {
           "mean": 268.1,
@@ -372,7 +383,7 @@
           "min": 0,
           "max": 0
         },
-        "little": 13.758500000000002,
+        "little": 14.025,
         "leastWorkShare": {
           "mean": 0.8,
           "min": 0.8,
@@ -391,7 +402,7 @@
       },
       {
         "pickers": 6,
-        "packers": 4,
+        "packers": 2,
         "tried": 1,
         "complete": false,
         "ok": true,
@@ -399,35 +410,35 @@
         "failed": 0,
         "unfinished": 0,
         "packed": {
-          "mean": 272.7,
-          "min": 272.7,
-          "max": 272.7
+          "mean": 279.2,
+          "min": 279.2,
+          "max": 279.2
         },
         "picked": {
-          "mean": 265.6,
-          "min": 265.6,
-          "max": 265.6
+          "mean": 263.2,
+          "min": 263.2,
+          "max": 263.2
         },
         "waitPct": {
-          "mean": 15.9,
-          "min": 15.9,
-          "max": 15.9
+          "mean": 12.5,
+          "min": 12.5,
+          "max": 12.5
         },
         "shortPct": {
           "mean": 0,
           "min": 0,
           "max": 0
         },
-        "little": 13.633500000000002,
+        "little": 13.9585,
         "leastWorkShare": {
           "mean": 0.8,
           "min": 0.8,
           "max": 0.8
         },
         "savedByLast": {
-          "mean": 2.5,
-          "min": 2.5,
-          "max": 2.5,
+          "mean": 1.3,
+          "min": 1.3,
+          "max": 1.3,
           "seeds": 1,
           "notLittle": []
         },
@@ -437,7 +448,7 @@
       },
       {
         "pickers": 7,
-        "packers": 4,
+        "packers": 2,
         "tried": 1,
         "complete": false,
         "ok": true,
@@ -445,35 +456,35 @@
         "failed": 0,
         "unfinished": 0,
         "packed": {
-          "mean": 268.5,
-          "min": 268.5,
-          "max": 268.5
+          "mean": 277.7,
+          "min": 277.7,
+          "max": 277.7
         },
         "picked": {
-          "mean": 259.2,
-          "min": 259.2,
-          "max": 259.2
+          "mean": 264.3,
+          "min": 264.3,
+          "max": 264.3
         },
         "waitPct": {
-          "mean": 18.9,
-          "min": 18.9,
-          "max": 18.9
+          "mean": 19.8,
+          "min": 19.8,
+          "max": 19.8
         },
         "shortPct": {
           "mean": 0,
           "min": 0,
           "max": 0
         },
-        "little": 13.425,
+        "little": 13.883500000000002,
         "leastWorkShare": {
           "mean": 0.7,
           "min": 0.7,
           "max": 0.7
         },
         "savedByLast": {
-          "mean": 4.2,
-          "min": 4.2,
-          "max": 4.2,
+          "mean": 1.5,
+          "min": 1.5,
+          "max": 1.5,
           "seeds": 1,
           "notLittle": []
         },
@@ -483,7 +494,7 @@
       },
       {
         "pickers": 8,
-        "packers": 4,
+        "packers": 2,
         "tried": 1,
         "complete": false,
         "ok": true,
@@ -491,9 +502,9 @@
         "failed": 0,
         "unfinished": 0,
         "packed": {
-          "mean": 269.3,
-          "min": 269.3,
-          "max": 269.3
+          "mean": 277.5,
+          "min": 277.5,
+          "max": 277.5
         },
         "picked": {
           "mean": 261.1,
@@ -501,25 +512,25 @@
           "max": 261.1
         },
         "waitPct": {
-          "mean": 24.2,
-          "min": 24.2,
-          "max": 24.2
+          "mean": 22.9,
+          "min": 22.9,
+          "max": 22.9
         },
         "shortPct": {
           "mean": 0,
           "min": 0,
           "max": 0
         },
-        "little": 13.4665,
+        "little": 13.875,
         "leastWorkShare": {
-          "mean": 0.7,
-          "min": 0.7,
-          "max": 0.7
+          "mean": 0.8,
+          "min": 0.8,
+          "max": 0.8
         },
         "savedByLast": {
-          "mean": -0.8,
-          "min": -0.8,
-          "max": -0.8,
+          "mean": 0.2,
+          "min": 0.2,
+          "max": 0.2,
           "seeds": 1,
           "notLittle": []
         },
@@ -528,13 +539,52 @@
         "late": null
       }
     ],
+    "others": [
+      {
+        "pickers": 8,
+        "packers": 8,
+        "tried": 1,
+        "complete": false,
+        "ok": true,
+        "stuck": 0,
+        "failed": 0,
+        "unfinished": 0,
+        "packed": {
+          "mean": 264.7,
+          "min": 264.7,
+          "max": 264.7
+        },
+        "picked": {
+          "mean": 260.3,
+          "min": 260.3,
+          "max": 260.3
+        },
+        "waitPct": {
+          "mean": 23.4,
+          "min": 23.4,
+          "max": 23.4
+        },
+        "shortPct": {
+          "mean": 0,
+          "min": 0,
+          "max": 0
+        },
+        "little": 13.233500000000001,
+        "leastWorkShare": {
+          "mean": 0.6,
+          "min": 0.6,
+          "max": 0.6
+        }
+      }
+    ],
     "problems": [],
     "top": {
       "pickers": 8,
+      "packers": 8,
       "packed": {
-        "mean": 269.3,
-        "min": 269.3,
-        "max": 269.3
+        "mean": 264.7,
+        "min": 264.7,
+        "max": 264.7
       }
     },
     "rule": {
@@ -543,7 +593,7 @@
       "littleMax": 15,
       "packTailMin": 10,
       "shortMaxPct": 2,
-      "little": 14.2,
+      "little": 14.3,
       "given": null
     },
     "deadlineMin": null,
@@ -557,7 +607,7 @@
     "seeds": 3,
     "hi": 8,
     "hours": 15,
-    "packers": 4,
+    "packers": 2,
     "said": [
       {
         "$w": "timesFrom",
@@ -611,7 +661,8 @@
           {
             "$w": "how",
             "args": [
-              "itemSize hand"
+              "perShoeBox",
+              6
             ]
           }
         ]
@@ -647,111 +698,109 @@
   "trials": [
     {
       "pickers": 8,
-      "packers": 4,
+      "packers": 8,
       "seed": 1,
-      "id": "2ba267cc40a0d1f04d77",
-      "status": "ok"
+      "id": "92196ecfb3fb8605cf34",
+      "status": "ok",
+      "packedAt": 264.67
+    },
+    {
+      "pickers": 8,
+      "packers": 2,
+      "seed": 1,
+      "id": "32435c65b7fb80f0d97f",
+      "status": "ok",
+      "packedAt": 277.5
     },
     {
       "pickers": 7,
-      "packers": 4,
+      "packers": 2,
       "seed": 1,
-      "id": "af5fbcd73a4842f43c74",
-      "status": "ok"
+      "id": "fb9ede45da77b6a1e84b",
+      "status": "ok",
+      "packedAt": 277.67
     },
     {
       "pickers": 6,
-      "packers": 4,
+      "packers": 2,
       "seed": 1,
-      "id": "570433344facbd5bd0f2",
-      "status": "ok"
+      "id": "6eb45155879c173f9740",
+      "status": "ok",
+      "packedAt": 279.17
     },
     {
       "pickers": 5,
-      "packers": 4,
+      "packers": 2,
       "seed": 1,
-      "id": "2ba7651f890b416522b8",
-      "status": "ok"
+      "id": "ba8db8d8d3a25ff51895",
+      "status": "ok",
+      "packedAt": 280.5
     },
     {
       "pickers": 4,
-      "packers": 4,
+      "packers": 2,
       "seed": 1,
-      "id": "a69ca8ffc8e166b32c3f",
-      "status": "ok"
+      "id": "b440079db5e1f63bee32",
+      "status": "ok",
+      "packedAt": 281.33
     },
     {
       "pickers": 3,
-      "packers": 4,
+      "packers": 2,
       "seed": 1,
-      "id": "f588f64fb395a213a92c",
-      "status": "ok"
+      "id": "e5540c4e78d7aa8c3462",
+      "status": "ok",
+      "packedAt": 280.17
     },
     {
       "pickers": 2,
-      "packers": 4,
+      "packers": 2,
       "seed": 1,
-      "id": "1484879fdd4b06e8b6c4",
-      "status": "ok"
+      "id": "e0cd80b5cea8ed32e05c",
+      "status": "ok",
+      "packedAt": 355.5
     },
     {
-      "pickers": 1,
-      "packers": 4,
-      "seed": 1,
-      "id": "09f687e5ba694f0eb382",
-      "status": "ok"
-    },
-    {
-      "pickers": 2,
-      "packers": 4,
+      "pickers": 3,
+      "packers": 2,
       "seed": 2,
-      "id": "8e08a33e6e000c7be186",
-      "status": "ok"
-    },
-    {
-      "pickers": 2,
-      "packers": 4,
-      "seed": 3,
-      "id": "b19c80903d31ea42836b",
-      "status": "ok"
+      "id": "ae8ba568d05e981142f5",
+      "status": "ok",
+      "packedAt": 295.33
     },
     {
       "pickers": 3,
-      "packers": 4,
-      "seed": 2,
-      "id": "13d26befceacb8297ca2",
-      "status": "ok"
-    },
-    {
-      "pickers": 3,
-      "packers": 4,
+      "packers": 2,
       "seed": 3,
-      "id": "f39cfacbb1db08bec5f2",
-      "status": "ok"
+      "id": "00c58dac96220369d077",
+      "status": "ok",
+      "packedAt": 285.17
     },
     {
       "pickers": 4,
-      "packers": 4,
+      "packers": 2,
       "seed": 2,
-      "id": "06a1b55d8ef8efb2fc31",
-      "status": "ok"
+      "id": "9c8b51dd16b8fa92dd4a",
+      "status": "ok",
+      "packedAt": 283.83
     },
     {
       "pickers": 4,
-      "packers": 4,
+      "packers": 2,
       "seed": 3,
-      "id": "fc52a51e3f3c72b9d545",
-      "status": "ok"
+      "id": "2b411a8f4c1f0299f57c",
+      "status": "ok",
+      "packedAt": 280.67
     }
   ],
   "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".",
   "reused": 0,
-  "ran": 14,
-  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\n3 pickers are enough: the last order is packed at 12:20 (12:13 to 12:29 over 3 tries). A fourth picker would save 7 min, which is little (under 14 min).\n\n49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers finish no earlier.\n\nPickers  Last pick  Last order packed  Range over tries  Saved by the last picker  Waiting in aisles  Tries\n1        18:49      18:51              –                 –                         0 %                1 (finding the way)\n2        13:57      14:00              13:26 to 14:58    –                         2 %                3 ok\n3        12:16      12:20              12:13 to 12:29    99 min                    5 %                3 ok\n4        12:06      12:14              12:13 to 12:15    7 min                     8 %                3 ok\n5        12:05      12:12              –                 –                         12 %               1 (finding the way)\n6        12:03      12:10              –                 –                         16 %               1 (finding the way)\n7        11:56      12:06              –                 –                         19 %               1 (finding the way)\n8        11:58      12:06              –                 –                         24 %               1 (finding the way)\nTimes are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.\n\nAssumed:\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- Pickers start with the first pick trip, at 07:37; give start (e.g. 08:00) if your shift begins later.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec (e.g. 4.3) for whole cases or bulky goods).\n- Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- 4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.\n- Every order of the file is packed on every try; the finish is the last one.\n- Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.\n- \"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.\n- Crew sizes that clearly could not be the answer were not simulated.\n",
+  "ran": 12,
+  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\n3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries). A fourth picker would save 5 min, which is little (under 14 min). The earliest finish tried is at 12:02, with 8 pickers and 8 packers (one try).\n\n49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers and 2 packers finish only 3 min earlier.\n\nPickers  Packers  Last pick  Last order packed  Range over tries  Saved by the last picker  Waiting in aisles  Tries\n2        2        13:24      13:33              –                 –                         3 %                1 (finding the way)\n3        2        12:16      12:24              12:17 to 12:32    –                         5 %                3 ok\n4        2        12:06      12:19              12:18 to 12:21    5 min                     8 %                3 ok\n5        2        12:05      12:18              –                 –                         12 %               1 (finding the way)\n6        2        12:00      12:16              –                 –                         13 %               1 (finding the way)\n7        2        12:01      12:15              –                 –                         20 %               1 (finding the way)\n8        2        11:58      12:15              –                 –                         23 %               1 (finding the way)\n8        8        11:57      12:02              –                 –                         23 %               1 (finding the way)\nTimes are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.\n\nAssumed:\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- Pickers start with the first pick trip, at 07:37; give start (e.g. 08:00) if your shift begins later.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec (e.g. 4.3) for whole cases or bulky goods).\n- Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller, give perShoeBox (e.g. 6), how many fit in a shoe box: a trip takes more of them, and fewer people are needed.\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 14 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.\n- With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.\n- Every order of the file is packed on every try; the finish is the last one.\n- Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.\n- \"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.\n- Crew sizes that clearly could not be the answer were not simulated.\n",
   "versions": {
     "package": "0.0.1",
-    "model": "cc59f1c3aa12997ca4a298f17f249cb082478626be487074e896d19322deb2e5",
+    "model": "2410ce91f7ffb9b38b2a319af41732340b54c10738aca7870d0e8bda250be9b2",
     "data": "a777dc44514669d46b0eea88394d315d6242aae88a2b181e38b4fcf6728bf730",
-    "lab": "f525b8f519b2deae4579e3c95c71332534fa9d7bd7db16e58aeccfffb023d30a"
+    "lab": "d70ffd3fe844291c656887266e84e2c9988873953c946b7a353ebaf4b6d1ab6f"
   }
 }

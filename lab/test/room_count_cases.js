@@ -141,6 +141,48 @@ test("move over: products keep their order along the walk, into a smaller and a 
   }
 });
 
+test("pencil: how long the busiest aisle is occupied, and its share of the day's work", () => {
+  // FOUR: racks from x 1.5 to 7.5 (6 m). P0 at 02-N-05-2 (aisle 2, bay 5, x 6.9), P1 at 02-S-01-1 (aisle 2, bay 1, x 2.1).
+  // O1: 3 of P0. O2: 2 of P0 and 1 of P1. A tote of 4: O1 is trip 1, O2 does not fit beside it and is trip 2.
+  // Trip 1, aisle 2: one visit, 3 units; least walking inside 2 x (7.5 - 6.9) = 1.2 m (in and out from the front).
+  // Trip 2, aisle 2: two visits, 3 units; places at 2.1 and 6.9: from the front 2 x 5.4, from the back 2 x 5.4, through 6 m.
+  //   The count's own route goes in and out from the front (10.8 m inside; through would need the long way round), but the
+  //   limit takes the least any way needs: 6 m.
+  // Aisle 2: 3 visits x 15.1 + 3 further units x 0.9 + 7.2 m / 1.2 m/s = 45.3 + 2.7 + 6 = 54 s = 0.9 min. Other aisles: 0.
+  // Walking: trip 1 8.7 m (the pilot's hand number), trip 2 2.5 + 2 x (8.75 - 2.1) + 2.5 = 18.3 m; 27 m = 22.5 s.
+  // Worked: 22.5 + 45.3 + 2.7 = 70.5 s = 1.175 min; the busiest aisle's share 0.9 / 1.175.
+  const rows = [["O1", "P0", 3, "2026-01-05", 0], ["O2", "P0", 2, "2026-01-05", 1], ["O2", "P1", 1, "2026-01-05", 1]];
+  const list = { P0: "02-N-05-2", P1: "02-S-01-1" };
+  const r = rc.countRoom(FOUR, prep(rows), { rule: "given", list }), o = r.occupancy;
+  assert.equal(r.walking.trips, 2);
+  near(r.walking.metres, 27, 1e-9, "walking");
+  assert.deepEqual(o.perAisle.map((a) => a.visits), [0, 3, 0, 0]);
+  assert.deepEqual(o.perAisle.map((a) => a.units), [0, 6, 0, 0]);
+  near(o.perAisle[1].walkM, 7.2, 1e-9, "least walking inside aisle 2");
+  near(o.busiest.minutes, 0.9, 1e-9, "aisle 2 occupied");
+  assert.equal(o.busiest.aisle, 2);
+  near(o.workedMinutes, 1.175, 1e-9, "people-minutes worked");
+  near(o.busiest.share, 0.9 / 1.175, 1e-9, "share");
+  assert.deepEqual(o.busiest.products.map((p) => [p.product, p.visits, p.place]), [["P0", 2, "02-N-05-2"], ["P1", 1, "02-S-01-1"]]);
+  // Seconds as given: 10 s a visit and nothing for further units: 30 + 6 = 36 s.
+  near(rc.countRoom(FOUR, prep(rows, "2026-01-05", { visitSec: 10, unitSec: 0 }), { rule: "given", list }).occupancy.busiest.minutes, 0.6, 1e-9, "own seconds");
+  assert.throws(() => prep(rows, "2026-01-05", { visitSec: -1 }), /visitSec/);
+});
+
+test("pencil: an order put in early can lower an aisle's walking, never its time at places", () => {
+  // Q, R and Z stand in aisle 1, P in aisle 2 at 02-N-05-2 (1.2 m in and out). Orders Q x3, P, P, R x3 in this order fill
+  // the totes [Q3 P] [P R3]: aisle 2 is walked into twice. Put Z x1 in first and they fill [Z Q3] [P P] [R3]: once.
+  // Aisle 2 before: 2 visits x 15.1 + 2 x 1.2 m / 1.2 m/s = 32.2 s; after: 30.2 + 1 = 31.2 s. Its time at places (30.2 s)
+  // stays: a row is a visit whichever tote it lands in. So "never falls when orders are added" holds for orders added later
+  // in the day, and for the time at places wherever they are added.
+  const list = { P: "02-N-05-2", Q: "01-N-05-2", R: "01-N-04-2", Z: "01-N-03-2" };
+  const rows = [["O1", "Q", 3, "2026-01-05", 1], ["O2", "P", 1, "2026-01-05", 2], ["O3", "P", 1, "2026-01-05", 3], ["O4", "R", 3, "2026-01-05", 4]];
+  const a2 = (rs) => rc.countRoom(FOUR, prep(rs), { rule: "given", list }).occupancy.perAisle[1];
+  const before = a2(rows), after = a2([["O0", "Z", 1, "2026-01-05", 0], ...rows]);
+  near(before.minutes * 60, 32.2, 1e-9, "before"); near(after.minutes * 60, 31.2, 1e-9, "after");
+  near(before.atPlacesMin, after.atPlacesMin, 1e-12, "time at places");
+});
+
 test("refused in words: numbers the form does not allow", () => {
   const p = rc.countRoom({ aisles: 3, aisleLengthM: 7, aisleWidthM: 3, levels: 9 }, prep([["A", "a", 1]]), { rule: "scattered" }).problems;
   assert.equal(p.length, 4);

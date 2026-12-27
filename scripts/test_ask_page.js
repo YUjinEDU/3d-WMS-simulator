@@ -23,7 +23,7 @@ const SETTING = /\b(unitSec|itemSize|skuMapping|perShoeBox|dateOrder|linesPerWav
 const ENGLISH = /[A-Za-z]{2,}(?:[ ,;:'-]+[A-Za-z]{2,}){4,}/;
 const texts = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(texts) : x && typeof x === "object" ? Object.values(x).flatMap(texts) : []);
 let checks = 0;
-const EXAMPLE_HEAD = "3 pickers are enough: the last order is packed at 12:20 (12:13 to 12:29 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
+const EXAMPLE_HEAD = "3 pickers and 2 packers are enough: the last order is packed at 12:24 (12:17 to 12:32 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
 const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<b>A-1</b>', '<svg onload=alert(3)>', 'Quux<script>alert(2)</script>', '<img src=x onerror="document.title=1">orders.csv'];
 
@@ -112,9 +112,10 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   const ex = models["en:example"];
   ok(ex.headline === EXAMPLE_HEAD, `example headline: ${ex.headline}`);
   ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 5 && ex.chart.rows.find((r) => r.chosen).pickers === 3, "example chart: 8 rows, 5 with one try, 3 chosen");
-  ok(ex.chart.rows.find((r) => r.pickers === 1).beyond && !ex.chart.rows.find((r) => r.pickers === 3).beyond, "example chart: 1 picker (18:51) at the edge, the scale set by the crews that matter");
+  // The search stops once 2 pickers are far slower than 3 (13:33 against 12:24): 1 picker is not simulated, and every drawn crew fits the scale.
+  ok(ex.chart.rows.find((r) => r.pickers === 1).kind === "not" && ex.chart.rows.filter((r) => r.kind !== "not").every((r) => !r.beyond), "example chart: 1 picker not simulated, every crew drawn inside the scale");
   ok(ex.table.rows.length === 8 && ex.actions.length === 0 && ex.tone === "ok", "example: table of 8 crews, no actions");
-  ok(models["ko:example"].headline.startsWith("피커 3명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
+  ok(models["ko:example"].headline.startsWith("피커 3명과 포장 인원 2명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
   ok(models["en:late"].tone === "warn" && models["en:late"].chart.deadline.text === "Deadline 12:00", "late: warn, deadline line at 12:00");
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
   for (const n of ["unfinished", "untrusted"]) ok(models[`en:${n}`].tone === "bad", `${n}: bad tone`);
@@ -128,7 +129,7 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   }
   ok(models["en:example"].chart.rows.every((r) => r.note !== EN.notYet), "a final answer says not simulated, never not yet");
   ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", answer: SAVED.atmost }, EN).notice === EN.soFar, "a sentence that arrives before the end is marked as not final");
-  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 2.", "running with rows: chart, no sentence");
+  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 3.", "running with rows: chart, no sentence");
   ok(models["en:days"].days.options.length === 3 && models["en:days"].days.options.find((o) => o.selected).value === "2023-01-12", "days: three to choose, busiest chosen");
   const refused = models["en:refused"];
   ok(refused.refusal.head === EN.refusedHead && refused.refusal.reasons.length === 3 && refused.refusal.reasons[0] === 'line 3: quantity "<img src=x onerror=alert(2)>" must be a whole number from 1 to 1000', "refused: the reasons of orders.js");
@@ -177,6 +178,9 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(ask.refusal.head === EN.askHead && ask.ask.questions.length === 1 && ask.ask.questions[0].text === "Which column holds the order number?", `ask: the question (${ask.ask && ask.ask.questions[0].text})`);
   ok(ask.ask.questions[0].choices.map((c) => c.option.order).join(",") === "transaction,basket", "ask: one button per candidate, each with its own setting");
   ok(models["ko:ask"].ask.questions[0].text === "어느 열이 주문번호인가요?" && models["ko:ask"].ask.questions[0].choices[0].why === "이름과 값이 맞습니다", "ko ask: the question and the reason in Korean");
+  // Every reason the reader can give (lab/lib/columns.js) has its Korean, and a needed column nothing looks like gets the form, not half a question.
+  for (const why of new Set([...fs.readFileSync(path.join(__dirname, "../lab/lib/columns.js"), "utf8").matchAll(/"(its? (?:name|cells|holds)[^"]*)"/g)].map((x) => x[1]))) ok(/[가-힣]/.test(KO.askWhy(why)), `ko ask: no Korean for the reader's reason "${why}"`);
+  ok(models["en:columns"].columns && !models["en:columns"].ask && models["en:columns"].refusal.head === EN.columnsHead, "columns: a needed column with no candidate gets the form");
   ok(models["en:ask-hostile"].ask.questions[0].choices[0].samples === `e.g. ${HOSTILE[3]}, ${HOSTILE[4]}`, "ask: sample values shown when they are there");
   ok(Content.textKey("a,b\r\n1,2\r\n") === Content.textKey("\uFEFFa,b\n1,2"), "textKey ignores line ends and BOM");
 }
@@ -325,7 +329,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
     await settle();
-    ok(doc.documentElement.lang === "ko" && head().startsWith("피커 3명이면 충분합니다"), "page: switches to Korean");
+    ok(doc.documentElement.lang === "ko" && head().startsWith("피커 3명과 포장 인원 2명이면 충분합니다"), "page: switches to Korean");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
     await settle();
     // Paste the example with a deadline: reading, running crew by crew, the late answer; then back.

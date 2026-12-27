@@ -157,7 +157,7 @@ const options = (tool, plain) => {
   const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
   return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
 };
-const EXAMPLE = { deadline: "11:30", start: "08:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", itemSize: "hand", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", columns: "'{\"order\": \"Nr\"}'" };
+const EXAMPLE = { deadline: "11:30", start: "08:00", day: "2026-03-05", which: "busiest", pickers: "3", minPickers: "2", maxPickers: "6", packers: "3", seeds: "1,2,3", perShoeBox: "2", unitSec: "4.3", little: "10", skuMapping: "by-demand", dateOrder: "dmy", columns: "'{\"order\": \"Nr\"}'" };
 // An option the tool does not take: the nearest it does (--column among them), else where the list is; one line either way.
 function unknownOption(arg, tool, first, takes = tool ? options(tool, !!tool.fromFile) : []) {
   if (!tool) return wrong(`unknown option ${arg}.${first ? ` Start with a tool: ${CMD} people orders.csv` : ""}`);

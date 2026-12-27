@@ -11,6 +11,11 @@ something, and sees both rooms side by side on their own orders. Second version,
 3. **"What would you change?"**: the same form again, filled with the same numbers. One change is enough. Three buttons fill it in: *one aisle more, each shorter*;
    *wider aisles*; *best sellers next to packing*. Both drawings have one scale; a room that does not fit the building is drawn over its edge and said.
 4. **At once, while the numbers change (R):** whether everything fits, the floor used, the spare places, and how far people walk for a day of these orders. All of this is counting, no simulation.
+   The difference in walking comes in two parts, from the number of places and from the shape, whenever they can be told
+   apart ([below](#how-often-can-the-page-name-a-winner-counting-only-2026-12-27)). When the room has spare places, a third
+   column beside *now* and *changed*: the room now with its products closed up towards packing, no shelf moved. The form
+   asks "Can two people pass each other in your aisles?"; for *no* the page gives how long the busiest aisle is in use
+   ([below](#when-only-one-person-fits-in-an-aisle-counting-only-2026-12-27)).
 5. **Then the simulation**, which adds what counting cannot see: when the last order is packed, and with how many people. For example (numbers made up to show the words):
 
    > The changed room holds all your products, with 210 places to spare instead of 340. It is 1.9 m deeper.
@@ -61,8 +66,9 @@ something, and sees both rooms side by side on their own orders. Second version,
 (width across the aisles, depth from the back wall to the front wall with the 4 m packing strip), whether it fits the
 building and, when it does not, the smallest single change that would (a shelf more, an aisle more, longer aisles; or
 fewer, shorter or narrower aisles when the building is too small); then trips, metres in total, per order and per trip, the time at
-1.2 m/s, and every product on more than a tenth of the trips. `compareRooms` does it for `now` and `changed` and gives the
-differences. It is pure and imports nothing: a key press with 2,000 order rows in a room of 8,640 places takes about 6 ms
+1.2 m/s, every product on more than a tenth of the trips, and the minutes each aisle is in use (`occupancy`). `compareRooms`
+does it for `now` and `changed` and gives the differences, the difference in walking in two parts through a room in between
+(`parts`, with `exact` when that room is a real one), and the room now closed up (`closeUp`). It is pure and imports nothing: a key press with 2,000 order rows in a room of 8,640 places takes about 6 ms
 (`prepareDay`, once per file and day, 11 ms). Tests: `lab/test/test_room_count.js`, the first part of `npm run test:lab`.
 
 - **Geometry:** the pilot's block (branch `YUjinEDU/product-layout-study`, `floorPlan.js` `BLOCK` and `buildBlockFloor`), its few
@@ -152,36 +158,150 @@ first run's numbers stand in brackets.
 
 What it says:
 
-- **The two rules see different sizes of the same effect.** Scattered: the changed room walks 2.2 to 3.4 % less on every UCI
-  day (each of the ten maps 1.7 to 4.6 % less), 1.2 to 5.1 % less on the footwear days. Best sellers next to packing: +0.1 to
-  −1.6 % on UCI, +3.3 to −3.8 % on the footwear days, because the products that walk most stand near packing in both rooms
-  and shorter aisles help only the ones further in. So with a 2 % margin best sellers mostly says *no difference worth moving
-  shelves for* and scattered says *the changed room*: they name the same winner on 0 to 13 days of 20, depending on the
-  file, and opposite winners on one day of 80 (a footwear day of one order of 1,909 boxes, where best sellers walks 3.3 % more).
-- **Correction at the merge (2026-12-27): the 3 % is not the shape of the aisles.** The changed room of the table also has a tenth fewer places (UCI 5,184 instead of 5,760; footwear 2,592 instead of 2,880), so scattered products
-  have fewer empty places between them. Put between the two a room with the aisles as they are, each one bay shorter (8 aisles of 9 bays: exactly as many places as 9 aisles of 8 bays), and the difference falls into two parts. Same 20 days, scattered
-  with seeds 1 to 5, mean over the days (range of the days):
+- **The changed room of this table has fewer places, and that, not its shape, is what scattered products gain from.** It
+  has a tenth fewer (UCI 5,184 instead of 5,760; footwear 2,592 instead of 2,880; found at the merge, 2026-12-27).
+  `compareRooms` now always splits a difference in two parts that add up to it, through a room in between: here the room now
+  with its aisles one bay shorter (8 aisles of 9 bays, exactly the changed room's number of places). The first part is the
+  room now to that room, the second that room to the changed one: one aisle more with as many places. The second run of
+  the table (`scripts/room_days.js`, same days, scattered with seeds 1 to 10), mean over the days (range of the days), as a
+  share of the room now's walking:
 
-  | Places | File | The whole difference | Only fewer empty places | Only the shape |
-  |---|---|---:|---:|---:|
-  | Scattered | UCI Online Retail II | −3.0 % (−3.4 to −2.2) | −3.3 % (−3.5 to −3.0) | +0.3 % (0.0 to +1.0) |
-  | Scattered | the footwear warehouse | −2.8 % (−5.9 to −1.0) | −3.4 % (−5.7 to −1.9) | +0.5 % (−0.6 to +2.0) |
-  | Best sellers | UCI Online Retail II | −0.6 % (−1.6 to +0.1) | −0.4 % (−0.8 to −0.1) | −0.2 % (−0.8 to +0.2) |
-  | Best sellers | the footwear warehouse | −1.0 % (−3.8 to +3.3) | −0.4 % (−1.6 to +3.0) | −0.6 % (−2.9 to +1.3) |
+  | Orders | Places | The whole difference | The same aisles one bay shorter | One aisle more, as many places | The room now closed up, no shelf moved | The second part alone: changed / same / now / cannot tell |
+  |---|---|---:|---:|---:|---:|---|
+  | UCI, quantities as given | best sellers | −0.6 % (−1.6 to +0.1) | −0.4 % (−0.8 to −0.1) | −0.2 % (−0.8 to +0.2) | 0 | 0 / 20 / 0 / - |
+  | | scattered | −3.0 % (−3.4 to −2.2) | −3.3 % (−3.6 to −3.2) | +0.3 % (−0.1 to +1.0) | −8.3 % (−8.8 to −7.5) | 0 / 20 / 0 / 0 |
+  | UCI without postage, fees and manual lines | best sellers | −0.6 % (−1.5 to +0.2) | −0.3 % (−1.0 to +0.1) | −0.3 % (−0.7 to 0.0) | 0 | 0 / 20 / 0 / - |
+  | | scattered | −2.8 % (−3.2 to −2.4) | −3.1 % (−4.1 to −2.7) | +0.3 % (−0.1 to +1.0) | −8.6 % (−9.0 to −8.0) | 0 / 20 / 0 / 0 |
+  | UCI, every row one box | best sellers | −2.9 % (−4.3 to −1.3) | −1.4 % (−2.6 to −0.7) | −1.5 % (−3.0 to +0.2) | 0 | 3 / 17 / 0 / - |
+  | | scattered | −2.6 % (−3.8 to −1.3) | −4.3 % (−4.7 to −3.8) | +1.7 % (+0.5 to +3.0) | −4.4 % (−5.0 to −3.9) | 0 / 1 / 6 / 13 |
+  | the footwear warehouse | best sellers | −1.0 % (−3.8 to +3.3) | −0.4 % (−1.6 to +3.0) | −0.6 % (−2.8 to +1.3) | 0 | 2 / 18 / 0 / - |
+  | | scattered | −3.1 % (−5.1 to −1.2) | −3.6 % (−4.5 to −2.6) | +0.5 % (−0.6 to +1.8) | −7.0 % (−9.9 to −5.6) | 0 / 7 / 0 / 13 |
+  | `footwear-2023-01-12.csv` alone | scattered | −23.1 % | −28.6 % | +5.5 % | −42.7 % | now |
 
-  With the number of places held equal, one aisle more and each shorter makes no difference worth moving shelves for, under either rule. The whole gain is had by leaving the farthest places empty, without moving a shelf. So **the page always shows
-  the two parts apart**, and "changed" in the table above must not be read as "this shape is better".
+  So, as the merge found: with scattered products the whole gain comes with the first part and one aisle more does nothing
+  for them, or costs a little (UCI counted one box a row: +1.7 %, and the room now is better on 6 days of 20). Under best
+  sellers the first part is not empty places (there are none between best sellers; they stand closed up already) but aisles
+  one bay shorter: a walk through an aisle or along it is shorter. The table above this one, "changed" by the whole
+  difference, must not be read as "this shape is better".
+- **How close the split is.** Where a real room in between exists, the room in between *is* it: the first part equals the
+  merge's "room now to 8 aisles of 9 bays" exactly, by construction, on all 40 days; that is not evidence. The second part
+  differs from the merge's (changed minus the room in between, with the map drawn again in that room) only by carrying
+  the map over: mean gap 0.0 points on UCI and +0.1 on footwear, but up to ±1.8 points on a footwear day. So the counts of
+  days over 2 % for the shape alone are within what a new map moves. `scripts/room_changes.js`, 5 seeds.
+  Two splits that were **not** close: (1) the first one, the room now with only as many places in use as the changed room,
+  the farthest along the walk left empty. On UCI it gave −4.7 % for the places against −3.3 % and +1.7 % for the shape
+  against +0.3 % (the places in use then reach far down the aisles in front of packing and stop short in the outer ones, and
+  the changed room's straight back edge was charged as shape). (2) A room in between that needs part of a bay row left empty,
+  because no whole number of bays gives the places. From 8 aisles of 9.6 m to 6 of 12 m on UCI it gave the shape +2.6 %
+  (+1.9 to +3.3, 19 days over 2 %), while the same change between rooms with exactly as many places (8 aisles of 7.2 m against
+  6 of 9.6 m) walks 0.9 % less (−1.3 to −0.5). On footwear, half a back row empty gave −1.0 % for the places, a whole bay row
+  shorter −4.1 %: walking is not proportional to empty places. So `compareRooms` says `parts.exact` only when the room in
+  between is a real room of whole bays, and **the page shows the two parts only then**; otherwise it says that this
+  difference cannot be split.
+- **The third column: the room now, closed up.** Every product moved towards packing in its order along the walk, the
+  spare places all at the far end. No shelf moves, and it gains more than the changed room with scattered products (−4.4 to
+  −8.6 % against −2.6 to −3.1 %, by file). It is not free: nearly every product changes place, no spare place is left near packing
+  for new products, and it uses fewer places than the changed room has (2,454 against 2,592 on footwear, 4,984 against 5,184
+  on UCI). Under best sellers it gains nothing: they stand closed up already. The page shows it only when the room has spare
+  places, beside *now* and *changed*: "Without moving a shelf: put your products together towards packing and leave the
+  far places empty."
 - **What decides is whether the visitor's best sellers stand next to packing**, which is the question the design already asks
-  ("Do your best sellers stand next to packing?"): scattered products gain from a tighter room, products already sorted by sales hardly do.
+  ("Do your best sellers stand next to packing?"): scattered products gain from a tighter room, products already sorted by
+  sales hardly do. With a 2 % margin best sellers mostly says *no difference worth moving shelves for* and scattered says
+  *the changed room*: they name the same winner on 0 to 13 days of 20, depending on the file, and opposite winners on one day
+  of 80 (a footwear day of one order of 1,909 boxes, where best sellers walks 3.3 % more).
 - **One product carries more than a tenth of the trips** on 3 days of 20 in UCI (stock codes 84077, 62018 and 22197: shelf
   products, not postage) and on 4 of 20 footwear days (one style in several sizes, each size more than a tenth). With UCI's
   wholesale quantities a tote of 4 is filled by one row (a row of 24 is six trips), so a big row is a carrier; counted as one
   box a row, no day has one.
 - **A file of one day builds the wrong room:** its 260 products need one shelf, the changed room is far smaller, and it walks
-  23 % less (29 % in the first run). That is decision 1's "walking is then too short", measured: without the number of
-  products kept, the page should not compare rooms.
+  23 % less (29 % in the first run), almost all of it from fewer places (−28.6 %). That is decision 1's "walking is then too
+  short", measured: without the number of products kept, the page should not compare rooms.
 - These are walking metres only. Whether 3 % less walking moves the finish time by more than the simulation's margin (decision 4)
   is step 5's question.
+
+## Other changes a shop would think of (counting only, 2026-12-27)
+
+The same 20 days of UCI and of the footwear warehouse, by the count alone, with the number of places held equal where
+possible (`scripts/room_changes.js`, method fixed in its header before the run; scattered with seeds 1 to 5, the map drawn in
+the room before the change and carried over). Share of the walking before the change, mean over the days (range of the
+days) [days over 2 %]:
+
+| Change | Rooms | Orders | Best sellers | Scattered |
+|---|---|---|---:|---:|
+| one aisle more, each shorter (a tenth fewer places) | 8 × 12 m to 9 × 9.6 m | footwear | −1.0 % (−3.8 to +3.3) [5] | −2.8 % (−5.9 to −1.0) [18] |
+| | | UCI | −0.6 % (−1.6 to +0.1) [0] | −3.0 % (−3.4 to −2.2) [20] |
+| aisles 2.0 m wide instead of 1.5 (as many places) | 8 × 12 m | footwear | +5.8 % (−0.1 to +9.5) [19] | +8.6 % (+6.6 to +11.7) [20] |
+| | | UCI | +7.2 % (+5.6 to +9.7) [20] | +8.9 % (+8.3 to +10.5) [20] |
+| one shelf less high, more aisles (as many places) | footwear 8 × 12 m, 3 shelves, to 12 × 12 m, 2 shelves; UCI 8 × 12 m, 6 shelves, to 12 × 9.6 m, 5 | footwear | +20.8 % (+11.3 to +26.8) [20] | +22.2 % (+20.3 to +24.4) [20] |
+| | | UCI | +7.4 % (+5.7 to +8.8) [20] | +11.2 % (+10.7 to +11.8) [20] |
+| two aisles fewer, each longer (as many places) | 8 × 7.2 m to 6 × 9.6 m (footwear 5 shelves of 6, UCI 6 shelves of 9) | footwear | +1.6 % (−1.1 to +5.1) [6] | −1.7 % (−2.8 to −0.4) [4] |
+| | | UCI | +0.5 % (−0.2 to +1.8) [0] | −0.9 % (−1.3 to −0.5) [0] |
+| two aisles fewer, 12 m long (fewer places; the parts not exact) | 8 × 9.6 m to 6 × 12 m | footwear | +1.2 % (−5.0 to +5.4) [6] | −0.6 % (−2.1 to +1.9) [1] |
+| | | UCI | +0.8 % (+0.3 to +2.1) [1] | −0.3 % (−1.0 to +0.2) [0] |
+| the room closed up, no shelf moved | 8 × 12 m | footwear | 0 | −6.9 % (−8.9 to −5.2) [20] |
+| | | UCI | 0 | −8.2 % (−8.7 to −7.4) [20] |
+
+Which changes move walking by more than 2 %:
+
+- **Wider aisles and one shelf less high, every day, and both for the worse** (+6 to +9 % and +7 to +22 %): the same places on
+  a larger floor. The count sees only what wide aisles cost; what they give, people passing each other, is the simulation's
+  (decision 6) and the form says so next to the width.
+- **Closing up the room now, every day with scattered products** (−7 to −8 %), none with best sellers.
+- **One aisle more, each shorter, only with scattered products, and only by its fewer places** (above).
+- **Changing the shape with the places held equal does not**: two aisles fewer and longer walks 1.7 % less or 1.6 % more on
+  footwear, under 1 % either way on UCI, and the days over 2 % (at most 6 of 20) are within what a new map of the same
+  products moves (±1.8 points). For these shops, by walking alone, the shape of a one-block room within the form's limits
+  is not worth moving shelves for.
+
+## When only one person fits in an aisle (counting only, 2026-12-27)
+
+In the small-shop room people pass each other freely. A shop whose aisles take one person at a time cannot be seen in the
+order file, so the form asks "Can two people pass each other in your aisles?". For *no* there is no simulation, and the
+page does not pretend one: it says what counting can say. `roomCount` gives, for each aisle, the minutes somebody is in it
+over the day (`occupancy`): its visits (a row is a visit, as the engine makes one stop of each row) at 15.1 s each, each
+further unit of a row 0.9 s, and the least walking inside it that each trip's places there need whichever way it goes
+(walked through, or in and back out from the nearer end), at 1.2 m/s. 15.1 s is the mean of the engine's draws for a visit
+(`parameters.js samplePickComponents`: search 8.07 s, touch at waist height 4.05 s, scan 3.00 s); left out so that it stays
+a lower limit are the slower low and high shelves and the interruptions (9.5 % of visits, median 44 s). 0.9 s is
+`visitUnit.js VISIT_UNIT_SEC`. Both are inputs of `prepareDay` (`visitSec`, `unitSec`), and the test compares the defaults
+with the engine's.
+
+When only one person fits, the busiest aisle alone needs that long, whatever the number of people and whichever way they
+walk: the last order cannot be packed sooner. It is a lower limit by arithmetic, given the trips and the seconds a visit
+(the engine's people are 0.80 to 1.20 times as fast; a fast one takes 12.6 s a visit). It is given with the people-minutes
+the day needs (all walking and all time at places), so its share says from how many people on the aisle, not the crew, sets
+the limit (1 / share). Tests: a pencil case worked by hand; it never falls when orders are added later in the day; an order
+put in earlier can push two rows into one tote and lower an aisle's walking, never its time at places (a second pencil
+case); it does not change when the trips are handed out in another order, and it takes no number of people at all.
+
+The room now of the tables above (8 aisles of 12 m), the same 20 days (`scripts/room_aisles.js`, method fixed in its header
+before the run), mean over the days (range):
+
+| Orders | Places | Busiest aisle, minutes a day | People-minutes of the day | Its share | From this many people the aisle sets the limit | Its most visited product's share of its visits |
+|---|---|---:|---:|---:|---:|---:|
+| the footwear warehouse | best sellers | 137 (14 to 297) | 336 (30 to 575) | 41 % (16 to 65) | 2.6 (1.5 to 6.5) | 8 % (3 to 22) |
+| | scattered, mean of 10 maps | 55 (5 to 113) | 443 (42 to 781) | 12 % (11 to 18) | 8.4 (6.2 to 9.4) | 18 % (9 to 41) |
+| UCI, quantities as given | best sellers | 913 (135 to 1,950) | 2,312 (275 to 4,910) | 40 % (24 to 56) | 2.6 (1.8 to 4.1) | 8 % (3 to 33) |
+| | scattered, mean of 10 maps | 351 (48 to 731) | 3,291 (397 to 7,112) | 11 % (9 to 19) | 9.3 (5.3 to 10.8) | 22 % (8 to 71) |
+
+How much it depends on the map: **a factor of about 2.5 between the rules**, best sellers' busiest aisle over scattered's
+2.5 on footwear (1.0 to 3.1) and 2.6 on UCI (1.9 to 3.3); between the 10 scattered maps of one day 1.5 (1.2 to 2.5) and
+1.4 (1.2 to 1.6). Under best sellers the busiest aisle is aisle 5 on every day: the one level with packing, which the
+pilot's ranking fills first (a place's distance runs along the front cross aisle and into the aisle). So "best sellers next
+to packing" walks least and puts four tenths of the day's work into one aisle: with one person to an aisle, from about 3
+people the crew waits for that aisle. UCI's minutes are long because its rows are wholesale quantities (0.9 s a unit).
+This is the one place where the two rules for places give opposite advice, and the page says both.
+
+Proposed sentences for the page (not yet in `src/core/words/`, there is no rooms page yet):
+
+> If only one person fits in an aisle: on this day aisle {aisle} alone is in use for {minutes} minutes ({share} of all the
+> work, at {sec} s a visit). However many people you add, the last order cannot be packed sooner; above {people} people
+> that aisle, not the crew, sets the pace.
+
+> 통로에 한 사람만 들어갈 수 있다면: 이 날은 {aisle}번 통로 하나만 해도 {minutes}분 동안 사람이 있어야 합니다(전체 작업의
+> {share}, 한 번 들를 때 {sec}초로 셈). 사람을 몇 명 더 두어도 마지막 주문은 이보다 일찍 포장할 수 없습니다. {people}명을
+> 넘으면 인원이 아니라 이 통로가 속도를 정합니다.
 
 ## Decided at the merge of the count (2026-12-27)
 
@@ -189,6 +309,9 @@ What it says:
 - **"Fits your building"** is said only as far as it is known. The count knows the shelves, the aisles and the packing strip; the tables may need more width than a narrow block has. So when the block does not fit, the page says *does not fit*; when it does,
   it says *the shelves fit* and gives the metres left beside them, never *your warehouse fits*.
 - **Margin for walking:** 2 %, the same as for finish times. Below it the page says *about the same*. Walking alone never names a winner; it says what changes and why.
+- **The two parts of the difference** (places, shape) are shown only when the room in between is a real one (`parts.exact`). Otherwise the page gives the difference alone.
+- **Best sellers next to packing** has two readings, and both are built: *the aisles next to packing are filled first* (the pilot's; it puts about 40 % of the day's work into one aisle) and *the fronts of all aisles are filled first* (`fronts`).
+  A shop may do either, so the form offers both by a drawing, and the comparison of a room under the two rules is itself an answer: moving products costs less than moving shelves.
 
 ## Interfaces
 
@@ -213,4 +336,12 @@ What it says:
 - The tote of 4 shoe boxes decides how often people walk back to packing, and so how much a room can matter at all. It is a guess.
 - Whether owners change shelves at all: 7 of 48 posts by small owners ask for a plan or a numbering of the room ([locations](../data/locations.md)); none asks for this comparison in these words.
 - Products are one per place. A shop that keeps one product in several places, or several products in one box, walks differently.
+- The two parts of a difference rest on a room in between. Where none of whole bays exists the split was not close (two
+  aisles fewer: +2.6 % against an exact −0.9 %), so the page leaves the parts out there. A better room in between for that
+  case is not known.
+- The busiest aisle's minutes rest on 15.1 s a visit, a mean; the order of trips within the day (who waits for whom in
+  that aisle) is not counted, so the real finish with one person to an aisle is later, by how much only a simulation says.
+- Best sellers are ranked by the pilot's distance, which fills the aisle level with packing first. A shop that spreads its
+  best sellers along the front of every aisle would crowd one aisle far less, at some cost in walking that was not
+  counted; the count has no such rule.
 - An owner with only an order file may know neither how many products they keep nor how many stand on a shelf, above all with mixed sizes.

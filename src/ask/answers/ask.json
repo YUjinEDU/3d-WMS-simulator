@@ -1,5 +1,5 @@
 {
- "refused": "this order file cannot be used yet:\n- Is the order number in \"transaction\" or \"basket\"? Add columns {\"order\": \"transaction\"} to say so.\nFix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.",
+ "refused": "this order file cannot be used yet:\n- Is the order number in \"transaction\" (90775, 90776) or \"basket\" (B-7001, B-7002)? Add --column \"order=transaction\" to say so.",
  "header": [
   "transaction",
   "basket",
@@ -15,11 +15,19 @@
    "candidates": [
     {
      "column": "transaction",
-     "why": "its name and its cells fit"
+     "why": "its name and its cells fit",
+     "samples": [
+      "90775",
+      "90776"
+     ]
     },
     {
      "column": "basket",
-     "why": "its name and its cells fit"
+     "why": "its name and its cells fit",
+     "samples": [
+      "B-7001",
+      "B-7002"
+     ]
     }
    ],
    "best": "transaction",
@@ -30,10 +38,10 @@
  ],
  "words": {
   "en": {
-   "refused": "- Is the order number in \"transaction\" or \"basket\"?"
+   "refused": "- Is the order number in \"transaction\" (90775, 90776) or \"basket\" (B-7001, B-7002)?"
   },
   "ko": {
-   "refused": "- 주문 번호가 \"transaction\", \"basket\" 중 어디에 있나요?"
+   "refused": "- \"transaction\" (90775, 90776), \"basket\" (B-7001, B-7002) 중 어느 열이 주문 번호인가요?"
   }
  },
  "synthetic": "a file whose transaction and basket columns could both be the order number"

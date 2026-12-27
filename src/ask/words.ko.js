@@ -93,7 +93,9 @@
     askQuestion: (field) => `어느 열이 ${field}인가요?`,
     askUse: (column) => `"${column}"`,
     // the reader's reasons (lab/lib/columns.js), in Korean; one it does not know stays as it came
-    askWhy: (why) => { const m = /^(.*), but its cells do not look like (.*)s$/.exec(why), say = { "its name is one this reader knows": "아는 열 이름입니다", "its name and its cells fit": "이름과 값이 맞습니다", "its name fits": "이름이 맞습니다", "it holds dates": "날짜가 들어 있습니다" };
+    askWhy: (why) => { const m = /^(.*), but its cells do not look like (.*)s$/.exec(why), say = { "its name is one this reader knows": "아는 열 이름입니다", "its name and its cells fit": "이름과 값이 맞습니다", "its name fits": "이름이 맞습니다", "it holds dates": "날짜가 들어 있습니다",
+        "its cells are small whole numbers": "값이 작은 정수입니다", "its cells repeat in neighbouring rows, as an order number does": "주문번호처럼 이어진 줄에서 같은 값이 되풀이됩니다",
+        "its cells are codes that change from row to row of an order": "값이 코드이고, 한 주문 안에서 줄마다 달라집니다", "its cells change from row to row of an order": "한 주문 안에서 줄마다 값이 달라집니다" };
       const label = { "order number": "주문번호", product: "상품", size: "사이즈", quantity: "수량", time: "시각" };
       return m ? `${say[m[1]] || m[1]}. 하지만 값이 ${label[m[2]] || m[2]}처럼 보이지 않습니다` : say[why] || why; },
     samples: (list) => `예: ${list.join(", ")}`,
@@ -118,6 +120,17 @@
     whyIntro: (n, deadline) => `같은 날을 피커 ${n}명으로, 모든 주문의 마감을 ${deadline}로 했을 때: 어떤 주문이 늦고, 그 시간이 어디에 쓰였는지.`,
     whyMoment: "3D 화면이 그 순간에서 열리게 됩니다. 아직은 열리지 않습니다.",
     whyAssumed: "이 답이 가정한 것",
+    raceHead: "같은 주문, 같은 시계",
+    raceTime: "하루 중 시각",
+    racePlay: "재생", racePause: "멈춤", raceAgain: "다시",
+    raceKey: { trip: "피킹 중", wait: "기다림", idle: "할 일 없음", packedKey: "포장된 주문", cameKey: "주문됨, 아직 포장 안 됨" },
+    racePacked: (k, total) => `${k}/${total}`,
+    raceLater: (d, n) => `${n}명보다 ${d}분 늦음`,
+    raceEarlier: (d, n) => `${n}명보다 ${d}분 이름`,
+    raceSame: (n) => `${n}명과 같은 분`,
+    raceCaption: (tries, off) => `시도 ${tries}번 중, 위의 답(${tries}번의 평균)에 가장 가까운 한 번입니다${off ? `(이 시도 ${off.shown}, 평균 ${off.mean})` : ""}.`,
+    raceExtra: (list) => `답은 피커 ${list.join("명과 ")}명을 다른 시도에서만 해 보았고, 여기서는 이 시도로 돌렸습니다.`,
+    raceSummary: (rows) => `인원마다 창고 평면도 하나씩, 같은 시계로 하루를 돌린 그림입니다: ${rows.map(([n, at]) => `피커 ${n}명이면 마지막 주문이 ${at}에 포장됩니다`).join(", ")}.`,
     comingHead: "앞으로 들어올 것",
     coming: [
       { q: "선반을 옮기면 어떻게 될까요?", a: "지금의 창고와 바꾸려는 창고를 나란히, 여러분의 주문으로 봅니다. 상품이 다 들어가는지, 사람이 얼마나 걷는지, 마지막 주문이 언제 포장되는지. 설계는 끝났고 아직 만들지 않았습니다." },

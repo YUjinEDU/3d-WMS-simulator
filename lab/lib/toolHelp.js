@@ -13,7 +13,7 @@ const DAY = [["day", "2026-03-05", "answer only this day of a file with several 
 const SHARED = {
   start: ["start", "08:00", "when pickers start; earlier orders wait for them"],
   packers: ["packers", "3", "people packing (4)"],
-  itemSize: ["itemSize", "hand", "item size: hand, shoebox (assumed) or bigger"],
+  perShoeBox: ["perShoeBox", "2", "how many items fit in a shoe box: 0.5, or 1 to 24 (1)"],
   unitSec: ["unitSec", "4.3", "seconds per extra piece in a row (0.9; cases 4.3)"],
   skuMapping: ["skuMapping", "strict", "refuse product codes this warehouse does not hold"],
   dateOrder: ["dateOrder", "dmy", "03/04/2027 is 3 April (dmy) or March 4 (mdy)"],
@@ -21,8 +21,8 @@ const SHARED = {
 const PAGES = {
   people: {
     what: "how many pickers you need, and when the last order is packed.",
-    options: [["deadline", "11:30", "the smallest crew with every order packed by then"], COLUMN, ...DAY, SHARED.start, SHARED.packers,
-      ["maxPickers", "6", "most pickers to try (8, the model's limit)"], ["minPickers", "2", "fewest pickers to try (1)"], SHARED.itemSize, SHARED.unitSec,
+    options: [["deadline", "11:30", "the smallest crew with every order packed by then"], COLUMN, ...DAY, SHARED.start, ["packers", "3", "people packing (without it: the fewest that keep up)"],
+      ["maxPickers", "6", "most pickers to try (8, the model's limit)"], ["minPickers", "2", "fewest pickers to try (1)"], SHARED.perShoeBox, SHARED.unitSec,
       ["seeds", "1,2,3,4,5", "the tries per crew, each with its own luck (1,2,3)"], ["little", "10", "minutes one more picker must save to count (5)"],
       SHARED.skuMapping, SHARED.dateOrder],
     examples: ["{file} --deadline 11:30", "{file} --column order=Nr --column sku=Item", "{file} --packers 3 --out answer.txt"],
@@ -30,7 +30,7 @@ const PAGES = {
   why: {
     what: "why the last orders are packed when they are, and what would help.",
     options: [["pickers", "3", "pickers on shift (4)"], ["deadline", "11:30", "when every order should be packed"], COLUMN, ...DAY, SHARED.start, SHARED.packers,
-      SHARED.itemSize, SHARED.unitSec, ["seeds", "1,2,3,4,5", "the tries, each with its own luck (at least 3; 1,2,3)"], SHARED.skuMapping, SHARED.dateOrder],
+      SHARED.perShoeBox, SHARED.unitSec, ["seeds", "1,2,3,4,5", "the tries, each with its own luck (at least 3; 1,2,3)"], SHARED.skuMapping, SHARED.dateOrder],
     examples: ["{file} --pickers 3 --deadline 11:30", "{file} --pickers 2 --column order=Nr"],
   },
   check_orders: {

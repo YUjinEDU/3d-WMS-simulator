@@ -1114,6 +1114,7 @@ module.exports = {
   "stored.sim.overlap": "Another disruption already overlaps on the same target.",
   "stored.sim.release": "This disruption cannot be released · {id}",
   "stored.sim.lift": "{truck} · {loc} · {sku} · {pairs} pairs",
+  "stored.rec.err.cartonRule": "The carton space rule cannot be changed during a run.",
   "stored.rec.err.unitsPerBox": "The number of pairs per trolley tote cannot be changed during a run.",
   "stored.rec.err.lineRule": "The pick unit rule cannot be changed during a run.",
   "stored.rec.err.breakRule": "The break rule cannot be changed during a run.",
