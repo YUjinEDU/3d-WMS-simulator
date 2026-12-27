@@ -196,7 +196,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
           return { now: c.now, then: c.changed, parts: c.parts && c.parts.exact ? c.parts : null, closeUp: c.closeUp };
         }
         const a = rc.countRoom(nowRoom, day, pl);
-        const b = target === "closed-up" ? (carried ? rc.countRoom(thenRoom, day, pl, { slotOf: a.slotOf, limit: a.slotOf.size }) : rc.countRoom(thenRoom, day, pl))
+        const b = target === "closed-up" ? (carried ? rc.countRoom(thenRoom, day, pl, rc.closeUpOf(a)) : rc.countRoom(thenRoom, day, pl))
           : rc.countRoom(thenRoom, day, placesOf(target, seed ?? 1));
         return { now: a, then: b, parts: null, closeUp: null };
       });

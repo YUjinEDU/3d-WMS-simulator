@@ -13,6 +13,8 @@
 
   exampleLabel: "Example: one day of a shoe warehouse, 12 January 2023, 1,574 pairs in 208 orders",
   lateLabel: "The same day, with a deadline of 12:00",
+  roomLabel: (name) => `Your file: ${name}, in your room`,
+  exampleRoomLabel: "The example's orders, 12 January 2023, in your room",
   yoursLabel: (name) => `Your file: ${name}`,
   pastedName: "pasted rows",
   soFar: "Still coming in: the answer can change until every crew size is done.",
@@ -31,6 +33,7 @@
   rowTitle: (n, mean, min, max) => `${n} picker${n === 1 ? "" : "s"}: ${mean}` + (min !== max ? `, ${min} to ${max}` : ""),
   tableCaption: "The same numbers as a table",
   caution: "This is not your warehouse: read the differences between crew sizes, not the exact times.",
+  cautionRoom: "This is your room on a few guesses: read the differences between crew sizes as firmer than the times.",
   moreHead: "About this answer",
 
   assumedHead: "What was assumed",
@@ -38,16 +41,38 @@
   moreAssumed: (n) => `${n} more, that change the answer less`,
   moreNotCovered: (n) => `${n} things, most of them said above`,
   notCovered: [
-    "Your own warehouse. The layout is the shoe warehouse of the example; your aisles, shelves and walking distances cannot be entered yet.",
+    "Your own warehouse, unless you describe it under \"Your warehouse\": without it the answer plays the shoe warehouse of the example.",
     "Shifts and people arriving late: everyone is there from the first order to the last. Pickers' breaks are in (see what was assumed); packers' breaks are not.",
     "Stock running out, refilling, and goods coming in.",
     "The size of your products. Each further piece of an order line adds a little time, measured for loose pieces that fit in a hand; whole cases or bulky goods take longer.",
     "Wide aisles. Here aisles are 1.47 m and nobody can pass, so the time lost waiting for each other is the worst case.",
     "More than 8 pickers or 8 packers.",
   ],
+  // in the visitor's room: the room's own sentences say what it assumes (people pass each other freely there)
+  notCoveredRoom: [
+    "Shifts and people arriving late: everyone is there from the first order to the last. Pickers' breaks are in (see what was assumed); packers' breaks are not.",
+    "Stock running out, refilling, and goods coming in.",
+    "Your building's walls and doors, more than one block of shelves, and packing anywhere but in front of it.",
+    "More than 8 pickers or 8 packers.",
+  ],
   problemsHead: "Tries that went wrong (kept, not averaged away)",
 
-  yoursHead: "Try your own orders",
+  yoursHead: "Try your own orders and warehouse",
+  stepOrders: "Your orders",
+  // step 2 (page.js roomLine): which room the answer plays, and the button that opens the form
+  roomStep: {
+    head: "Your warehouse",
+    example: "Played: the shoe warehouse of the example.",
+    yours: (aisles, length, shelves, carry) => `Your room: ${aisles} aisle${aisles === 1 ? "" : "s"} of ${length}, ${shelves} shel${shelves === 1 ? "f" : "ves"}${carry ? `, ${carry}` : ""}.`,
+    carry: { 4: "a basket", 8: "a big tote", 24: "a cart" },
+    carryOther: (n) => `${n} pieces on a round`,
+    notPlayed: "The answer above is for the shoe warehouse of the example: the button under the form answers for your room.",
+    open: "Describe your warehouse",
+    change: "Change your warehouse",
+    close: "Close the form",
+    notLoaded: "The room form did not load; reload the page.",
+    deadlineHint: "A clock time such as 15:00. Without it the answer can only list the crews and when each finishes.",
+  },
   yoursIntro: "An export from your shop or warehouse system, as CSV or Excel: one row per order line, with an order number and a product code (SKU). A time and a quantity column help, but are not needed.",
   privacy: "Your file stays on your computer: it is read in this page and sent nowhere.",
   standInNote: "This version of the page plays through only its own example files. Playing your own file through in the page comes in the next version.",
@@ -81,6 +106,7 @@
   status: { example: "Showing the example.", final: "The answer for your file is ready.", partial: "New results came in." },
 
   refusedHead: "This file cannot be used yet",
+  roomShortHead: "Your room is too small for this file",
   refusedNext: "Fix the rows named above in your spreadsheet, save it, and drop the file again.",
   refusedMore: (n) => `and ${n} more`,
   columnsHead: "Which column is the order, and which the product?",
@@ -90,7 +116,7 @@
   columnKeep: "– as read –",
   columnsRun: "Use these columns",
   columnsSame: "Choose an order and a product column, each a different one.",
-  readAs: (pairs) => `Your file was read as: ${pairs.map(([field, column]) => `${field.toLowerCase()} = "${column}"`).join(", ")}.`,
+  readAs: (pairs, example) => `${example ? "The example's" : "Your"} file was read as: ${pairs.map(([field, column]) => `${field.toLowerCase()} = "${column}"`).join(", ")}.`,
   readFix: "Read a column wrongly? Choose the columns yourself",
   askHead: "Which column is it?",
   askIntro: "The reader is not sure about a column of your file. Choose the one that is meant; the day is then played through.",
@@ -119,12 +145,14 @@
   whyIntro: (n, deadline) => `The same day with ${n} picker${n === 1 ? "" : "s"}, every order due by ${deadline}: which orders are late, and where their time went.`,
   whyMoment: "The 3D view will open at that moment; it cannot yet.",
   whyAssumed: "What this answer assumed",
+
   comingHead: "Coming later",
   coming: [
-    { q: "What if I move my shelves?", a: "Your room as it is beside the room you would change, on your own orders: whether everything fits, how far people walk, and when the last order is packed. Designed, not built yet." },
+    { q: "What if I move my shelves?", a: "Under \"Your warehouse\" your room as it is stands beside the room you would change, on your own orders: whether everything fits and how far people walk. When the last order is packed in the changed room is not played yet." },
   ],
   watchHead: "Watch it in 3D",
-  watchText: "The 3D warehouse shows pickers, aisles and packing as they move. The link opens the list of warehouses; this example's day cannot be chosen from here yet.",
+  watchRoom: "The 3D warehouse is the shoe warehouse of the example: your room cannot be watched in 3D yet.",
+  watchText: "The 3D warehouse shows pickers, aisles and packing as they move, at work from the moment it opens. This example's day cannot be chosen from here yet.",
   watchLink: "Open the 3D warehouse",
 
   wordsHead: "Words used here",

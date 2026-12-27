@@ -266,8 +266,8 @@ test("the order of rows and the products' names change nothing", async () => {
 // The shop's own list (--where): written here from one of the block's own placements, with invented codes. Aisles "G07",
 // "G09", ... (named, not 1 to n, and put in number order), bays numbered from packing with odd and even facing each other,
 // shelves A, B, C from the floor up.
-function listOf(room, seed, { drop = 0, aisleNames = null, bayOf = null } = {}) {
-  const items = readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
+function listOf(room, seed, { drop = 0, aisleNames = null, bayOf = null, file = SHOP } = {}) {
+  const items = readTable(readTextInfo(file, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
   const day = rc.prepareDay(inputs, rc.chooseDays(inputs, rooms.DAYS).chosen[0].day), a = rc.countRoom(room, day, { rule: "scattered", seed });
   const locs = rc.placesOf(a.room, a.geometry).locs, own = {}, rows = [];
   for (const [p, k] of a.slotOf) own[p] = locs[Math.floor(k / a.room.productsPerShelf)].id;
@@ -300,6 +300,12 @@ test("--where: a list made from the block's own placement gives back exactly the
   assert.match(said.answer, /^One aisle more, each 1\.2 m shorter, with your products where they stand today: /);
   near(said.data.rules[0].perDay[0].nowM, d.rules[0].perDay[0].nowM, 1e-9, "bay=1.2 is the same aisle of 5 bays: ");
   assert.ok(said.assumptions.some((x) => /5 bays of 1\.2 m: 6 m/.test(x)));
+  // A file whose products are "base|size" (the bundled example): a list by size is matched on the whole key.
+  const ex = listOf(rooms.readRoom("aisles=6 length=7.2 shelves=2").room, 2, { file: ONE_DAY });
+  fs.writeFileSync(path.join(home, "sizes.csv"), ex.text);
+  const bySize = (await call("rooms", { file: ONE_DAY, where: "sizes.csv", parts: PARTS, now: "length=7.2", then: "products=closed-up" }, { baseDir: home }));
+  assert.equal(bySize.data.where.unplaced, 0, JSON.stringify(bySize.data.where));
+  assert.match(bySize.answer, /^Products closed up towards packing, from where your products stand today: /);
   const ko = await ask({ where: "stock.csv", parts: PARTS, now: "length=6", then: "aisles=5 length=4.8" }, "ko");
   assert.ok(HANGUL.test(ko.answer) && KO.given.test(ko.answer), ko.answer);
 });
@@ -401,6 +407,43 @@ test("the page's form: no sentence names an option of the command line (--now, t
   }
   // The command line keeps its own words.
   assert.match(roomWords.errorWords({ code: "bestNeedsDays", values: {} }, "en"), /products=scattered/);
+});
+
+test("closing up holds every product kept: as many as places saves nothing, the saving falls as --products rises, walking now stays", async () => {
+  const items = readTable(readTextInfo(SHOP, home).text, { keepBig: true }).items, inputs = rc.dayInputs(items);
+  const day = rc.prepareDay(inputs, rc.chooseDays(inputs, rooms.DAYS).chosen[0].day), room = rooms.readRoom(NOW).room;
+  const S = 720, P = 159;
+  for (const pl of [{ rule: "scattered", seed: 1 }, { rule: "scattered", seed: 3 }]) {
+    const a = rc.countRoom(room, day, pl);
+    assert.equal(a.fit.places, S);
+    // The file's products only: the same places as before kept products were counted (the first P along the walk, in order).
+    near(rc.countRoom(room, day, pl, rc.closeUpOf(a)).walking.metres, rc.countRoom(room, day, pl, { slotOf: a.slotOf, limit: P }).walking.metres, 1e-9, "no products kept beyond the file: ");
+    // As many kept as places: every product stays where it stands.
+    const full = rc.countRoom({ ...room, productsKept: S }, day, pl);
+    near(full.walking.metres, a.walking.metres, 1e-9, "walking now with every place filled: ");
+    near(rc.countRoom({ ...room, productsKept: S }, day, pl, rc.closeUpOf(full)).walking.metres, a.walking.metres, 1e-9, "closed up with every place kept: ");
+  }
+  // Through the tool: the line's saving falls as the number kept rises, and walking now does not move under any rule (products
+  // nobody ordered stand on the places the ordered ones leave free: in no order they are as scattered, by best sellers behind them).
+  const saving = [], nowMin = {};
+  for (const n of [null, 300, 500, 700]) {
+    const d = (await ask({ now: NOW, then: "aisles=5 length=4.8", ...(n && { products: n }) })).data;
+    saving.push(-d.rules.find((r) => r.rule === "scattered").closeUp.mean);
+    for (const r of d.rules) (nowMin[r.rule] ??= []).push(r.nowMinutes.mean);
+  }
+  for (let i = 1; i < saving.length; i++) assert.ok(saving[i] < saving[i - 1], `the saving falls: ${saving.map((x) => (100 * x).toFixed(1)).join(", ")}`);
+  assert.ok(saving.at(-1) < 0.02, "20 places left of 720: almost nothing to close up");
+  for (const [r, xs] of Object.entries(nowMin)) for (const x of xs) near(x, xs[0], 1e-9, `${r}, walking now: `);
+  const full = await ask({ now: NOW, then: "aisles=5 length=4.8", products: S });
+  assert.ok(!full.limit.some((x) => /^Without moving a shelf/.test(x)), "no place to spare: no line");
+  // The line says how many were closed up, and when the number kept was not given, that it is the file's only.
+  const guess = await ask({ now: NOW, then: "aisles=5 length=4.8" }), told = await ask({ now: NOW, then: "aisles=5 length=4.8", products: 500 });
+  assert.ok(guess.limit.some((x) => /closing up all 159 products on the 159 places nearest packing .*; that is your file's products only: .*--products/.test(x)), guess.limit.join("\n"));
+  assert.ok(told.limit.some((x) => /closing up all 500 products on the 500 places nearest packing .* less( \(.*\))?\.$/.test(x)), told.limit.join("\n"));
+  // --then products=closed-up is the same closing up.
+  const thenUp = (n) => ask({ now: `${NOW} products=scattered`, then: "products=closed-up", ...(n && { products: n }) }).then((r) => -r.data.rules[0].pct.mean);
+  const [t0, t5] = [await thenUp(null), await thenUp(500)];
+  assert.ok(t5 < t0, `products=closed-up with 500 kept saves less: ${t0} ${t5}`);
 });
 
 (async () => {

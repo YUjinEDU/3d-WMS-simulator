@@ -51,14 +51,43 @@ const KO = {
   },
 };
 
-const LANGS = { en: EN, ko: { ...EN, ...KO, places: { ...EN.places, ...KO.places }, error: { ...EN.error, ...KO.error } } };
-const words = (lang = "en") => LANGS[lang] || EN;
+// The answer page's form (src/ask, answerWords.js { page: true }): the same sentences where they name no option to type
+// (carry=, products=, --products) and no seed; the page's "Your warehouse" form has a field for what can be said there.
+EN.page = {
+  carry: (n, given) => given ? EN.carry(n, given)
+    : `People carry a tote of ${n} shoe boxes on a trip, a guess. What people carry moves the crew more than the shape of the room (on a busy test day 5 pickers with a tote of 4, 3 with a cart of 24): choose what one person carries under "Your warehouse".`,
+  places: {
+    "beside-packing": (given) => `Products stand by the sales of the file's other days, the best sellers in the aisles beside packing${given ? ", as you said" : " (assumed; say otherwise under \"Your warehouse\" if yours stand elsewhere)"}.`,
+    scattered: (given) => `Products stand in no order (one map)${given ? ", as you said" : ""}.`,
+    oneDay: () => "The file has one day, so its best sellers cannot be told from other days: products stand in no order (one map). A file of several days can place the best sellers.",
+  },
+  products: (file, kept) => kept ? EN.products(file, kept) : `The room holds the file's ${num(file)} products and no others.`,
+  // the count's numbers when it gave them (roomCount.js "the room holds P products and the file has N")
+  tooSmall: (file, places) => `${file ? `Your file has ${num(file)} products and this room has ${num(places)} places for them. ` : "This room does not hold every product of your file. "}Under "Your warehouse" the form has a button for the smallest change that makes room.`,
+};
+KO.page = {
+  carry: (n, given) => given ? KO.carry(n, given)
+    : `한 번에 신발 상자 ${n}개짜리 토트를 나른다고 짐작했습니다. 무엇을 나르는지가 방 모양보다 인원을 더 크게 바꿉니다(바쁜 시험 날에 토트 4개로 피커 5명, 카트 24개로 3명): "우리 창고"에서 한 사람이 한 번에 나르는 것을 골라 주세요.`,
+  places: {
+    "beside-packing": (given) => `상품은 파일의 다른 날 판매량 순으로, 잘 팔리는 것이 포장 옆 통로에 있습니다${given ? "(말씀하신 대로)" : "(가정; 다르면 \"우리 창고\"에서 알려 주세요)"}.`,
+    scattered: (given) => `상품은 순서 없이 놓여 있습니다(지도 하나)${given ? "(말씀하신 대로)" : ""}.`,
+    oneDay: () => "파일이 하루뿐이라 다른 날로 잘 팔리는 상품을 알 수 없어, 상품을 순서 없이 놓았습니다(지도 하나). 여러 날의 파일이면 잘 팔리는 상품을 앞에 둘 수 있습니다.",
+  },
+  products: (file, kept) => kept ? KO.products(file, kept) : `방에는 파일의 상품 ${num(file)}가지만 있습니다.`,
+  tooSmall: (file, places) => `${file ? `파일의 상품은 ${num(file)}가지인데 이 방의 자리는 ${num(places)}개입니다. ` : "이 방에는 파일의 상품이 다 들어가지 않습니다. "}"우리 창고" 양식에 자리를 만드는 가장 작은 변경의 단추가 있습니다.`,
+};
 
+const LANGS = { en: EN, ko: { ...EN, ...KO, places: { ...EN.places, ...KO.places }, error: { ...EN.error, ...KO.error }, page: { ...EN.page, ...KO.page, places: { ...EN.page.places, ...KO.page.places } } } };
+const words = (lang = "en", { page = false } = {}) => { const w = LANGS[lang] || EN; return page ? { ...w, ...w.page, places: { ...w.places, ...w.page.places } } : w; };
+
+const notesOf = (r, rw, unit = r.unit) => r.notes.map((n) => rw.note[n.code]?.(rw, n, unit)).filter(Boolean);
 /** The room's sentences for the "Assumed:" list, from ctx.room (question.js roomData). */
-function roomSentences(r, lang = "en") {
-  const w = words(lang), rw = roomWords.words(lang), cap = r.orderCap ?? ORDERS_A_TRIP;
+// unit: the lengths said in that unit instead of the room's own (the page's form, where the visitor chose feet; the data stays in metres).
+function roomSentences(r, lang = "en", { page = false, unit = null } = {}) {
+  const w = words(lang, { page }), rw = roomWords.words(lang, { page }), cap = r.orderCap ?? ORDERS_A_TRIP;
   const pl = r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
-  return [rw.room(rw, r.form, r.unit), ...r.notes.map((n) => rw.note[n.code]?.(rw, n, r.unit)).filter(Boolean), w.yours, w.carry(r.carry, r.carryGiven),
+  const u = unit || r.unit;
+  return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven),
     w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(r.slow ? [w.slow(r.slow)] : [])];
 }
 
@@ -67,17 +96,17 @@ function roomSentences(r, lang = "en") {
  * people), or right after `after` (the stock sentence, for why, which says no layout with a room). One place for the tool and
  * for the page's answer worded again (answerWords.js). open: the page's open flags beside them (the room's: what it guessed).
  */
-function withRoom(assumptions, room, lang = "en", { replace = null, after = null, open = null } = {}) {
-  const said = roomSentences(room, lang), r = replace === null ? -1 : assumptions.indexOf(replace), a = after === null ? -1 : assumptions.indexOf(after);
+function withRoom(assumptions, room, lang = "en", { replace = null, after = null, open = null, page = false, unit = null } = {}) {
+  const said = roomSentences(room, lang, { page, unit }), r = replace === null ? -1 : assumptions.indexOf(replace), a = after === null ? -1 : assumptions.indexOf(after);
   if (r < 0 && a < 0) throw Error("withRoom: neither the sentence to replace nor the one to follow is among the assumptions");
   const i = r >= 0 ? r : a + 1, drop = r >= 0 ? 1 : 0;
   const out = { assumptions: [...assumptions.slice(0, i), ...said, ...assumptions.slice(i + drop)] };
-  if (open) out.open = [...open.slice(0, i), ...roomOpen(room), ...open.slice(i + drop)];
+  if (open) out.open = [...open.slice(0, i), ...roomOpen(room, lang, { page }), ...open.slice(i + drop)];
   return out;
 }
 // Open on the page: the sentences of what was guessed (people passing freely, what people carry, where products stand).
-function roomOpen(r) {
-  return [false, ...r.notes.map(() => false), true, !r.carryGiven, false, !r.places.given || r.places.oneDay, false, ...(r.slow ? [true] : [])];
+function roomOpen(r, lang = "en", { page = false } = {}) {
+  return [false, ...notesOf(r, roomWords.words(lang, { page })).map(() => false), true, !r.carryGiven, false, !r.places.given || r.places.oneDay, false, ...(r.slow ? [true] : [])];
 }
 
 /** A refusal of this block's own (null: not one of them; roomWords.js words the room's). */
