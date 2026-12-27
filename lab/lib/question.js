@@ -11,7 +11,12 @@
 //     const said = q.fileSentences(words, day, { noStart: true }) // the sentences about the file for the "Assumed:" list
 //   }
 //
-// input (what the user gave): start, cutoff, day, which ("normal" | "busiest"), deadline, columns, skuMapping, dateOrder, linesPerWave, waveWindowMin, unitSec.
+// input (what the user gave): start, cutoff, day, which ("normal" | "busiest"), deadline, columns, skuMapping, dateOrder, linesPerWave, waveWindowMin, unitSec;
+// room (the visitor's own room, docs/design/two-rooms.md "people in the visitor's own room"): text as the rooms tool's --now
+// ("aisles=8 length=12 shelves=5 carry=24", read by rooms.js readRoom) or a plain object { aisles, aisleLengthM, aisleWidthM,
+// levels, productsPerShelf, products, carry } checked by the same limits; products (a number): how many products are kept.
+// With a room the warehouse is the file's own products (roomFill.js; the one handed in is not used), each day gets day.room
+// (the placement and what is said about it) and base() builds the block layout with tripUnits = carry.
 // One file of one day gives one ask, null, and the same text, clock and sentences the tools had before; a file of several days is cut by
 // orderDay.js, and crewDays.plan decides which days are answered.
 const { readOrders, DEFAULTS } = require("./orders");
@@ -19,6 +24,25 @@ const { VISIT_UNIT_SEC } = require("../../src/core/sim/visitUnit"); // the measu
 const { splitDays } = require("./orderDay");
 const { plan } = require("./crewDays");
 const { readingSentence, columnsSetting } = require("./columns");
+const { fillRoom, productsWarehouse } = require("./roomFill");
+const { readRoom, RoomError } = require("./rooms");
+const { TOTE_UNITS } = require("./roomCount");
+
+// The object form's keys, as readRoom names them: the same limits and the same refusals as the text.
+const OBJECT_KEYS = { aisleLengthM: "length", aisleWidthM: "width", levels: "shelves", productsPerShelf: "perShelf" };
+/** The room as given (text or object) -> readRoom's answer; throws a RoomError (roomWords.js errorWords words it). */
+function roomOf(spec) {
+  if (spec && typeof spec === "object" && !Array.isArray(spec)) return readRoom(Object.fromEntries(Object.entries(spec).map(([k, v]) => [OBJECT_KEYS[k] ?? k, v])));
+  if (typeof spec !== "string") throw new RoomError("notPair", { token: String(spec) });
+  return readRoom(spec);
+}
+// Where the products stand, as roomCount's rules: by the file's other days, or in no order on one map (a file of one day has no other days).
+const SCATTER_SEED = 1;
+function placesFor(products, oneDay) {
+  const rule = products === "unknown" ? "beside-packing" : products, given = products !== "unknown";
+  if (rule === "scattered" || oneDay) return { rule: "scattered", given, oneDay: oneDay && rule !== "scattered", seed: SCATTER_SEED, count: { rule: "scattered", seed: SCATTER_SEED } };
+  return { rule, given, oneDay: false, seed: null, count: rule === "fronts" ? { rule: "fronts" } : { rule: "sellers" } };
+}
 
 const CLOCK = /^(\d{1,2}):(\d{2})$/;
 const clockMin = (s) => { const m = CLOCK.exec(s); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
@@ -59,8 +83,13 @@ function workdayOf(wd, orders, oneDay) {
     roundTheClock: wd.roundTheClock, nightPct: wd.nightPct, carried: wd.carried, orders, oneDay };
 }
 
-function open(source, input, warehouse) {
+function open(source, input, warehouseIn) {
   const { text, encoding = null, note } = source;
+  const room = input.room === undefined ? null : roomOf(input.room);
+  if (room && input.perShoeBox !== undefined) throw new RoomError("perShoeBoxRoom", {});
+  if (input.products !== undefined && !room) throw new RoomError("productsNeedRoom", {});
+  const read = { columns: input.columns, dateOrder: input.dateOrder };
+  const warehouse = room ? productsWarehouse(text, read) : warehouseIn, carry = room ? room.values.carry ?? TOTE_UNITS : null;
   const start = input.start === undefined ? null : clockMin(input.start);
   if (input.start !== undefined && start === null) throw Error(`start "${input.start}" is not a clock time like 08:00`);
   // cutoff: orders placed until then go out that day (docs/design/workday.md); 24:00 and 00:00 are midnight, the calendar day.
@@ -77,9 +106,17 @@ function open(source, input, warehouse) {
   if (chosen.error) throw Error(chosen.error);
   const asks = chosen.asks.length ? chosen.asks : [null];
   const days = first.days;
+  // The room filled with the whole file's products for one day (roomFill.js): its day of work as people's (start, cutoff), its trips by what people carry.
+  const roomFor = (d) => {
+    if (!room) return null;
+    const pl = placesFor(room.products, days.length <= 1), kept = input.products ?? null;
+    const fill = fillRoom({ ...room.room, ...(kept && { productsKept: kept }) }, text, { day: d.chosen?.day ?? null, places: pl.count, read, start, cutoff, toteUnits: carry });
+    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
+      places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed }, products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
+  };
 
   return {
-    options, start, cutoff, encoding, note, split: first, plan: chosen, asks,
+    options, start, cutoff, encoding, note, split: first, plan: chosen, asks, room,
     /** The text, clock and arrivals of one ask (null: the file's only day). */
     forDay(ask) {
       const d = ask === null || (first.chosen && ask.day === first.chosen.day) ? first : cut({ day: ask.day });
@@ -99,7 +136,7 @@ function open(source, input, warehouse) {
       return {
         // The day of work as cut (orderDay.js): said in the answer's first lines when it is not the calendar day from the first order.
         workday: workdayOf(d.workday, d.chosen ? d.chosen.orders : read.summary.orders, days.length <= 1),
-        role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen, notes }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, readNotes: notes, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, pairsOf, lastArrival, hours, warnings,
+        room: roomFor(d), role: ask?.role ?? null, reading: readingSentence({ reading: read.reading, seen: read.seen, notes }), text: d.text, changed: d.changed, read, mapping, timeColumn, origin, readNotes: notes, clamped: d.clamped, dateOnly: d.dateOnly, w0, arrivals, pairsOf, lastArrival, hours, warnings,
         day: used && { used: used.day, by, all: days.map((x) => ({ day: x.day, lines: x.units })), units: used.units, orders: used.orders },
         notes: d.notes.filter((n) => n !== note && !/^The file has orders on/.test(n)), // the sheet, the days and "stands out" are said elsewhere; what is left is about rows
       };
@@ -121,7 +158,8 @@ function open(source, input, warehouse) {
     /** The job for freeze(): the orders are the day's text (file: where it is kept), a row is one visit, nobody refills (the user gives orders, not stock). */
     base(file, day, { packers, pickers } = {}) {
       return { orders: { file, ...options, ...(day.mapping && { skuMapping: "by-demand" }) }, release: { mode: day.timeColumn ? "arrivals" : "asap" }, packers, hours: day.hours, forklifts: 0,
-        ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
+        ...(pickers !== undefined && { pickers }), ...(day.room && { layout: day.room.layout }),
+        rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }), ...(day.room && { tripUnits: carry }) } };
     },
     /** The options the answer's sentences are about and the user did not give, as data: [{ option, example }]. The command line prints them as
      *  its last line ("You can also say: --start 08:00 ..."); the page has its own fields. In the order the sentences come. */
@@ -137,14 +175,26 @@ function open(source, input, warehouse) {
       // What the owner can change, by how much it can move the answer (item size, the day of work, a row's time, the day), then how the file was read.
       // "Every order has the same time" is the reader's sentence about release modes: untrue when the orders waited for the start of the day of work.
       const warned = day.warnings.filter((x) => !/^No time column|^Orders span/.test(x) && !(day.readNotes ?? []).includes(x) && !(day.workday && /^Every order has the same time/.test(x)));
-      return [w.space(size.perShoeBox, size.unitsPerBox), ...(day.workday ? [w.workdayDetail(day.workday)] : []),
+      return [...(day.room ? [] : [w.space(size.perShoeBox, size.unitsPerBox)]), ...(day.workday ? [w.workdayDetail(day.workday)] : []),
         ...(day.workday?.assumed.start ? [] : day.clamped ? [w.startClamp(input.start, day.clamped)] : noStart && day.timeColumn && k && !input.start ? [w.noStart(clock(0))] : []),
         ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), ...(day.day ? [w.day(day.day.used, day.day.by, day.day.all)] : []),
-        w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox),
+        ...(day.room ? [] : [w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)]), // a room: the tote's sentences are the room's (peopleRoomWords.js)
         ...(note ? [note] : []), ...day.notes, day.dateOnly ? w.dateOnly(day.timeColumn) : day.timeColumn ? w.timesFrom(day.timeColumn, clock(0)) : w.noTimes(input.start ?? null),
         ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...warned];
     },
   };
 }
 
-module.exports = { open, readTimes, clockMin, hhmm, itemSpace, workdayOf, PER_SHOE_BOX };
+// The slow case of a room (layout-study.md section 9): people lose COMPANY_SEC whenever somebody else is in their aisle. It
+// changes the crew when the crew then misses the deadline, or one more picker then saves more than the answer's "little".
+// slow: [{ pickers, summary (crew.js summarize) }] of the crew and one picker more, every seed; null when it changes nothing.
+const COMPANY_SEC = 6;
+function slowChanges(question, decision, slow) {
+  const n = decision.shown, here = slow.filter((t) => t.pickers === n), up = slow.filter((t) => t.pickers === n + 1);
+  if (!here.length || !up.length || here.concat(up).some((t) => !t.summary.finished)) return null;
+  const mean = (xs) => xs.reduce((a, t) => a + t.summary.packedAt, 0) / xs.length, a = mean(here), b = mean(up);
+  const late = question.deadline !== null && a > question.deadline, saves = a - b, worth = saves > (decision.rule?.little ?? Infinity);
+  return late || worth ? { was: n, pickers: n + 1, saves: Math.round(saves * 10) / 10, little: decision.rule?.little ?? null, late } : null;
+}
+
+module.exports = { open, readTimes, clockMin, hhmm, itemSpace, workdayOf, roomOf, slowChanges, COMPANY_SEC, PER_SHOE_BOX };

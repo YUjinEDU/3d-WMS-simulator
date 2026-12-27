@@ -2,6 +2,7 @@
 // Every sentence of the rooms answer, from the data of lab/lib/rooms.js. English here; the Korean table (roomWords.ko.js)
 // has the same keys (lab/test/test_rooms.js checks). Lengths are said in the unit the room was given in (m or ft).
 const FT = 0.3048;
+const rc = require("./roomCount"); // LIMITS: the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("en-US");
 const EN = {
   len: (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)} ft` : `${+m.toFixed(1)} m`),
@@ -109,8 +110,8 @@ const EN = {
     "          packing at the front",
   ],
   fiveNumbers: [
-    "  aisles     how many aisles (4 to 12)",
-    "  length     how long one aisle is, along the shelves (3.6 to 12 m, 12 to 39 ft)",
+    `  aisles     how many aisles (${rc.LIMITS.aisles[0]} to ${rc.LIMITS.aisles[1]})`,
+    `  length     how long one aisle is, along the shelves (${(rc.LIMITS.bays[0] * 1.2).toFixed(1)} to ${rc.LIMITS.bays[1] * 1.2} m, ${Math.ceil(rc.LIMITS.bays[0] * 1.2 / FT)} to ${Math.floor(rc.LIMITS.bays[1] * 1.2 / FT)} ft)`,
     "  width      how wide an aisle is, clear between the shelves (1.5 m if not given)",
     "  shelves    how many shelves one above the other (1 to 6)",
     "  per-shelf  how many different products stand on one shelf 1.2 m (4 ft) wide (6 if not given)",

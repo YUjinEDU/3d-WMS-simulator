@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 // Liveness of people with totes in every room the form allows (docs/design/two-rooms.md; layout-study.md section 9: they
-// pass each other freely): 4-12 aisles, 3-10 bays of 1.2 m, 1.2-2.4 m clear, 1-6 shelves, 1-40 products on a shelf,
+// pass each other freely): the first sample 4-12 aisles (--wide: 1-20, see drawWide), 3-10 bays of 1.2 m (--wide: 2-25), 1.2-2.4 m clear, 1-6 shelves, 1-40 products on a shelf,
 // crews 1-8, each run built the way `people` builds its job (question.js open / forDay / base, the room filled with the
 // file's own products by lab/lib/roomFill.js) and watched by the strict watch (scripts/lib/movementWatch.js: gridlock and
 // stalls of 600 s, silent stops of 3 s, locks, places; check C, people against people, off by name, since bodies may
@@ -19,6 +19,8 @@
 //   - Places: on webshop.csv (two days, its second day answered) best sellers or scattered, drawn; on the one-day files
 //     scattered (best sellers needs other days); the scattered seed drawn.
 // Usage: node scripts/sweep_rooms.js --plan [--seed=S] [--runs=N]   write the sample
+//        --wide with any of them: the wide sample (drawWide: 1-20 aisles, 2-25 bays, a side outside the old range; seed
+//        20261229, 200 runs, lab/test/room_liveness_wide_sample.json)
 //        node scripts/sweep_rooms.js --run [--jobs=2]                run it (two processes at most on this PC)
 //        node scripts/sweep_rooms.js --one=<index>                   one run of the sample, alone, verbose
 //        --sample=<file> with any of them: another list than lab/test/room_liveness_sample.json (a smoke run of the harness)
@@ -32,7 +34,7 @@ const { spawn } = require("node:child_process");
 const root = path.resolve(__dirname, "..");
 const arg = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
 const AISLES = arg("aisles", "all"), keep = (s) => AISLES === "all" || (s.room.aisles % 2 === 0) === (AISLES === "even");
-const SAMPLE = path.resolve(arg("sample", path.join(root, "lab/test/room_liveness_sample.json"))); // --sample=<file>: another list (a smoke run)
+const SAMPLE = path.resolve(arg("sample", path.join(root, process.argv.includes("--wide") ? "lab/test/room_liveness_wide_sample.json" : "lab/test/room_liveness_sample.json"))); // --sample=<file>: another list (a smoke run); --wide: the wide sample
 const FILES = [
   { file: "people/webshop.csv", day: "2026-11-03", products: 58, days: 2 },
   { file: "orders.csv", day: null, products: 117, days: 1 },
@@ -73,6 +75,41 @@ function draw(seed, runs) {
   return { seed, runs, raised, list: out };
 }
 
+/**
+ * The wide sample (2026-12-27, the form widened to 1-20 aisles of 2 to 25 bays, two-rooms.md "the form's limits"): the same
+ * rules as draw(), but the corners are those of the new range, at crews 8 and 1, and every drawn room has at least one side
+ * outside the old range (fewer than 4 or more than 12 aisles, fewer than 3 or more than 10 bays); a draw inside it is drawn
+ * again (the old sample covers it). Its own seed and file; kind "wide" tells --run which rules drew it.
+ */
+function drawWide(seed, runs) {
+  const r = mulberry32(seed), int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1)), one = (xs) => xs[int(0, xs.length - 1)];
+  const out = [];
+  let raised = 0, inside = 0;
+  const add = (room, crew, forced) => {
+    const shelves = room.aisles * 2 * room.bays * room.levels, fits = FILES.filter((f) => f.products <= shelves * room.per);
+    let per = room.per, f;
+    if (fits.length) f = one(fits);
+    else { f = FILES[0]; per = Math.ceil(f.products / shelves); raised++; }
+    const rule = f.days > 1 && int(0, 1) === 0 ? { rule: "sellers" } : { rule: "scattered", seed: int(1, 100000) };
+    out.push({ index: out.length, forced, room: { aisles: room.aisles, aisleLengthM: +(room.bays * 1.2).toFixed(1), aisleWidthM: room.width, levels: room.levels, productsPerShelf: per },
+      crew, packers: 4, seed: int(11001, 11039), file: f.file, day: f.day, places: rule, raisedPer: per !== room.per });
+  };
+  const corners = [
+    [{ aisles: 1, bays: 2, width: 1.2, levels: 1, per: 40 }, 8], [{ aisles: 1, bays: 2, width: 2.4, levels: 6, per: 6 }, 1],
+    [{ aisles: 1, bays: 25, width: 1.2, levels: 1, per: 6 }, 8], [{ aisles: 1, bays: 25, width: 2.4, levels: 6, per: 40 }, 1],
+    [{ aisles: 20, bays: 2, width: 1.2, levels: 1, per: 6 }, 8], [{ aisles: 20, bays: 2, width: 2.4, levels: 6, per: 40 }, 1],
+    [{ aisles: 20, bays: 25, width: 1.2, levels: 6, per: 40 }, 8], [{ aisles: 20, bays: 25, width: 2.4, levels: 1, per: 1 }, 1],
+  ];
+  for (const [room, crew] of corners) add(room, crew, true);
+  while (out.length < runs) {
+    const room = { aisles: int(1, 20), bays: int(2, 25), width: int(12, 24) / 10, levels: int(1, 6), per: one(PER) }, crew = int(1, 8);
+    if (room.aisles >= 4 && room.aisles <= 12 && room.bays >= 3 && room.bays <= 10) { inside++; continue; }
+    add(room, crew, false);
+  }
+  return { kind: "wide", seed, runs, raised, inside, list: out };
+}
+const drawOf = (kind) => (kind === "wide" ? drawWide : draw);
+
 // ---------- one run ----------
 function runOne(s, { verbose = false } = {}) {
   const { fillRoom, productsWarehouse } = require("../lab/lib/roomFill");
@@ -112,9 +149,9 @@ function runOne(s, { verbose = false } = {}) {
 }
 
 // ---------- main ----------
-const seed = Number(arg("seed", 20261228)), runs = Number(arg("runs", 320));
+const WIDE = process.argv.includes("--wide"), seed = Number(arg("seed", WIDE ? 20261229 : 20261228)), runs = Number(arg("runs", WIDE ? 200 : 320));
 if (process.argv.includes("--plan")) {
-  const d = draw(seed, runs);
+  const d = drawOf(WIDE ? "wide" : null)(seed, runs);
   fs.writeFileSync(SAMPLE, JSON.stringify(d, null, 1) + "\n");
   console.log(`wrote ${path.relative(root, SAMPLE)}: ${d.list.length} runs (${d.list.filter((x) => x.forced).length} corners forced), seed ${seed}; ${d.raised} rooms too small for any file got more products on a shelf`);
 } else if (arg("one") !== undefined) {
@@ -128,7 +165,7 @@ if (process.argv.includes("--plan")) {
     process.stdout.write(JSON.stringify(r) + "\n");
   }
 } else if (process.argv.includes("--run")) {
-  const d = JSON.parse(fs.readFileSync(SAMPLE, "utf8")), again = draw(d.seed, d.runs);
+  const d = JSON.parse(fs.readFileSync(SAMPLE, "utf8")), again = drawOf(d.kind)(d.seed, d.runs);
   if (JSON.stringify(again) !== JSON.stringify(d)) { console.error(`${path.relative(root, SAMPLE)} is not the sample seed ${d.seed} draws: write it with --plan and commit it before the run`); process.exit(2); }
   if (!["all", "even", "odd"].includes(AISLES)) { console.error(`--aisles=${AISLES}: all, even or odd`); process.exit(2); }
   const jobs = Math.min(2, Number(arg("jobs", 2))), results = [], started = Date.now(), want = d.list.filter(keep).length;

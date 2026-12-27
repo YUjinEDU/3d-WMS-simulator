@@ -13,6 +13,8 @@ const { say } = require("./sayLater");
 const { headline, dayWords } = require("./crewDays");
 const { pageNote } = require("./noteWords");
 const why = require("./whyWords");
+const { words: crewWords } = require("./crewWords");
+const { withRoom } = require("./peopleRoomWords");
 
 const KEYS = ["answer", "limit", "table", "assumptions", "problems"];
 const START = new Set(["timesFrom", "noTimes", "startClamp", "noStart", "dateOnly"]);
@@ -28,6 +30,7 @@ function dayOf(part, lang, page) {
   // render's order: the packers, the file's sentences, then what the model fixes (stock, layout) and the rest (crewWords.js render).
   const f = said.length, layout = words(lang).layout;
   out.open = r.assumptions.map((a, i) => i === 0 || a === layout || (i >= 1 && i < 1 + f && !!said[i - 1] && START.has(said[i - 1].$w)));
+  if (part.ctx.room) Object.assign(out, withRoom(out.assumptions, part.ctx.room, lang, { replace: layout, open: out.open })); // the visitor's room instead of the dataset's (peopleRoomWords.js)
   if (page) {
     out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, ""));
     out.table = cells(out.table, lang);
@@ -48,7 +51,7 @@ function wordsOf(answer, lang = "en", { page = false } = {}) {
 function whyWordsOf(answer, lang = "en", { page = false } = {}) {
   const c = answer.ctx, r = why.render(answer.decision, { origin: c.origin, question: c.question, assumptions: fileOf(c.said, lang, page) }, lang);
   const day = answer.workday && words(lang).workday(answer.workday); // after the cause, as lab/tools/why.js says it
-  const out = { answer: day ? `${r.answer} ${day}` : r.answer, causes: r.causes, table: r.table, assumptions: r.assumptions, problems: r.problems };
+  const out = { answer: day ? `${r.answer} ${day}` : r.answer, causes: r.causes, table: r.table, assumptions: c.room ? withRoom(r.assumptions, c.room, lang, { after: why.words(lang).stock }).assumptions : r.assumptions, problems: r.problems };
   if (page) { out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, "")); out.table = cells(out.table, lang); }
   return out;
 }

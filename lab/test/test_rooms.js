@@ -147,7 +147,7 @@ test("refusals: exit 1 when the file or the room cannot answer, 2 for wrong use,
   const ko = cli(SHOP, "--now", "aisles=4 length=3.6 shelves=1", "--lang", "ko");
   assert.ok(ko.status === 1 && HANGUL.test(ko.stderr) && /15/.test(ko.stderr));
   for (const [args, said] of [
-    [["--now", "aisles=3 length=6 shelves=3"], /aisles=3: the count takes 4 to 12/],
+    [["--now", "aisles=21 length=6 shelves=3"], /aisles=21: the count takes 1 to 20/],
     [["--now", `${NOW} colour=red`], /colour/],
     [["--now", "aisles=4 shelves=3"], /length/],
     [["--then", "aisles=5"], /needs --now as well/],
@@ -322,12 +322,12 @@ test("--where: the parts of a code asked in words, the room from the list, produ
   assert.ok(told.limit.some((x) => /^Your bays as you said: bay 1 at the back, each side numbered on its own\./.test(x)));
 });
 
-test("--where refusals in words: more than 12 aisles, a cross aisle, few products found, wrong --parts or --numbering", () => {
+test("--where refusals in words: more than 20 aisles, a cross aisle, few products found, wrong --parts or --numbering", () => {
   const here = rooms.readRoom(NOW);
   const put2 = (name, t) => { fs.writeFileSync(path.join(home, name), t); return name; };
-  const many = listOf(here.room, 2).text.split("\n").map((l, i) => (i > 0 && l ? l.replace(/,G\d\d-/, `,G${String(10 + (i % 13)).padStart(2, "0")}-`) : l)).join("\n");
+  const many = listOf(here.room, 2).text.split("\n").map((l, i) => (i > 0 && l ? l.replace(/,G\d\d-/, `,G${String(10 + (i % 21)).padStart(2, "0")}-`) : l)).join("\n");
   const a = cli(SHOP, "--where", put2("many.csv", many), "--parts", PARTS, "--now", "length=6");
-  assert.equal(a.status, 1, a.stderr); assert.match(a.stderr, /Your list has 13 aisles; the count takes one block of 4 to 12 aisles/);
+  assert.equal(a.status, 1, a.stderr); assert.match(a.stderr, /Your list has 21 aisles; the count takes one block of 1 to 20 aisles/);
   const cross = listOf(rooms.readRoom("aisles=4 length=12 shelves=3").room, 2, { bayOf: (n) => (n > 8 ? n + 4 : n) }).text;
   const b = cli(SHOP, "--where", put2("cross.csv", cross), "--parts", PARTS, "--now", "length=12");
   assert.equal(b.status, 1, b.stderr); assert.match(b.stderr, /skip 9 to 12 in every aisle.*cross aisle in the middle/);
