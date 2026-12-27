@@ -270,7 +270,7 @@ class Painter:
             self.digits(d, (cx, cy + R + 70), clock(crew["origin"] + crew["packedAt"]), "Bold", 64, c["text"] if chosen else mix(c["text"], c["sub"], e), anchor="m")
             if not chosen and e > 0:
                 dm = self.shown(crew) - self.shown(self.rec)
-                s = self.w["later" if dm > 0 else "earlier"].format(d=abs(dm), n=self.rec["n"])
+                s = self.w["later" if dm > 0 else "earlier" if dm < 0 else "sameMinute"].format(d=abs(dm), n=self.rec["n"])
                 self.text(d, (cx, cy + R + 112), s, "Bold", self.fit(s, "Bold", 34, x1 - x0 - 20), mix(c["panel"], c["wait"] if dm > 0 else c["sub"], e), "mm")
             if chosen and e > 0:
                 self.rrect(d, box, 12, outline=mix(c["panel"], c["good"], e), width=4)
@@ -301,8 +301,9 @@ class Painter:
     def header(self, d, f):
         c, tl = self.c, self.tl
         k = self.endk(f)
-        cw = self.digits(d, (W - M, 118), clock(self.crews[0]["origin"] + tl.minute(f)), "Bold", 124, c["text"], anchor="r")
+        cw = self.digits(d, (W - M, 118), clock(self.crews[0]["origin"] + tl.minute(f)), "Bold", 124, mix(c["text"], c["bg"], k), anchor="r")
         room = W - 2 * M - cw - 36
+        wide = W - 2 * M                    # at the end the clock has given way: the verdict takes the whole width
         # The rush, as one event under the clock (the same orders reach every crew): how many came in at that moment.
         m = tl.minute(f)
         if tl.burst <= m <= tl.burst + 16:
@@ -322,10 +323,10 @@ class Painter:
             one = self.w["saves" if saves > 0 else "savesNothing"].format(more=ordinal(more["n"]), d=saves)
             two = self.w["without"].format(rec=ordinal(self.rec["n"]), late=later)
             a = self.w["answerPackers" if self.race.get("packersRecommended") else "answer"].format(n=self.rec["n"], k=self.race["packers"])
-            self.text(d, (M, 14), a, "Bold", self.fit(a, "Bold", 66, room), mix(c["bg"], c["good"], k), "lt")
-            size = min(self.fit(one, "Medium", 32, room), self.fit(two, "Medium", 32, room))
-            self.text(d, (M, 90), one, "Medium", size, mix(c["bg"], c["sub"], k), "lt")
-            self.text(d, (M, 126), two, "Medium", size, mix(c["bg"], c["sub"], k), "lt")
+            self.text(d, (M, 12), a, "Bold", self.fit(a, "Bold", 72, wide), mix(c["bg"], c["good"], k), "lt")
+            size = min(self.fit(one, "SemiBold", 40, wide / 2 - 16), self.fit(two, "SemiBold", 40, wide / 2 - 16))
+            self.text(d, (M, 104), one, "SemiBold", size, mix(c["bg"], c["text"], k), "lt")
+            self.text(d, (M + wide / 2 + 16, 104), two, "SemiBold", size, mix(c["bg"], c["text"], k), "lt")
 
     def legend(self, d, y):
         c, x, r, size = self.c, M, 8, 30

@@ -9,7 +9,7 @@
   "burst": "+{n} orders",
   "working": "picking",
   "waiting": "waiting",
-  "idle": "nothing to do",
+  "idle": "no work, or a break",
   "packing": "packing",
   "answer": "{n} are enough.",
   "source": "The example day, one of {tries} tries",
@@ -29,7 +29,8 @@
   "saves": "The {more} picker saves only {d} min.",
   "savesNothing": "The {more} picker saves nothing.",
   "without": "Without the {rec}: {late} min later.",
-  "answerPackers": "{n} pickers and {k} packers are enough."
+  "answerPackers": "{n} pickers and {k} packers are enough.",
+  "sameMinute": "the same minute as {n}"
  },
  "ko": {
   "question": "같은 주문 {orders}건, 같은 시계.",
@@ -40,7 +41,7 @@
   "burst": "주문 +{n}건",
   "working": "피킹 중",
   "waiting": "기다리는 중",
-  "idle": "할 일 없음",
+  "idle": "할 일 없음, 또는 휴식",
   "packing": "포장",
   "answer": "{n}명이면 충분합니다.",
   "source": "예제 하루, {tries}번 시도 중 하나",
@@ -60,6 +61,7 @@
   "saves": "{more} 피커는 {d}분만 줄입니다.",
   "savesNothing": "{more} 피커는 시간을 줄이지 못합니다.",
   "without": "{rec} 피커가 없으면 {late}분 늦습니다.",
-  "answerPackers": "피커 {n}명, 포장 {k}명이면 충분합니다."
+  "answerPackers": "피커 {n}명, 포장 {k}명이면 충분합니다.",
+  "sameMinute": "{n}명과 같은 분"
  }
 }
