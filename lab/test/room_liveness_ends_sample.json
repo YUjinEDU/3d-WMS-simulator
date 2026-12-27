@@ -1,0 +1,1674 @@
+{
+ "kind": "ends",
+ "seed": 20261230,
+ "runs": 76,
+ "raised": 0,
+ "list": [
+  {
+   "index": 0,
+   "forced": false,
+   "room": {
+    "aisles": 2,
+    "aisleLengthM": 16.8,
+    "aisleWidthM": 1.5,
+    "levels": 5,
+    "productsPerShelf": 40,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11022,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "scattered",
+    "seed": 43746
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 1,
+   "forced": false,
+   "room": {
+    "aisles": 2,
+    "aisleLengthM": 9.6,
+    "aisleWidthM": 1.4,
+    "levels": 5,
+    "productsPerShelf": 2,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11036,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 21851
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 2,
+   "forced": false,
+   "room": {
+    "aisles": 2,
+    "aisleLengthM": 7.2,
+    "aisleWidthM": 1.4,
+    "levels": 5,
+    "productsPerShelf": 10,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11022,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 94432
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 3,
+   "forced": false,
+   "room": {
+    "aisles": 2,
+    "aisleLengthM": 28.8,
+    "aisleWidthM": 2,
+    "levels": 2,
+    "productsPerShelf": 20,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11028,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 38828
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 4,
+   "forced": false,
+   "room": {
+    "aisles": 3,
+    "aisleLengthM": 27.6,
+    "aisleWidthM": 1.6,
+    "levels": 5,
+    "productsPerShelf": 6,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11038,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 83649
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 5,
+   "forced": false,
+   "room": {
+    "aisles": 3,
+    "aisleLengthM": 10.8,
+    "aisleWidthM": 1.5,
+    "levels": 3,
+    "productsPerShelf": 20,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11028,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 35415
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 6,
+   "forced": false,
+   "room": {
+    "aisles": 3,
+    "aisleLengthM": 30,
+    "aisleWidthM": 1.7,
+    "levels": 4,
+    "productsPerShelf": 40,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11025,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 3285
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 7,
+   "forced": false,
+   "room": {
+    "aisles": 3,
+    "aisleLengthM": 20.4,
+    "aisleWidthM": 1.7,
+    "levels": 2,
+    "productsPerShelf": 3,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11021,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 62787
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 8,
+   "forced": false,
+   "room": {
+    "aisles": 4,
+    "aisleLengthM": 8.4,
+    "aisleWidthM": 2.2,
+    "levels": 6,
+    "productsPerShelf": 3,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11002,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 43261
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 9,
+   "forced": false,
+   "room": {
+    "aisles": 4,
+    "aisleLengthM": 4.8,
+    "aisleWidthM": 1.8,
+    "levels": 5,
+    "productsPerShelf": 3,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11017,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 992
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 10,
+   "forced": false,
+   "room": {
+    "aisles": 4,
+    "aisleLengthM": 3.6,
+    "aisleWidthM": 1.5,
+    "levels": 3,
+    "productsPerShelf": 6,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11034,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 64235
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 11,
+   "forced": false,
+   "room": {
+    "aisles": 4,
+    "aisleLengthM": 10.8,
+    "aisleWidthM": 2.4,
+    "levels": 1,
+    "productsPerShelf": 6,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11002,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 69419
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 12,
+   "forced": false,
+   "room": {
+    "aisles": 5,
+    "aisleLengthM": 14.4,
+    "aisleWidthM": 2.2,
+    "levels": 3,
+    "productsPerShelf": 1,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11017,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 29975
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 13,
+   "forced": false,
+   "room": {
+    "aisles": 5,
+    "aisleLengthM": 18,
+    "aisleWidthM": 1.5,
+    "levels": 1,
+    "productsPerShelf": 8,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11024,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 10957
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 14,
+   "forced": false,
+   "room": {
+    "aisles": 5,
+    "aisleLengthM": 16.8,
+    "aisleWidthM": 1.6,
+    "levels": 6,
+    "productsPerShelf": 1,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11036,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 69004
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 15,
+   "forced": false,
+   "room": {
+    "aisles": 5,
+    "aisleLengthM": 2.4,
+    "aisleWidthM": 2,
+    "levels": 6,
+    "productsPerShelf": 20,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11010,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 41971
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 16,
+   "forced": false,
+   "room": {
+    "aisles": 6,
+    "aisleLengthM": 9.6,
+    "aisleWidthM": 1.4,
+    "levels": 6,
+    "productsPerShelf": 6,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11039,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "scattered",
+    "seed": 23964
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 17,
+   "forced": false,
+   "room": {
+    "aisles": 6,
+    "aisleLengthM": 4.8,
+    "aisleWidthM": 2.1,
+    "levels": 6,
+    "productsPerShelf": 10,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11024,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 58935
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 18,
+   "forced": false,
+   "room": {
+    "aisles": 6,
+    "aisleLengthM": 9.6,
+    "aisleWidthM": 1.3,
+    "levels": 1,
+    "productsPerShelf": 20,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11006,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 4729
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 19,
+   "forced": false,
+   "room": {
+    "aisles": 6,
+    "aisleLengthM": 9.6,
+    "aisleWidthM": 1.4,
+    "levels": 6,
+    "productsPerShelf": 6,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11017,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 61749
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 20,
+   "forced": false,
+   "room": {
+    "aisles": 7,
+    "aisleLengthM": 25.2,
+    "aisleWidthM": 1.8,
+    "levels": 6,
+    "productsPerShelf": 1,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11014,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 21520
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 21,
+   "forced": false,
+   "room": {
+    "aisles": 7,
+    "aisleLengthM": 20.4,
+    "aisleWidthM": 1.6,
+    "levels": 4,
+    "productsPerShelf": 2,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11037,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 20346
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 22,
+   "forced": false,
+   "room": {
+    "aisles": 7,
+    "aisleLengthM": 15.6,
+    "aisleWidthM": 2.2,
+    "levels": 3,
+    "productsPerShelf": 10,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11004,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 96336
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 23,
+   "forced": false,
+   "room": {
+    "aisles": 7,
+    "aisleLengthM": 3.6,
+    "aisleWidthM": 2.3,
+    "levels": 2,
+    "productsPerShelf": 40,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11019,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 82461
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 24,
+   "forced": false,
+   "room": {
+    "aisles": 8,
+    "aisleLengthM": 2.4,
+    "aisleWidthM": 1.8,
+    "levels": 4,
+    "productsPerShelf": 40,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11021,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 23088
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 25,
+   "forced": false,
+   "room": {
+    "aisles": 8,
+    "aisleLengthM": 15.6,
+    "aisleWidthM": 1.4,
+    "levels": 1,
+    "productsPerShelf": 2,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11014,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 58888
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 26,
+   "forced": false,
+   "room": {
+    "aisles": 8,
+    "aisleLengthM": 20.4,
+    "aisleWidthM": 2.4,
+    "levels": 2,
+    "productsPerShelf": 20,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11025,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 93726
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 27,
+   "forced": false,
+   "room": {
+    "aisles": 8,
+    "aisleLengthM": 19.2,
+    "aisleWidthM": 1.2,
+    "levels": 6,
+    "productsPerShelf": 4,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11004,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "scattered",
+    "seed": 25013
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 28,
+   "forced": false,
+   "room": {
+    "aisles": 9,
+    "aisleLengthM": 16.8,
+    "aisleWidthM": 1.8,
+    "levels": 6,
+    "productsPerShelf": 20,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11008,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 91345
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 29,
+   "forced": false,
+   "room": {
+    "aisles": 9,
+    "aisleLengthM": 2.4,
+    "aisleWidthM": 1.6,
+    "levels": 3,
+    "productsPerShelf": 20,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11038,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 69756
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 30,
+   "forced": false,
+   "room": {
+    "aisles": 9,
+    "aisleLengthM": 21.6,
+    "aisleWidthM": 2.2,
+    "levels": 5,
+    "productsPerShelf": 40,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11039,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 38205
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 31,
+   "forced": false,
+   "room": {
+    "aisles": 9,
+    "aisleLengthM": 12,
+    "aisleWidthM": 2.4,
+    "levels": 3,
+    "productsPerShelf": 10,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11026,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 16099
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 32,
+   "forced": false,
+   "room": {
+    "aisles": 10,
+    "aisleLengthM": 25.2,
+    "aisleWidthM": 2.4,
+    "levels": 6,
+    "productsPerShelf": 2,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11020,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 47748
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 33,
+   "forced": false,
+   "room": {
+    "aisles": 10,
+    "aisleLengthM": 4.8,
+    "aisleWidthM": 1.2,
+    "levels": 1,
+    "productsPerShelf": 10,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11004,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 26609
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 34,
+   "forced": false,
+   "room": {
+    "aisles": 10,
+    "aisleLengthM": 12,
+    "aisleWidthM": 1.4,
+    "levels": 4,
+    "productsPerShelf": 40,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11002,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "sellers"
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 35,
+   "forced": false,
+   "room": {
+    "aisles": 10,
+    "aisleLengthM": 27.6,
+    "aisleWidthM": 2.2,
+    "levels": 5,
+    "productsPerShelf": 4,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11011,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 87893
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 36,
+   "forced": false,
+   "room": {
+    "aisles": 11,
+    "aisleLengthM": 27.6,
+    "aisleWidthM": 1.2,
+    "levels": 2,
+    "productsPerShelf": 6,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11036,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 81718
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 37,
+   "forced": false,
+   "room": {
+    "aisles": 11,
+    "aisleLengthM": 2.4,
+    "aisleWidthM": 2.1,
+    "levels": 1,
+    "productsPerShelf": 8,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11004,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 75790
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 38,
+   "forced": false,
+   "room": {
+    "aisles": 11,
+    "aisleLengthM": 22.8,
+    "aisleWidthM": 2.1,
+    "levels": 2,
+    "productsPerShelf": 40,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11032,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 96613
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 39,
+   "forced": false,
+   "room": {
+    "aisles": 11,
+    "aisleLengthM": 25.2,
+    "aisleWidthM": 2.1,
+    "levels": 5,
+    "productsPerShelf": 10,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11008,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 24033
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 40,
+   "forced": false,
+   "room": {
+    "aisles": 12,
+    "aisleLengthM": 19.2,
+    "aisleWidthM": 1.2,
+    "levels": 4,
+    "productsPerShelf": 2,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11034,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 88980
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 41,
+   "forced": false,
+   "room": {
+    "aisles": 12,
+    "aisleLengthM": 7.2,
+    "aisleWidthM": 1.9,
+    "levels": 4,
+    "productsPerShelf": 40,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11020,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 61948
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 42,
+   "forced": false,
+   "room": {
+    "aisles": 12,
+    "aisleLengthM": 12,
+    "aisleWidthM": 1.8,
+    "levels": 3,
+    "productsPerShelf": 4,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11004,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 46498
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 43,
+   "forced": false,
+   "room": {
+    "aisles": 12,
+    "aisleLengthM": 13.2,
+    "aisleWidthM": 2.4,
+    "levels": 6,
+    "productsPerShelf": 20,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11015,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "sellers"
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 44,
+   "forced": false,
+   "room": {
+    "aisles": 13,
+    "aisleLengthM": 22.8,
+    "aisleWidthM": 2.1,
+    "levels": 4,
+    "productsPerShelf": 8,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11002,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 72267
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 45,
+   "forced": false,
+   "room": {
+    "aisles": 13,
+    "aisleLengthM": 28.8,
+    "aisleWidthM": 2.3,
+    "levels": 1,
+    "productsPerShelf": 3,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11012,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "sellers"
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 46,
+   "forced": false,
+   "room": {
+    "aisles": 13,
+    "aisleLengthM": 25.2,
+    "aisleWidthM": 2.3,
+    "levels": 1,
+    "productsPerShelf": 3,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11031,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 54128
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 47,
+   "forced": false,
+   "room": {
+    "aisles": 13,
+    "aisleLengthM": 14.4,
+    "aisleWidthM": 2.3,
+    "levels": 5,
+    "productsPerShelf": 8,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11018,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 85609
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 48,
+   "forced": false,
+   "room": {
+    "aisles": 14,
+    "aisleLengthM": 28.8,
+    "aisleWidthM": 1.2,
+    "levels": 6,
+    "productsPerShelf": 2,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11015,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 69135
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 49,
+   "forced": false,
+   "room": {
+    "aisles": 14,
+    "aisleLengthM": 14.4,
+    "aisleWidthM": 2.4,
+    "levels": 6,
+    "productsPerShelf": 2,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11028,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 42761
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 50,
+   "forced": false,
+   "room": {
+    "aisles": 14,
+    "aisleLengthM": 16.8,
+    "aisleWidthM": 2.4,
+    "levels": 1,
+    "productsPerShelf": 1,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11012,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 17433
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 51,
+   "forced": false,
+   "room": {
+    "aisles": 14,
+    "aisleLengthM": 18,
+    "aisleWidthM": 1.7,
+    "levels": 3,
+    "productsPerShelf": 2,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11031,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 65027
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 52,
+   "forced": false,
+   "room": {
+    "aisles": 15,
+    "aisleLengthM": 22.8,
+    "aisleWidthM": 2.4,
+    "levels": 2,
+    "productsPerShelf": 8,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11016,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "scattered",
+    "seed": 85255
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 53,
+   "forced": false,
+   "room": {
+    "aisles": 15,
+    "aisleLengthM": 7.2,
+    "aisleWidthM": 1.4,
+    "levels": 3,
+    "productsPerShelf": 8,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11013,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 54624
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 54,
+   "forced": false,
+   "room": {
+    "aisles": 15,
+    "aisleLengthM": 26.4,
+    "aisleWidthM": 1.8,
+    "levels": 2,
+    "productsPerShelf": 20,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11007,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 84937
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 55,
+   "forced": false,
+   "room": {
+    "aisles": 15,
+    "aisleLengthM": 7.2,
+    "aisleWidthM": 1.5,
+    "levels": 3,
+    "productsPerShelf": 1,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11005,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "sellers"
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 56,
+   "forced": false,
+   "room": {
+    "aisles": 16,
+    "aisleLengthM": 26.4,
+    "aisleWidthM": 2.1,
+    "levels": 5,
+    "productsPerShelf": 10,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11009,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 2704
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 57,
+   "forced": false,
+   "room": {
+    "aisles": 16,
+    "aisleLengthM": 16.8,
+    "aisleWidthM": 2.4,
+    "levels": 3,
+    "productsPerShelf": 3,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11010,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 44398
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 58,
+   "forced": false,
+   "room": {
+    "aisles": 16,
+    "aisleLengthM": 24,
+    "aisleWidthM": 1.7,
+    "levels": 3,
+    "productsPerShelf": 6,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11002,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 70476
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 59,
+   "forced": false,
+   "room": {
+    "aisles": 16,
+    "aisleLengthM": 25.2,
+    "aisleWidthM": 1.7,
+    "levels": 4,
+    "productsPerShelf": 40,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11020,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 10118
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 60,
+   "forced": false,
+   "room": {
+    "aisles": 17,
+    "aisleLengthM": 20.4,
+    "aisleWidthM": 2.2,
+    "levels": 2,
+    "productsPerShelf": 10,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11020,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 59865
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 61,
+   "forced": false,
+   "room": {
+    "aisles": 17,
+    "aisleLengthM": 15.6,
+    "aisleWidthM": 2,
+    "levels": 4,
+    "productsPerShelf": 3,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11010,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 40747
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 62,
+   "forced": false,
+   "room": {
+    "aisles": 17,
+    "aisleLengthM": 9.6,
+    "aisleWidthM": 2.2,
+    "levels": 3,
+    "productsPerShelf": 6,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11017,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 90916
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 63,
+   "forced": false,
+   "room": {
+    "aisles": 17,
+    "aisleLengthM": 26.4,
+    "aisleWidthM": 2.1,
+    "levels": 6,
+    "productsPerShelf": 4,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11031,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 34546
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 64,
+   "forced": false,
+   "room": {
+    "aisles": 18,
+    "aisleLengthM": 18,
+    "aisleWidthM": 1.8,
+    "levels": 5,
+    "productsPerShelf": 3,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11013,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 42692
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 65,
+   "forced": false,
+   "room": {
+    "aisles": 18,
+    "aisleLengthM": 2.4,
+    "aisleWidthM": 2.1,
+    "levels": 1,
+    "productsPerShelf": 6,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11006,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 74205
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 66,
+   "forced": false,
+   "room": {
+    "aisles": 18,
+    "aisleLengthM": 13.2,
+    "aisleWidthM": 1.4,
+    "levels": 6,
+    "productsPerShelf": 1,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11036,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "sellers"
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 67,
+   "forced": false,
+   "room": {
+    "aisles": 18,
+    "aisleLengthM": 28.8,
+    "aisleWidthM": 1.7,
+    "levels": 4,
+    "productsPerShelf": 3,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11010,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 76403
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 68,
+   "forced": false,
+   "room": {
+    "aisles": 19,
+    "aisleLengthM": 22.8,
+    "aisleWidthM": 2.3,
+    "levels": 3,
+    "productsPerShelf": 3,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11035,
+   "file": "people/morning_peak.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 18153
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 69,
+   "forced": false,
+   "room": {
+    "aisles": 19,
+    "aisleLengthM": 4.8,
+    "aisleWidthM": 2.2,
+    "levels": 3,
+    "productsPerShelf": 4,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11009,
+   "file": "people/single_lines.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 19258
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 70,
+   "forced": false,
+   "room": {
+    "aisles": 19,
+    "aisleLengthM": 6,
+    "aisleWidthM": 2,
+    "levels": 4,
+    "productsPerShelf": 3,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11031,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 22384
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 71,
+   "forced": false,
+   "room": {
+    "aisles": 19,
+    "aisleLengthM": 24,
+    "aisleWidthM": 1.4,
+    "levels": 3,
+    "productsPerShelf": 8,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11003,
+   "file": "people/long_orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 95040
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 72,
+   "forced": false,
+   "room": {
+    "aisles": 20,
+    "aisleLengthM": 15.6,
+    "aisleWidthM": 1.6,
+    "levels": 4,
+    "productsPerShelf": 4,
+    "packing": "left"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11009,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "scattered",
+    "seed": 96639
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 73,
+   "forced": false,
+   "room": {
+    "aisles": 20,
+    "aisleLengthM": 9.6,
+    "aisleWidthM": 2.2,
+    "levels": 1,
+    "productsPerShelf": 8,
+    "packing": "left"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11023,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "scattered",
+    "seed": 18337
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 74,
+   "forced": false,
+   "room": {
+    "aisles": 20,
+    "aisleLengthM": 16.8,
+    "aisleWidthM": 1.9,
+    "levels": 6,
+    "productsPerShelf": 8,
+    "packing": "right"
+   },
+   "crew": 1,
+   "packers": 4,
+   "seed": 11021,
+   "file": "orders.csv",
+   "day": null,
+   "places": {
+    "rule": "scattered",
+    "seed": 30557
+   },
+   "raisedPer": false
+  },
+  {
+   "index": 75,
+   "forced": false,
+   "room": {
+    "aisles": 20,
+    "aisleLengthM": 28.8,
+    "aisleWidthM": 2.1,
+    "levels": 5,
+    "productsPerShelf": 1,
+    "packing": "right"
+   },
+   "crew": 8,
+   "packers": 4,
+   "seed": 11004,
+   "file": "people/webshop.csv",
+   "day": "2026-11-03",
+   "places": {
+    "rule": "sellers"
+   },
+   "raisedPer": false
+  }
+ ]
+}

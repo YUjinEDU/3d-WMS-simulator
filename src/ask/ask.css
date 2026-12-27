@@ -65,7 +65,8 @@ progress { width: 100%; max-width: 24rem; height: 0.6rem; accent-color: var(--se
 
 button, .button { font: inherit; padding: 0.5rem 0.9rem; border-radius: 6px; border: 1px solid var(--accent); cursor: pointer; display: inline-block; text-decoration: none; }
 button, .button { background: var(--accent); color: var(--bg); }
-button.secondary { background: transparent; color: var(--accent); }
+button.secondary, .button.secondary { background: transparent; color: var(--accent); }
+button[hidden] { display: none; } /* the button rule above sets display, which beats the attribute */
 select, input[type="text"], textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--muted); border-radius: 6px; padding: 0.4rem 0.5rem; max-width: 100%; }
 textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 0.9rem; }
 input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
@@ -75,13 +76,13 @@ input[aria-invalid="true"] { border-color: var(--bad-line); border-width: 2px; }
 .formerror { margin: 0; color: var(--bad-line); }
 .formerror:empty { display: none; }
 
-/* chart: a dot per crew size at the mean finish, a line over the tries; HTML, so the text keeps its size at 360 px */
+/* chart: a dot per crew at the mean finish, a line over the tries; HTML, so text keeps its size */
 .chart { margin: 1rem 0 0.5rem; }
 .chart figcaption { font-weight: 600; margin-bottom: 0.5rem; }
 .plot { display: grid; gap: 0; }
 .crow { display: grid; grid-template-columns: 4.75rem minmax(0, 1fr) 3.25rem; align-items: center; min-height: 1.9rem; font-size: 0.85rem; }
 .chosenword { display: none; }
-@media (max-width: 599px) { .tick:nth-child(even) { display: none; } } /* about 168 px of track at 360 px: three labels fit, six do not */
+@media (max-width: 599px) { .tick:nth-child(even) { display: none; } } /* 168 px of track at 360 px: three labels fit */
 .notext { position: absolute; left: 0.4rem; top: 50%; transform: translateY(-50%); font-size: 0.78rem; color: var(--muted); background: var(--panel); padding: 0 0.25rem; white-space: nowrap; }
 .crow .clabel { color: var(--muted); }
 .crow.chosen .clabel, .crow.chosen .cval { color: var(--text); font-weight: 700; }
@@ -107,6 +108,7 @@ table { border-collapse: collapse; font-size: 0.9rem; min-width: min(34rem, 100%
 caption, th { text-align: left; }
 caption { font-weight: 600; padding: 0.25rem 0; }
 th, td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+td+td { white-space: nowrap; }
 thead th { font-weight: 600; color: var(--muted); }
 .note { font-size: 0.85rem; color: var(--muted); max-width: 52rem; }
 .lists { display: grid; gap: 1rem; margin-top: 1rem; }
@@ -115,13 +117,13 @@ thead th { font-weight: 600; color: var(--muted); }
 .problems { margin-top: 0.75rem; padding: 0.5rem 0.75rem; background: var(--bad-bg); border-radius: 6px; }
 
 .privacy { font-weight: 600; }
-/* the two steps of "Try your own": orders, then the warehouse; the number in a ring, the list's own numbers off */
+/* the two steps: orders, the warehouse; the number in a ring */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
 .steps > li + li { border-top: 1px solid var(--line); padding-top: 1rem; }
 .steps h3 { display: flex; align-items: center; gap: 0.5rem; font-size: 1.05rem; }
 .stepno { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid var(--series); font-size: 0.9rem; flex: none; }
 #ask-room-line { margin: 0 0 0.25rem; }
-#ask-room-note:empty, #ask-watch-room:empty { display: none; }
+#ask-room-note:empty, #ask-watch-room:empty, #ask-watch-note:empty, #ask-watch-what:empty { display: none; }
 .caution a { color: inherit; }
 /* the room form, opened by step 2 */
 #ask-room { background: var(--panel); border-radius: 10px; padding: 1rem; }
@@ -147,7 +149,7 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   .tojump { display: none; }
   h1 { font-size: 2rem; }
   .headline { font-size: 1.8rem; }
-  /* the answer and the visitor's own file side by side and as tall, both on the first screen; the rest under the answer */
+  /* the answer and the steps side by side, as tall, on the first screen */
   main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   #ask-answer { grid-column: 1; grid-row: 1; align-self: stretch; display: grid; }
   .yours { grid-column: 2; grid-row: 1; align-self: stretch; }

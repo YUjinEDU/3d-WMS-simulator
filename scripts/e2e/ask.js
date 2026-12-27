@@ -303,6 +303,28 @@ else (async () => {
       note: "the runner's time, not a visitor's: CI cores, load and headless Chrome; memory read after the answer, not the peak" };
     fs.writeFileSync(path.join(dir, "engine-timing.json"), JSON.stringify(report, null, 1));
     console.log("ask page engine: " + JSON.stringify(report));
+    // A web shop's export, times round the clock: the answer asks the day of work it assumed under its sentences; the times
+    // written play the day again; emptied, people assumes them again (and later files are played without them).
+    const TIMES = require("../../src/ask/times.words.en.js"), setTimes = (start, cutoff) => ev(`(() => { document.getElementById("ask-start").value = ${JSON.stringify(start)}; document.getElementById("ask-cutoff").value = ${JSON.stringify(cutoff)};
+      [...document.querySelectorAll("#ask-times button")].find((b) => b.textContent === ${JSON.stringify(TIMES.timesRun)}).click(); return true; })()`);
+    await fresh();
+    await choose(path.join(ROOT, "lab/samples/people/webshop.csv"));
+    await waitFor(done, 240000);
+    await waitFor("!!document.getElementById('ask-start')", 20000);
+    const shopDay = JSON.parse(await ev("JSON.stringify({ start: document.getElementById('ask-start').value, cutoff: document.getElementById('ask-cutoff').value, assumed: window.__answer.workday.assumed })"));
+    assert.ok(shopDay.start === "08:00" && shopDay.cutoff === "08:00" && shopDay.assumed.start && shopDay.assumed.cutoff, `a web shop's file: the day of work not asked as assumed (${JSON.stringify(shopDay)})`);
+    await ev("document.getElementById('ask-times').scrollIntoView(), true");
+    await shoot("times-en-1440-light");
+    await fresh();
+    await setTimes("07:00", "14:00");
+    await waitFor(done, 240000);
+    const given = JSON.parse(await ev("JSON.stringify(window.__answer.workday)"));
+    assert.ok(given.start === "07:00" && given.cutoff === "14:00" && !given.assumed.start && !given.assumed.cutoff, `a web shop's file: the times given were not played (${JSON.stringify(given)})`);
+    console.log(`ask page engine: a web shop's day of work asked and played with 07:00 and 14:00: ${await ev("document.getElementById('ask-head').textContent")}`);
+    await fresh();
+    await setTimes("", "");
+    await waitFor(done, 240000);
+    assert.ok(await ev("window.__answer.workday.assumed.start === true"), "a web shop's file: emptied, the start is not assumed again");
     // Three forms of the same rows give one answer in Chrome.
     const small = {};
     for (const name of ["small.csv", "작은.csv", "small.xlsx"]) {
@@ -326,6 +348,9 @@ else (async () => {
     const inRoom = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, caution: document.querySelector('.answer .caution').textContent, room: !!(window.__answer && window.__answer.ctx && window.__answer.ctx.room), head: document.getElementById('ask-head').textContent, watch: document.getElementById('ask-watch-room').textContent, said: (window.__answer && window.__answer.words.en.assumptions || []).find((a) => a.startsWith('The room: ')) || null })"));
     assert.ok(inRoom.room && inRoom.label === ROOM_WORDS.roomLabel("small.xlsx") && inRoom.caution === ROOM_WORDS.cautionRoom && inRoom.watch === ROOM_WORDS.watchRoom && inRoom.said, `the people button: not an answer in the room (${JSON.stringify(inRoom)})`);
     console.log(`ask page engine: in the visitor's room: ${inRoom.head} ${inRoom.said}`);
+    // "the answer" stands only beside the sentence's own time (a chart of other packers marks no row)
+    const marked = await ev("(() => { const v = document.querySelector('#ask-answer .crow.chosen .cval'); return v ? v.firstChild.textContent.trim() : null; })()");
+    assert.ok(marked === null || inRoom.head.includes(marked), `the room's chart marks ${marked} as the answer, the sentence says: ${inRoom.head}`);
     await ev("document.getElementById('ask-answer').scrollIntoView(), true");
     await shoot("room-answer-en-1440-light");
     // The race of the room's day: left out when only one crew could run (a file of few orders), so it is shot only if it came.
@@ -337,6 +362,20 @@ else (async () => {
       } else console.log("ask page engine: the room's day has no race (one crew only), and the page says nothing of it");
       assert.ok(await ev("!document.querySelector('#ask-race .race:not([data-ready])')"), "the room's race: something half-made in its place");
     }
+    // The changed room: "What if" open, a ready change, its people button asks the same file in it; the label says so, and
+    // the line under the button names both rooms' crews and finishes.
+    await ev("(() => { const t = document.querySelector('#ask-room .rm-whatif'); if (t.getAttribute('aria-expanded') !== 'true') t.click(); return true; })()");
+    await ev("(() => { const b = [...document.querySelectorAll('#ask-room .rm-ready')].find((x) => !x.disabled); if (b) b.click(); return !!b; })()");
+    await waitFor("!document.querySelector('#ask-room .rm-people-then').disabled", 10000);
+    await fresh();
+    await ev("document.querySelector('#ask-room .rm-people-then').click(), true");
+    await waitFor(done, 240000);
+    await waitFor("document.querySelector('#ask-room .rm-both').textContent !== ''", 10000);
+    const both = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, both: document.querySelector('#ask-room .rm-both').textContent })"));
+    assert.ok(both.label === ROOM_WORDS.roomLabel("small.xlsx") + ROOM_WORDS.changedRoom && /^Your room as it is: .+\. As you would change it: .+\.$/.test(both.both), `the changed room's answer: ${JSON.stringify(both)}`);
+    console.log(`ask page engine: both rooms: ${both.both}`);
+    await ev("document.querySelector('#ask-room .rm-people-then').scrollIntoView({ block: 'center' }), true");
+    await shoot("room-both-en-1440-light");
     // Stop while it runs: another unseen day, stopped after its first trial. The room above was the form's guess, pressed
     // but never changed: not the visitor's, so this file is asked in the example's warehouse and the form guesses again.
     await fresh();
@@ -362,7 +401,7 @@ else (async () => {
     await waitFor("!document.querySelector('#ask-room .rm-people').disabled && document.querySelector('#ask-room .rm-makeroom').hidden", 10000);
     // A hostile refused file chosen by hand.
     await choose("refused.csv");
-    await waitFor("document.getElementById('ask-head').textContent === 'This file cannot be used yet'", 10000);
+    await waitFor(`document.getElementById('ask-head').textContent === ${JSON.stringify(ROOM_WORDS.refusedHead)}`, 10000);
     await sound("refused, chosen");
     console.log(`ask page: ${shots} screenshots in ${dir}; keyboard reached ${reached.size} controls; all checks passed`);
   } finally {
