@@ -109,7 +109,17 @@ for (const W of [EN, KO]) {
 // The chart counts pickers; its caption says with how many packers (the answer's, decision.chartPackers), each day too.
 for (const W of [EN, KO]) for (const name of ["example", "week"]) {
   const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
-  ok(charts.length > 0 && charts.every((c) => c.packers === W.chartPackers(2)), `${W.lang} ${name}: the chart says with how many packers`);
+  const want = (SAVED[name].decision ? [SAVED[name].decision] : SAVED[name].parts.map((p) => p.decision)).filter(Boolean).map((d) => W.chartPackers(d.chartPackers, d.chartPackers === d.packers ? null : d.packers));
+  ok(charts.length > 0 && charts.length === want.length && charts.every((c, i) => c.packers === want[i]), `${W.lang} ${name}: the chart says with how many packers`);
+}
+// "the answer" is written only beside the sentence's own time: a chart of other packers than the answer's (a room's) marks no
+// row and says both numbers; with the answer's packers the marked row's time is the headline's.
+for (const W of [EN, KO]) {
+  const ex = SAVED.example, other = { ...ex, decision: { ...ex.decision, chartPackers: 4 } };
+  const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: other }, W), mine = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED.week }, W).parts[0]; // the example's own chart is at 3 packers, its answer at 2: the week's normal day has both at 2
+  ok(!m.chart.rows.some((r) => r.chosen) && m.chart.packers === W.chartPackers(4, 2), `${W.lang}: a chart of 4 packers beside an answer of 2 marks a row as the answer (${m.chart.packers})`);
+  const marked = mine.chart.rows.find((r) => r.chosen), clockOf = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+  ok(marked && mine.headline.includes(clockOf(marked.mean)), `${W.lang}: the marked time ${marked && clockOf(marked.mean)} is not the headline's (${mine.headline})`);
 }
 // The day played through (race.js over answers/race.json): the trace reads back, the rooms end at the answer's finishes, and the
 // words around the picture are whole in both languages.
@@ -125,6 +135,12 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
     const row = ex.decision.rows.find((x) => x.pickers === c.pickers && x.packers === data.packers && c.tried);
     if (row) ok(Math.abs(row.packed.mean - c.mean) < 0.01, `race ${c.pickers}: the mean beside the picture is the answer's`);
   }
+  // the working day's words (times.js, loaded with it): the same keys and arguments in both languages, none the page's own
+  const TW = { en: require("../src/ask/times.words.en.js"), ko: require("../src/ask/times.words.ko.js") };
+  assert.deepEqual(Object.keys(TW.ko).sort(), Object.keys(TW.en).sort(), "times words: Korean and English keys differ"); checks++;
+  for (const k of Object.keys(TW.en)) ok(typeof TW.en[k] !== "function" || TW.ko[k].length === TW.en[k].length, `times word ${k}: other arguments in Korean`);
+  ok(!Object.keys(TW.en).some((k) => k in EN), "times words: a key the page's own words have too");
+  for (const bad of [/\bseed/i, /\bwave/i, /\btick/i, /\bdigest/i, /\bAI\b/, /인공지능/, /웨이브/, /시드/, /start=|cutoff=|--start|--cutoff/]) ok(!bad.test(JSON.stringify(TW, (k, v) => (typeof v === "function" ? String(v) : v))), `times words use ${bad}`);
   const RACE = { en: require("../src/ask/race.words.en.js"), ko: require("../src/ask/race.words.ko.js") };
   // its words load with it (race.words.<lang>.js), the same keys and arguments in both languages, none the page's own
   assert.deepEqual(Object.keys(RACE.ko).sort(), Object.keys(RACE.en).sort(), "race words: Korean and English keys differ"); checks++;
@@ -140,6 +156,22 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
     ok(w.rooms.filter((r) => r.answer).length === 1 && w.rooms.every((r) => w.summary.includes(r.finish)), `race ${W.lang}: the sentence for a screen reader names each room's finish`);
   }
 }
+// A day that climbs (answers/climb.json): the chart has a row per crew, pickers and packers, the crews named marked; the race
+// plays the crews named, marks none of them as the answer and sets each against the first.
+{
+  const Race = require("../src/ask/race.js"), RW = { en: require("../src/ask/race.words.en.js"), ko: require("../src/ask/race.words.ko.js") }, a = SAVED.climb;
+  const named = a.decision.climb.named.map((c) => `${c.pickers}/${c.packers}`);
+  for (const W of [EN, KO]) {
+    const chart = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: a }, W).chart;
+    ok(chart.title === W.chartTitleClimb && chart.packers === null, `${W.lang} climb chart: titled by crew, no one packer count`);
+    ok(chart.rows.length === a.decision.rows.length + a.decision.others.length && chart.rows.every((r) => r.label === W.crewLabel(r.pickers, r.packers)), `${W.lang} climb chart: a row per crew, labelled with both`);
+    ok(chart.rows.filter((r) => r.chosen).map((r) => `${r.pickers}/${r.packers}`).join() === named.join() && chart.rows.filter((r) => r.chosen).every((r) => r.note === W.named), `${W.lang} climb chart: the crews named are marked`);
+    const plan = require("../lab/lib/race").raceOf(a), w = Race.wordsOf({ ...plan, crews: plan.crews }, { ...W, ...RW[W.lang] });
+    ok(plan.climb && plan.crews.map((c) => `${c.pickers}/${c.packers}`).join() === named.join(), `${W.lang} climb race: the crews named are the rooms`);
+    ok(w.rooms.every((r) => !r.answer) && w.rooms.slice(1).every((r) => r.versus.includes(RW[W.lang].raceCrew(plan.crews[0].pickers, plan.crews[0].packers))), `${W.lang} climb race: no room is the answer, each set against the first`);
+    ok(w.rooms.every((r) => w.summary.includes(r.label) && w.summary.includes(r.finish)), `${W.lang} climb race: the sentence for a screen reader names each crew`);
+  }
+}
 const models = {};
 for (const W of [EN, KO]) for (const { name, state } of STATES) {
   const m = Content.contentOf(state, W), all = strings(m);
@@ -151,10 +183,11 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
 {
   const ex = models["en:example"];
   ok(ex.headline === EXAMPLE_HEAD, `example headline: ${ex.headline}`);
-  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 5 && ex.chart.rows.find((r) => r.chosen).pickers === 3, "example chart: 8 rows, 5 with one try, 3 chosen");
-  // The search stops once 2 pickers are far slower than 3 (13:33 against 12:24): 1 picker is not simulated, and every drawn crew fits the scale.
+  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 4 && !ex.chart.rows.some((r) => r.chosen) && ex.chart.packers === EN.chartPackers(3, 2), "example chart: 8 rows, 4 with one try, none marked as the answer (the chart at 3 packers, the answer at 2)");
+  // The chart is at 3 packers (decision.chartPackers): 2 pickers are far slower than 3 (13:24 against 12:16), 1 picker is not simulated, and every drawn crew fits the scale.
   ok(ex.chart.rows.find((r) => r.pickers === 1).kind === "not" && ex.chart.rows.filter((r) => r.kind !== "not").every((r) => !r.beyond), "example chart: 1 picker not simulated, every crew drawn inside the scale");
-  ok(ex.table.rows.length === 8 && ex.actions.length === 0 && ex.tone === "ok", "example: table of 8 crews, no actions");
+  // 10 crews: 2 to 8 pickers at the chart's 3 packers, 8+2, 8+8 (the most packers) and the answer, 3+2 (crew.js chartPackers).
+  ok(ex.table.rows.length === 10 && ex.table.rows.some((r) => r[0] === "3" && r[1] === "2") && ex.actions.length === 0 && ex.tone === "ok", "example: table of 10 crews, no actions");
   ok(models["ko:example"].headline.startsWith("피커 3명과 포장 인원 2명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
   ok(models["en:late"].tone === "warn" && models["en:late"].chart.deadline.text === "Deadline 12:00", "late: warn, deadline line at 12:00");
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
@@ -169,7 +202,7 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   }
   ok(models["en:example"].chart.rows.every((r) => r.note !== EN.notYet), "a final answer says not simulated, never not yet");
   ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", answer: SAVED.atmost }, EN).notice === EN.soFar, "a sentence that arrives before the end is marked as not final");
-  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 3.", "running with rows: chart, no sentence");
+  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 8.", "running with rows: chart, no sentence (after 10 of 22 tries only 8 pickers is complete)");
   ok(models["en:days"].days.options.length === 3 && models["en:days"].days.options.find((o) => o.selected).value === "2023-01-12", "days: three to choose, busiest chosen");
   const refused = models["en:refused"];
   ok(refused.refusal.head === EN.refusedHead && refused.refusal.reasons.length === 3 && refused.refusal.reasons[0] === 'line 3: quantity "<img src=x onerror=alert(2)>" must be a whole number from 1 to 1000', "refused: the reasons of orders.js");
@@ -197,7 +230,10 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
     ok(m.assumed.open.length >= 3 && m.assumed.open.length <= 5 && m.assumed.more.length >= 6 && m.assumed.moreText === W.moreAssumed(m.assumed.more.length), `${W.lang} example: ${m.assumed.open.length} assumptions open, ${m.assumed.more.length} behind "${m.assumed.moreText}"`);
     ok(m.notCovered.open.length === 0 && m.notCovered.more.length === W.notCovered.length && m.notCovered.moreText === W.moreNotCovered(W.notCovered.length), `${W.lang}: what is not covered, behind one line`);
   }
-  ok(models["en:example"].assumed.open[0].startsWith("The warehouse is not yours") && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the warehouse first; Korean in Korean");
+  // What the visitor can change first (the crew), the warehouse among them (crewWords.js render's order since 2026-12-27).
+  // The page says where to draw your own warehouse; the command line says --room (lab/lib/crewWords.js layout, layoutPage).
+  for (const W of [EN, KO]) ok(models[`${W.lang}:example`].assumed.open.some((a) => a === require("../lab/lib/crewWords").words(W.lang).layoutPage) && !strings(models[`${W.lang}:example`]).some((s) => /--room/.test(s)), `${W.lang} example: the layout sentence in the page's form`);
+  ok(models["en:example"].assumed.open[0].startsWith("Packers: ") && models["en:example"].assumed.open.some((a) => a.startsWith("The warehouse is not yours")) && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the crew first, the warehouse open; Korean in Korean");
   // The notes of the reader: each example of noteWords.js is known and said in Korean, and the page's English names no setting.
   for (const n of require("../lab/lib/noteWords").NOTES) {
     const { pageNote } = require("../lab/lib/noteWords");
@@ -237,8 +273,9 @@ for (const W of [EN, KO]) {
   if (W.lang === "ko") ok(![m.headline, m.rest, m.causes, ...m.table.rows.flat(), m.table.note, ...m.assumed.items].some((s) => s && ENGLISH.test(s.replace(/"[^"]*"/g, ""))), "ko why: no English sentence");
 }
 // Coming later: the third answer the owner chose (2026-12-27, docs/design/two-rooms.md), the two rooms, in both languages.
-ok(EN.coming.length === 1 && EN.coming[0].q === "What if I move my shelves?" && /room/.test(EN.coming[0].a) && /not played yet/.test(EN.coming[0].a), "coming later: what if I move my shelves (two rooms): the form has them side by side, the finish of the changed room not yet");
-ok(KO.coming.length === 1 && /선반을 옮기면/.test(KO.coming[0].q) && /나란히/.test(KO.coming[0].a), "coming later in Korean: the two rooms");
+// The page says what it does: no "not yet" in the words of the section on moving shelves (it opens the form, "What if" open).
+ok(EN.shelvesHead === "What if I move my shelves?" && /room/.test(EN.shelvesText) && !/\byet\b|later/i.test(EN.shelvesText + EN.shelvesHead) && !("coming" in EN), "moving shelves: two sentences and a button, nothing it cannot do");
+ok(/선반을 옮기면/.test(KO.shelvesHead) && /나란히/.test(KO.shelvesText) && !/아직/.test(KO.shelvesText), "moving shelves in Korean: the two rooms");
 
 // ---------- view on a fake document ----------
 function fakeDocument() {
@@ -248,6 +285,7 @@ function fakeDocument() {
       this.style = { setProperty: (p, v) => { log.styles.push([p, v]); } }; }
     setAttribute(k, v) { if (/^on/i.test(k)) throw Error(`event attribute ${k}`); this.attributes[k] = v; log.attrs.push([this.tagName, k, v]); }
     getAttribute(k) { return this.attributes[k] ?? null; }
+    get firstChild() { return this.children[0] || null; }
     appendChild(c) { if (!c || (!(c instanceof Node) && c.nodeType !== 3)) throw TypeError("appendChild: not a node"); this.children.push(c); return c; }
     replaceChildren(...c) { for (const x of c) if (!(x instanceof Node) && x.nodeType !== 3) throw TypeError("replaceChildren: not a node"); this.children = c; }
     addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
@@ -319,9 +357,58 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // the two steps beside the answer (orders, warehouse) and the newer reader sentences.
   // The page's half of step 2 beyond its line (the form mounted, the room kept, the answer asked in it) is roomstep.js, loaded
   // with the form: not counted here.
-  const LIMIT = 72000 + 7437;
+  // 2026-12-27: + 800 bytes for the web shop's working day: the slot under the answer's sentences and the lines that load
+  // times.js and its words (times.words.<lang>.js) for an answer that has a day of work; the fields and their words are
+  // there, not counted here.
+  // 2026-12-27: + 3,000 bytes for "Watch this day in 3D": the button, its words in both languages and the hand-over (page.js watchDay: the example's
+  // days/example.json, or the engine's own day, under the key the 3D page reads), which the example needs without the engine.
+  // 2026-12-27: + 1,500 bytes for a day that climbs (every order there at the start and no deadline, lab/lib/crew.js climbOf): its chart
+  // has a row per crew, pickers and packers, with the crews named marked, and the words for it in the language loaded.
+  const LIMIT = 72000 + 7437 + 800 + 3000 + 400 + 1500; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
+}
+
+
+// ---------- the answer to take along (take.js): the copied text is the page's own sentences ----------
+// For the example, a room, a late day, a file of several days and a day chosen of several, in both languages: every sentence the
+// answer region shows of these (the label, the headline, the rest, the caution, each day's lines) is a line of the text as the
+// fake document has it, and so are the room in step 2's words, one line per crew from the table and everything assumed; the
+// reading line (the file's headers) and the problems (rows of the file) are not in it. A climb day: once people's is merged.
+{
+  const Take = require("../src/ask/take.js"), TAKE = { en: require("../src/ask/take.words.en.js"), ko: require("../src/ask/take.words.ko.js") };
+  ok(JSON.stringify(Object.keys(TAKE.en).sort()) === JSON.stringify(Object.keys(TAKE.ko).sort()), "take: the same words in both languages");
+  const ROOM = { room: { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 }, unit: "m" };
+  const cases = [
+    ["example", { kind: "example", label: "example", answer: SAVED.example }, null],
+    ["room", { kind: "final", label: "yours", fileName: "주문.csv", inRoom: true, answer: SAVED.example }, ROOM],
+    ["room-ft", { kind: "final", label: "yours", fileName: "orders.csv", inRoom: true, answer: SAVED.example }, { ...ROOM, unit: "ft" }],
+    ["late", { kind: "final", label: "late", answer: SAVED.late }, null],
+    ["twodays", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.twodays }, null],
+    ["days", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.days }, null],
+    ["stuck", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.stuck }, null],
+  ];
+  for (const W of [EN, KO]) for (const [name, state, asked] of cases) {
+    const m = Content.contentOf(state, W), t = Take.text(m, W, asked, "https://site.test/"), lines = t.split("\n");
+    const doc = fakeDocument(), sec = View.answer(doc, m, W, () => {}), shown = [];
+    const textOf = (n) => (n.nodeType === 3 ? n.data : (n.children || []).map(textOf).join(""));
+    walk(sec, (n) => { const c = n.attributes && n.attributes.class; if ((n.tagName === "h2" && n.attributes.id === "ask-head") || ["label", "rest", "limit"].includes(c)) shown.push(textOf(n)); if (c === "caution") shown.push(textOf(n)); });
+    if (m.parts) for (const p of m.parts) shown.push(`${p.title}: ${p.headline}`);
+    const missing = shown.filter((s) => s && !lines.includes(s));
+    ok(missing.length === 0, `take ${W.lang} ${name}: every sentence of the answer is a line of the text (missing: ${JSON.stringify(missing)})`);
+    const tables = (m.tables || [m.table]).filter(Boolean), rows = tables.flatMap((x) => x.rows.map((r) => `${x.columns[0]}: ${r[0]} · ${x.columns[1]}: ${r[1]}`));
+    ok(tables.every((x) => lines.includes(x.caption)) && rows.every((r) => lines.some((l) => l.startsWith(r))), `take ${W.lang} ${name}: one line per crew under the table's caption`);
+    const assumed = [...m.assumed.open, ...m.assumed.more];
+    ok(lines.includes(W.assumedHead) && assumed.every((a) => lines.includes(`- ${a}`)), `take ${W.lang} ${name}: everything assumed, folded or not`);
+    ok(lines.includes(`${W.title} ${W.tagline}`) && lines.at(-1) === "https://site.test/", `take ${W.lang} ${name}: the page's title, its tagline and address at the end`);
+    const room = asked && W.roomStep.yours(7, asked.unit === "ft" ? "31 ft" : "9.6 m", 4, W.roomStep.carry[24]);
+    ok(asked ? lines.includes(room) : !lines.some((l) => l.startsWith(W.roomStep.yours(1, "", 1, null).slice(0, 8))), `take ${W.lang} ${name}: the room in step 2's words when it was asked in one (${room})`);
+    const day = m.days && m.days.options.find((o) => o.selected && o.value);
+    ok(!day || lines.includes(day.text), `take ${W.lang} ${name}: the day chosen (${day && day.text})`);
+    const hidden = [m.reading && m.reading.text, ...(m.problems || [])].filter(Boolean);
+    ok(hidden.every((s) => !t.includes(s)), `take ${W.lang} ${name}: neither the reading line nor the problems`);
+    ok(!/\n\n\n/.test(t) && !/undefined|null|\[object/.test(t), `take ${W.lang} ${name}: no empty run of lines, no undefined`);
+  }
 }
 
 
@@ -344,7 +431,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
-  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep)\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|watch|times|times\.words\.(en|ko)|take|take\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -374,6 +461,31 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const stop = new AbortController(); let calls = 0;
   await assert.rejects(ask({ name: "x.csv", text: example }, { signal: stop.signal }, () => { if (++calls === 2) stop.abort(); }), (e) => e.name === "AbortError"); checks++;
   ok(calls === 2, "stand-in: stops at the next trial after Stop");
+  // The line under a finished answer (take.js, loaded once there is one): two buttons; "Copy as text" puts the page's text on the
+  // clipboard, or, when the browser has none for the page, shows it selected; nothing while the answer runs.
+  await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+    const TAKE = require("../src/ask/take.words.en.js"), take = () => find((n) => n.attributes && n.attributes.class === "take");
+    doc.createElement("div").constructor.prototype.select = function () { this.selected = true; };
+    const buttons = take() ? [] : null;
+    walk(take() || { children: [] }, (n) => { if (n.tagName === "button") buttons.push(n); });
+    ok(!!take() && buttons.map((b) => b.textContent).join("|") === `${TAKE.copy}|${TAKE.print}`, `take: under the example, "${TAKE.copy}" and "${TAKE.print}" (${buttons && buttons.map((b) => b.textContent)})`);
+    buttons[0].listeners.click[0]();
+    const area = find((n) => n.tagName === "textarea" && n.attributes["aria-label"] === TAKE.textLabel);
+    ok(!!area && area.value === win.AskTake.copyText() && area.value.includes(doc.getElementById("ask-head").textContent) && area.selected && find((n) => n.attributes && n.attributes.role === "status" && n.textContent === TAKE.copyBy),
+      "take: without a clipboard the text is shown, selected, and said so");
+    const copied = [];
+    win.navigator.clipboard = { writeText: (t) => { copied.push(t); return Promise.resolve(); } };
+    buttons[0].listeners.click[0](); await settle();
+    ok(copied.length === 1 && copied[0] === area.value && !find((n) => n.tagName === "textarea" && n.attributes["aria-label"] === TAKE.textLabel) && !!find((n) => n.attributes && n.attributes.role === "status" && n.textContent === TAKE.copied), "take: with a clipboard the same text is copied and said so");
+    delete win.navigator.clipboard;
+  });
+  // only under a finished answer: not while it runs, not under a refusal or an error; under a late day and two days, yes
+  for (const [want, has] of [["running", false], ["partial", false], ["refused", false], ["error", false], ["late", true], ["twodays", true], ["unfinished", true], ["untrusted", true]]) {
+    await pageRun(`?lang=ko&state=${want}`, async ({ find }) => {
+      const line = find((n) => n.attributes && n.attributes.class === "take");
+      ok(!!line === has, `take: ${want} ${has ? "has" : "has no"} the line`);
+    });
+  }
   // The language switch changes lang only: the visitor's room (?room=, ?then=, src/ask/room.js) stays in the address.
   await pageRun("?room=r1%3Daisles%3A6&then=more&lang=en", async ({ win, find, settle }) => {
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
@@ -408,8 +520,24 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
     ok(asked.every((u) => u.startsWith(FILES_AT)) && asked.includes(FILES_AT + "words.en.js") && !asked.includes(FILES_AT + "words.ko.js"), `page: only its own language, every address beside the script: ${asked.join(", ")}`);
     const href = (cls) => (find((n) => n.tagName === "a" && n.attributes.class === cls) || { attributes: {} }).attributes.href;
-    ok(href("button") === "http://site.test/3d/" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the 3D link and the example file from the script's address (${href("button")})`);
+    ok(href("button secondary") === "http://site.test/3d/" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the 3D link and the example file from the script's address (${href("button secondary")})`);
     ok(doc.getElementById("ask-app").attributes["data-ready"] === "example", "page: marks the drawn state for the screenshots");
+    // "Watch this day in 3D": the example's day under the key the 3D page reads, then the 3D page; a browser that keeps nothing says so and the page stays
+    const watch = doc.getElementById("ask-watch-day"), kept = {}, went = [], key = require("../src/core/session/yourDay").KEY;
+    ok(watch.hidden === false && doc.getElementById("ask-watch-what").textContent === EN.watchWhat && doc.getElementById("ask-watch-room").textContent === "", "page: the example offers its day, in words that say what it plays and that nothing is sent");
+    win.location.assign = (u) => went.push(u);
+    win.localStorage = { setItem(k, v) { kept[k] = v; } };
+    watch.listeners.click[0](); await settle();
+    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/example.json"), "utf8") && went.join() === "http://site.test/3d/?lang=en" && watch.disabled === false, `page: the button leaves days/example.json under "${key}" and opens the 3D page (${Object.keys(kept)}, ${went})`);
+    win.localStorage = { setItem() { throw new Error("QuotaExceededError"); } }; went.length = 0;
+    watch.listeners.click[0](); await settle();
+    ok(doc.getElementById("ask-watch-note").textContent === EN.watchBlocked && !went.length, "page: storage refused or full is said, and the page stays");
+    // "Show me in 3D" under the why answer: days/why.json under the key, then the 3D page; the moment is in the payload
+    const show = find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.whyShow);
+    ok(!!show && JSON.parse(fs.readFileSync(path.join(ASK, "days/why.json"), "utf8")).moment.kind === "start", "page: the why answer offers Show me in 3D, and its day has a moment");
+    kept[key] = undefined; went.length = 0; win.localStorage = { setItem(k, v) { kept[k] = v; } };
+    show.listeners.click[0](); await settle();
+    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/why.json"), "utf8") && went.join() === "http://site.test/3d/?lang=en", `page: Show me in 3D leaves days/why.json under the key and opens the 3D page (${went})`);
     ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
     ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
@@ -450,14 +578,24 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   {
     const calls = [], file = { name: "주문.csv", size: 2000, text() { throw Error("the page read the file as text"); }, arrayBuffer() { throw Error("the page read the bytes itself"); } };
     let reply = null;
-    const engine = { ask(f, options, onProgress) { calls.push({ f, options }); onProgress(0, null); onProgress(1, null); return reply(options); } };
+    let canWatch = false, watched = null; // the engine's own day (engine/index.js canWatch, watch)
+    const engine = { ask(f, options, onProgress) { calls.push({ f, options }); onProgress(0, null); onProgress(1, null); return reply(options); }, canWatch: () => canWatch, watch: async (p) => { watched = p; return "DAY TEXT"; } };
     const pick = (find) => { const input = find((n) => n.attributes && n.attributes.id === "ask-file"); input.files = [file]; input.listeners.change[0](); };
-    await pageRun("?lang=en", async ({ head, find, settle, status }) => {
+    await pageRun("?lang=en", async ({ doc: document_, win: win_, head, find, settle, status }) => {
       ok(!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page with engine: no stand-in note");
       reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
       pick(find); await settle();
       ok(calls.length === 1 && calls[0].f.file === file && calls[0].f.text === undefined, "page with engine: the chosen File goes to the engine, no text");
       ok(head() === EXAMPLE_HEAD && status() === EN.status.final, `page with engine: its answer is drawn, not "${head()}"`);
+      // the visitor's own answer offers its day only when the engine has one (one day, the shoe warehouse); the engine's text goes under the key
+      const watch = () => document_.getElementById("ask-watch-day"), kept = {}, went = [];
+      ok(watch().hidden === true && document_.getElementById("ask-watch-what").textContent === "", "page with engine: an answer with no day to play offers no button, and says nothing of one");
+      canWatch = true; pick(find); await settle();
+      win_.location.assign = (u) => went.push(u); win_.localStorage = { setItem(k, v) { kept[k] = v; } };
+      ok(watch().hidden === false, "page with engine: an answer with a day offers the button");
+      watch().listeners.click[0](); await settle();
+      ok(kept["warehouse-day"] === "DAY TEXT" && went.join() === "http://site.test/3d/?lang=en", `page with engine: the engine's day is left under the key and the 3D page opens (${JSON.stringify(kept)}, ${went})`);
+      canWatch = false;
       reply = () => Promise.resolve({ refused: SAVED.refused.refused, header: SAVED.refused.header });
       pick(find); await settle();
       ok(head() === EN.refusedHead, `page with engine: a refusal is the refused state, not "${head()}"`);
@@ -465,6 +603,34 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       pick(find); await settle();
       find((n) => n.attributes && n.attributes["data-action"] === "cancel").listeners.click[0](); await settle();
       ok(head() === EN.cancelled, `page with engine: Stop gives cancelled, not "${head()}"`);
+    }, engine);
+    // A web shop's times (round the clock): people assumed the day of work; the answer asks it under its sentences, a wrong
+    // time is said there and runs nothing, the times given play the day again and stay for every later file; a working day's
+    // own times ask nothing.
+    const TIMES = require("../src/ask/times.words.en.js"), shop = (assumed) => ({ ...SAVED.example, words: { en: SAVED.example.words.en },
+      workday: { start: assumed ? "08:00" : "07:00", cutoff: assumed ? "08:00" : "14:00", assumed: { start: assumed, cutoff: assumed }, roundTheClock: true } });
+    await pageRun("?lang=en", async ({ doc, find, settle }) => {
+      const id = (x) => doc.getElementById(x);
+      calls.length = 0;
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...shop(false), workday: { ...shop(false).workday, assumed: { start: false, cutoff: false }, roundTheClock: false } })));
+      pick(find); await settle();
+      ok(!!id("ask-times") && !id("ask-start"), "times: a working day's own times ask nothing");
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify(shop(true))));
+      pick(find); await settle();
+      ok(id("ask-start") && id("ask-start").value === "08:00" && id("ask-cutoff").value === "08:00" && find((n) => n.tagName === "p" && n.textContent === TIMES.timesAssumed), "times: the assumed day of work is asked under the answer, filled with what was assumed");
+      const run = find((n) => n.tagName === "button" && n.textContent === TIMES.timesRun), n0 = calls.length;
+      id("ask-start").value = "25:99"; run.listeners.click[0](); await settle();
+      ok(calls.length === n0 && id("ask-start").attributes["aria-invalid"] === "true" && id("ask-start-hint").textContent === TIMES.timesBad("25:99"), "times: a wrong time is said beside its field, nothing runs");
+      id("ask-start").value = "07:00"; id("ask-cutoff").value = "14:00";
+      reply = () => Promise.resolve(JSON.parse(JSON.stringify(shop(false))));
+      run.listeners.click[0](); await settle();
+      const last = () => calls[calls.length - 1].options;
+      ok(calls.length === n0 + 1 && last().start === "07:00" && last().cutoff === "14:00" && calls[calls.length - 1].f.file === file, `times: the button plays the same file with them (${JSON.stringify(last())})`);
+      ok(id("ask-start").value === "07:00" && find((n) => n.tagName === "p" && n.textContent === TIMES.timesGiven), "times: the answer says the day of work given");
+      pick(find); await settle();
+      ok(last().start === "07:00" && last().cutoff === "14:00", `times: a later file is played with them too (${JSON.stringify(last())})`);
+      id("ask-cutoff").value = ""; find((n) => n.tagName === "button" && n.textContent === TIMES.timesRun).listeners.click[0](); await settle();
+      ok(last().start === "07:00" && last().cutoff === undefined, `times: an empty field is left to people again (${JSON.stringify(last())})`);
     }, engine);
     // "How many people does this room need?" (the form's onPeople): the example's orders in the visitor's room before any file,
     // then the visitor's own file in it, and every later file too; the answer says so; the room as people takes it.
@@ -489,7 +655,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       ok(calls.length === 1 && calls[0].f.name === "footwear-2023-01-12.csv" && /^order_id,/.test(calls[0].f.text) && JSON.stringify(calls[0].options.room) === JSON.stringify({ ...cart, products: "fronts" }),
         `page: the people button asks the example's orders in the room as people takes it (${JSON.stringify(calls[0] && calls[0].options.room)})`);
       const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
-      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === EN.watchRoom,
+      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === EN.watchRoom && id("ask-watch-day").hidden === true,
         `page: an answer in the room says so (label "${label()}"), its caution, no "not played" note, the 3D note`);
       pick(find); await settle();
       ok(calls.length === 2 && calls[1].f.file === file && JSON.stringify(calls[1].options.room) === JSON.stringify(calls[0].options.room) && label() === EN.roomLabel("주문.csv"), `page: a later file is asked in the room too (${calls.length}, ${calls[1] && JSON.stringify(calls[1].options.room)}, "${label()}")`);
@@ -500,6 +666,37 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       said.onPeople({ room: cart, unit: "m", guessed: true }); await settle();
       pick(find); await settle();
       ok(calls.length === 2 && !!calls[0].options.room && !calls[1].options.room && label() !== EN.roomLabel("주문.csv"), `page: a guessed room is asked once, not kept for a later file (${calls.map((c) => !!c.options.room)}, "${label()}")`);
+      calls.length = 0;
+      win.AskEngine = undefined;
+    }, engine);
+    // "How many people would the changed room need?": the same file asked in the changed room, the label says so, and once both
+    // rooms were asked for that file, a line under the button names both crews and finishes.
+    await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+      const id = (x) => doc.getElementById(x), cart = { aisles: 7, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6, carry: 24 }, RW = require("../src/ask/room.words.en.js");
+      let said = null;
+      Object.assign(win, { AskRoomLab: { rc: {} }, ASK_ROOM_WORDS: { en: RW }, AskRoom: { decode: () => null, mount(slot, orders, o) { said = o; slot.replaceChildren(o.beforePeople, o.afterThen); o.onRoom({ room: cart, unit: "m", guessed: false });
+        return { state: () => ({ where: "fronts" }) }; } } });
+      const answer = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
+      reply = answer;
+      pick(find); await settle();
+      id("ask-room-open").listeners.click[0](); await settle();
+      calls.length = 0;
+      const changed = { room: cart, unit: "m", guessed: false, then: { ...cart, aisles: 9 }, thenWhere: "scattered" };
+      said.onPeople(changed, "now"); await settle();
+      // the changed room's answer: its chart rows at 4 packers, the answer's own crew 3 with 2 (the line names that crew, not a row)
+      reply = () => answer().then((a) => { const d = a.decision; d.chartPackers = 4; d.rows = d.rows.map((r) => ({ ...r, packers: 4, packed: r.packed && { ...r.packed, mean: r.packed.mean - 30 } })); d.crew = { ...d.crew, packed: { ...d.crew.packed, mean: 300 } }; return a; });
+      said.onPeople(changed, "then"); await settle();
+      reply = answer;
+      const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
+      ok(calls.length === 2 && calls[0].options.room.aisles === 7 && calls[1].options.room.aisles === 9 && calls[1].options.room.products === "scattered" && calls[1].f.file === file,
+        `changed room: the same file asked in the room and in the changed room (${calls.map((c) => c.options.room && c.options.room.aisles)})`);
+      ok(label() === EN.roomLabel("주문.csv") + EN.changedRoom, `changed room: the label says so ("${label()}")`);
+      const d = SAVED.example.decision;
+      ok(said.afterThen.textContent === RW.bothRooms(RW.crewAt(d.crew.pickers, d.crew.packers, "12:24"), RW.crewAt(d.crew.pickers, d.crew.packers, "12:37")), `changed room: both rooms said under the button ("${said.afterThen.textContent}")`);
+      pick(find); await settle();
+      ok(calls.length === 3 && calls[2].options.room.aisles === 7 && label() === EN.roomLabel("주문.csv"), `changed room: a later file is asked in the room as it is (${calls[2] && calls[2].options.room.aisles}, "${label()}")`);
+      said.onRoom({ room: { ...cart, aisles: 8 }, unit: "m", guessed: false, then: changed.then });
+      ok(said.afterThen.textContent === "", "changed room: the line on both rooms goes when the room is no longer the one asked");
       calls.length = 0;
       win.AskEngine = undefined;
     }, engine);

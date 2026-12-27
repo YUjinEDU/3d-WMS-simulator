@@ -49,7 +49,7 @@ const PEOPLE = {
     linesPerWave: TRIAL_SCHEMA.properties.orders.properties.linesPerWave, waveWindowMin: TRIAL_SCHEMA.properties.orders.properties.waveWindowMin,
     perShoeBox: { enum: PER_SHOE_BOX, description: "How many of your typical item fit in a shoe box (33 x 20 x 12 cm)? 0.5 when it takes two, or 1 to 24 (1 when not given); parcels and cartons hold as many times more" },
     unitSec: { type: "number", minimum: 0, maximum: 5, description: "Seconds each further unit of a row adds to its visit (0.9, measured for loose pieces; about 4.3 for whole cases)" },
-    little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker saves little (5, or 5 % of the time to the finish, at most 15)" },
+    little: { type: "number", minimum: 0, maximum: 120, description: "Minutes below which one more picker or packer saves little (15)" },
     room: { type: ["string", "object"], description: 'Your own room instead of the dataset\'s warehouse, typed as the rooms tool\'s --now: "aisles=8 length=12 shelves=5 carry=24" (lengths in m, or 40ft; width=, per-shelf=, products= where products stand, carry= the shoe boxes one person carries on a trip), or an object { aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf, products, carry }' },
     products: { type: "integer", minimum: 1, maximum: 100000, description: "With room: how many different products you keep, if more than the file shows (they stand in between)" },
     // The shop's own list of where each product stands, read as rooms --where reads it (the rooms tool's own descriptions).
@@ -73,7 +73,8 @@ const PEOPLE = {
       let day;
       try { day = q.forDay(ask); } catch (e) { throw e instanceof RoomError ? roomSaid(e, input.lang) : e; } // a room that does not fit the building
       const deadline = q.deadlineOf(day, "first order");
-      let question = { lo, hi, seeds, packers, little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival };
+      let question = { lo, hi, seeds, packers, little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival,
+        climb: deadline === null && day.lastArrival <= 0 }; // every order there at the start and no deadline: the answer names crews and asks (crew.js climbOf)
       if (ask?.role === "busiest" && parts.length) { // the busiest day needs at least the normal day's crew: it starts there
         const next = secondQuestion(question, parts[0].decision);
         if (next.skip) { parts.push({ ask, day, decision: null, why: next.why }); continue; }
@@ -92,13 +93,15 @@ const PEOPLE = {
         ctx.onRound?.({ role: ask?.role ?? null, day: ask?.day ?? null, decision: { ...decide(question, seen), deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) } }); // the page shows the crews so far
       }
       const decision = decide(question, seen);
-      if (day.room && decision.shown !== null && decision.shown < hi) { // the slow case, at the crew and one picker more
-        const k = decision.packers ?? packers, crews = [decision.shown, decision.shown + 1], slow = [];
+      // The slow case, at the crew and one picker more: the answer's crew, or on a day that climbs the last crew named.
+      const slowAt = decision.mode === "climb" ? decision.climb?.named.at(-1) ?? null : decision.shown !== null ? { pickers: decision.shown, packers: decision.packers ?? packers } : null;
+      if (day.room && slowAt && slowAt.pickers < hi) {
+        const k = slowAt.packers ?? packers, crews = [slowAt.pickers, slowAt.pickers + 1], slow = [];
         const frozen = crews.flatMap((p) => seeds.map((seed) => freeze({ ...base, pickers: p, packers: k, seed, rules: { ...base.rules, companySec: COMPANY_SEC } }, baseDir)));
         ctx.onTrying?.(crews.flatMap((p) => seeds.map(() => ({ pickers: p, packers: k })))); // the page says what runs now, and counts on from the search
         const before = records.length, done = await runTrials(frozen, { ...ctx, onProgress: (n) => ctx.onProgress?.(before + n, before + frozen.length) });
         done.records.forEach((r, i) => { records.push(r); slow.push({ pickers: crews[Math.floor(i / seeds.length)], summary: summarize(r, day.arrivals, day.pairsOf) }); });
-        day.room.data.slow = slowChanges(question, decision, slow);
+        day.room.data.slow = slowChanges(question, { ...decision, shown: slowAt.pickers }, slow);
       }
       allRecords.push(...records);
       // The words' ctx as plain data beside the decision (said: the sentences about the file, sayLater.js), so a page can word the answer in another language without computing again.
@@ -125,14 +128,18 @@ const PEOPLE = {
     if (parts.length === 1) {
       // A file of several days answered on one day only, when the choice was the tool's (the user gave neither day nor which): one sentence says why.
       const { words, output } = parts[0], lead = { reason: q.plan.reason, days: q.split.days.length, day: parts[0].ask?.day ?? null, units: parts[0].ask?.units ?? null }, why = parts[0].ask ? dayWords(input.lang).lead(lead) : "";
-      if (why) { words.answer = `${why} ${words.answer}`; output.answer = words.answer; output.ctx.lead = lead; }
+      if (why) { // said after the answer's first sentences (crewWords render): the answer first
+        output.ctx.lead = lead;
+        const again = render(parts[0].decision, { ...output.ctx, file: (w) => q.fileSentences(w, parts[0].day, { noStart: true }) }, input.lang);
+        words.answer = again.answer; output.answer = words.answer;
+      }
       const answer = finish("people", input, output, allRecords, version);
       return { ...answer, text: text(words, input.lang) };
     }
     // Several days answered: one headline over them, then each day's answer (what the file says is said once).
     const withYear = q.split.days.length > 0 && q.split.days[0].day.slice(0, 4) !== q.split.days.at(-1).day.slice(0, 4);
     const topCtx = { hi, deadline: input.deadline === undefined ? null : typeof input.deadline === "number" ? `${input.deadline} min` : /^\d+(\.\d+)?$/.test(input.deadline) ? `${input.deadline} min` : input.deadline, withYear };
-    const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.decision, why: p.why })), topCtx, input.lang);
+    const top = headline(parts.map((p) => ({ role: p.ask.role, day: p.ask.day, units: p.ask.units, decision: p.output ? p.output.decision : p.decision, why: p.why })), topCtx, input.lang); // the decision as saved (with originClock), as the page words it again (answerWords.js)
     const said = dayWords(input.lang), title = (p) => said.title(p.ask.role, p.ask.day, withYear);
     // The list is the same on every day: how it was read is said once, under the headline, not again in each day.
     const read = parts.find((p) => p.output?.listRead)?.output.listRead ?? null, unread = ({ listRead: _, ...rest }) => rest;

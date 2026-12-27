@@ -11,7 +11,7 @@ const { TOOLS, call } = require("./lib/tools");
 const { check } = require("./lib/schema");
 const { checkText, quote } = require("./lib/checkWords");
 const { toolHelp } = require("./lib/toolHelp");
-const { peoplePage } = require("./lib/terminalPage");
+const { peoplePage, whyPage } = require("./lib/terminalPage");
 const store = require("./lib/store");
 // the command as the person started it: `npx <package>` from the package command (bin/cli.js), else the script of a checkout
 const CMD = process.env.WAREHOUSE_LAB_CMD || "node lab/cli.js";
@@ -262,9 +262,10 @@ async function main(argv) {
   const answer = await call(name, request, { baseDir, cmd: CMD, fileShown: plain ? quote(arg) : undefined, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
   // Text for a plain file (people and why write their own; check_orders in checkWords.js); JSON with --json, an --out ending in .json, or JSON input.
   const asJson = !plain || flags.json || /\.json$/i.test(flags.out ?? "");
-  // people: laid out for the window (terminalPage.js); its text field and --json are left as they are.
+  // people and why: laid out for the window (terminalPage.js); their text field and --json are left as they are.
   const screen = !flags.out && process.stdout.isTTY === true, width = screen ? process.stdout.columns || 80 : 80;
   const words = name === "people" && plain && !asJson ? peopleText(answer, { width, screen, all: flags.all })
+    : name === "why" && plain && !asJson ? whyPage(answer, { width, words: require("./lib/whyWords").words("en"), also: require("./lib/crewWords").words("en").also })
     : typeof answer.text === "string" ? answer.text : name === "check_orders" ? checkText(answer, { cmd: CMD, file: arg, columns: fields.columns, day: fields.day, which: fields.which }) : null;
   const text = asJson || words === null ? JSON.stringify(plain || flags.json ? { ...answer, versions: answer.versions ?? versionsNow() } : answer, null, 2) + "\n" : words;
   if (flags.out) { try { fs.writeFileSync(flags.out, text); } catch (e) { throw plainError(e, flags.out); } process.stderr.write(`The answer is in ${path.resolve(flags.out)}\n`); }

@@ -14,7 +14,7 @@
   yours: (n) => `Your room, with the ${n} products of your file. The drawing follows every number.`,
   unread: (why) => `Your file could not be read for the room (${why}); the room is drawn without it.`,
   addressNote: "The room in this page's address could not be read, so this is a guess instead.",
-  cannot: "Two blocks, an L-shape or packing at the side cannot be drawn here yet.",
+  cannot: "The form draws one block of shelves with packing in front of it.",
   steps: { room: "1. Your room", carry: "2. What people carry", answer: "3. What it holds" },
   colNow: "Yours", colThen: "Changed",
   unit: "Lengths in", metres: "metres", feet: "feet",
@@ -83,4 +83,9 @@
   counting: "Counting...",
   countFailed: (why) => `The count stopped with an error: ${why}`,
   people: "How many people does this room need?",
+  peopleThen: "How many people would the changed room need?",
+  // after both rooms were asked for the same file: their crews and finishes side by side
+  bothRooms: (now, then) => `Your room as it is: ${now}. As you would change it: ${then}.`,
+  crewAt: (n, k, at) => `${n} picker${n === 1 ? "" : "s"} and ${k} packer${k === 1 ? "" : "s"}, the last order packed at ${at}`,
+  crewNone: "no crew of up to 8 pickers finishes",
 });

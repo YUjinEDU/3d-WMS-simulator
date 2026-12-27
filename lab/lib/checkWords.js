@@ -3,7 +3,7 @@
 // what to type next. The tool's answer (lab/tools/run.js) stays the data; the Python client and the MCP server get that
 // and not this. The reader's own sentences (readingText, errors, warnings: orders.js, columns.js) are printed as given.
 const { questionOf } = require("./columns");
-const workdayWords = (d) => require("./crewWords").words("en").workday(d);
+const workdayWords = (d) => { const w = require("./crewWords").words("en"); return [w.workday(d), w.workdayDetail(d)].filter(Boolean).join(" "); };
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 // An argument as it is typed in Command Prompt, PowerShell and bash alike: in double quotes unless it is plain.
 const quote = (arg) => (/^[\w.\\/:=-]+$/.test(arg) ? arg : `"${arg}"`);

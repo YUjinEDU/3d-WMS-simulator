@@ -19,7 +19,15 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
 1. **Answer** (left column; top on a phone). A label says whose orders these are ("Example: one day of a shoe
    warehouse"). Small, above the headline: "Your file was read as: order number = …, product = …", with a closed
    "Read a column wrongly?" that opens the column form on what was read (order, product, size, quantity, time; a column
-   named there or by a button stays named for the next run). The answer in one sentence, large. One line: this is not your warehouse, so read the differences
+   named there or by a button stays named for the next run; over the example it says "The example's file was read as"). The answer in one sentence, large.
+   A web shop's export (times round the clock, `docs/design/workday.md`): under the answer's sentences about the day of
+   work, `times.js` (loaded with `times.words.<lang>.js` only for an answer that has a day of work) asks what people
+   assumed: "Work starts at" and "Same-day cutoff: orders placed until this time go out that day", filled with what was
+   assumed, and one button "Play it with these times" (`AskEngine.ask(file, { start, cutoff })`, as `people --start
+   --cutoff`). A wrong time is said beside its field and runs nothing; an empty field is left to people again. Given once,
+   the times stay for every later file and the room, as the deadline does. A working day's own times ask nothing; a file
+   without times has no day of work, so nothing either. The cutoff is asked for a file of one day too: people keeps its
+   orders placed after it as last evening's, waiting at the start. One line: this is not your warehouse, so read the differences
    between crew sizes, not the exact times. The sentence on what limits the finish. A dot per crew size 1 to 8: when
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
    dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say
@@ -29,6 +37,19 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What both days assume is said
    once; what differs (the day sentence) under the day's title. A table per day is under "About this answer". The day
    select and the buttons come after the charts and offer "a normal day and the busiest day" (chosen) and each day. At 1440x900 the headline, the first day's chart and the drop zone are in view.
+   **The answer to take along** (`take.js`, with `take.words.<lang>.js` and `take.css`, loaded once an answer with its numbers
+   is there, the example too; not while it runs, nor under a refusal or an error): one quiet line at the end of the answer,
+   "Copy as text" and "Print", for whoever has to show "do I need a fourth picker" to a boss or a partner. The text is the
+   page's own sentences, nothing new to translate: the label (the file's name, or the example's day), the day chosen of
+   several, the headline and the rest of its paragraph, each day's first sentence, the line on what limits the finish, the
+   room the answer was asked in (in step 2's words), the caution, the numbers as one line per crew ("Pickers: 3 · Packers: 2 ·
+   Last order packed: 12:24 · …", the table's own headers), everything assumed, and the page's title, tagline and address.
+   Left out: the reading line (it quotes the file's headers) and the problems (they can quote its rows); a one-day file's
+   date is not in the answer, so it is not in the text either. Where the browser does not let the page copy, the text is shown
+   selected for Ctrl+C. Print uses the browser's own window (no library): A4, light whatever the screen, the title, the
+   answer and its chart, the drawing of the room the answer was asked in (when the form still shows that room), the numbers
+   and what was assumed unfolded, the example's source; no form, buttons, day played through or 3D section. Nothing is sent:
+   the clipboard and the print window are the visitor's.
 2. **Your own orders** (right column; after the day played through on a phone). The heading and the line that the file is read on
    this computer and sent nowhere, the drop zone (also a button that opens the file picker), then what a file needs,
    an optional deadline and a "paste rows" box. Without the engine (`engine.js` not built or not loaded), the stand-in
@@ -70,8 +91,14 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    says "give unitSec (e.g. 4.3)"; the page leaves the hint out: `how` in `lab/lib/crewWords.js`).
 6. **And if you stay at 2 pickers?** Under the example only: the why answer for one picker fewer, with the deadline
    the answer's crew meets. The cause in one sentence, the rest, where the late orders' time went as a table.
-7. **Coming later**: "What if I move my shelves?" (the owner's third answer, chosen 2026-12-27): your room
-   beside the changed room on your own orders, said as designed, not built.
+7. **What if I move my shelves?** (the owner's third answer, chosen 2026-12-27): two sentences on what the form does
+   (your room beside the changed room on your own orders: whether everything fits, how far people walk, and its button
+   plays the day in your room) and a button "Try a change" that opens the form with "What if I change it?" open. The page
+   says what it does, not what it cannot do yet. Beside the changed room the form has "How many people would the changed
+   room need?" (on once the change differs and holds the file's products): the same file asked in the changed room, the
+   label adding ", as you would change it"; a later file is asked in the room as it is. Once both rooms were asked for the
+   same file, a line under that button names both ("Your room as it is: 3 pickers, the last order packed at 12:24. As you
+   would change it: ..."), and it goes as soon as either room is no longer the one asked (roomstep.js).
 8. **Watch the day in 3D**: a link to the 3D page.
 9. Footer: data credit (CC BY 4.0), licence, language switch also at the top.
 
@@ -146,14 +173,14 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 
 | Answer | Made how |
 |---|---|
-| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (14 trials; late: `--deadline 12:00`, its 13 trials all from the store). Made again after a row became one visit (2026-12-27) |
+| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (22 trials: 8+2 saves 12.8 min on its first try and 15.3 on the mean, so the chart's packers run on every seed and the chart is at 3 packers; late: `--deadline 12:00`, its trials all from the store). Made again after a row became one visit, and after "little" became 15 min (2026-12-27) |
 | `why` | `node lab/cli.js why src/ask/examples/footwear-2023-01-12.csv --pickers 2 --deadline 12:30 --jobs 1 --json` (6 trials) |
 | `refused`, `columns` | the command line's refusal of `examples/refused.csv` and `examples/columns.csv`, two hostile files; nothing simulated |
 | `days` | the example's answer, worded as if its file had held three days (one day of several) |
 | `week` | `node src/ask/make/footwear_csv.js week.csv 2023-01-09 … 2023-01-13`, then `node lab/cli.js people week.csv --jobs 1 --json` (`answers/cli/week.json`): five days of the dataset, a normal day (10 January, 2 pickers) and the busiest (12 January, 3) |
 | `twodays`, `skipped` | two made-up files of five days: 3 pickers on the normal day and 6 on the busiest; a normal day no crew finishes, so the busiest is not simulated |
 | `ask` | the reader's own question (`lab/lib/columns.js`) for a file whose transaction and basket columns could both be the order number; nothing simulated |
-| `deadline`, `impossible`, `atmost`, `unfinished`, `untrusted`, `stuck`, `partial` | `crew.js` `nextTrials`/`decide` and `crewWords.js` `render` on a made-up shift: the engine's own search and sentences, not a simulated day (field `synthetic`) |
+| `deadline`, `impossible`, `atmost`, `unfinished`, `untrusted`, `stuck`, `partial`, `climb` (every order there at the start and no deadline: the crews named, crew.js `climbOf`) | `crew.js` `nextTrials`/`decide` and `crewWords.js` `render` on a made-up shift: the engine's own search and sentences, not a simulated day (field `synthetic`) |
 
 The example file is one lab day of the public dataset written as an order file (`src/ask/make/footwear_csv.js`): 1,574
 of 1,613 pairs; the lines of 16 SKUs that have no pick place in the 3D warehouse are left out, or the tool would map every
@@ -188,8 +215,9 @@ once (4.4 MB) and posts it to each worker. Workers: one fewer than `navigator.ha
 
 **While it runs** `onProgress(done, partial)` gets `partial = { estimate: { rows, jobs, lowSec, highSec }, rounds }`.
 - **Before the first trial**, the page says how long it will take on this computer. The estimate comes from the rows and
-  the trials run at once: about 0.8 s + 1.9 ms per row per trial (measured in Node on one computer). There are about
-  14 trials in two rounds of 8 and 6, each round waiting for its longest trial (x 1.3). The range shown is half to
+  the trials run at once: about 0.8 s + 1.9 ms per row per trial (measured in Node on one computer). How many rounds and trials it counts on is
+  in `src/ask/engine/index.js` `estimate()`, each round waiting for its longest trial; not measured again since the example
+  became 22 trials. The range shown is half to
   twice that. `engine-timing.json` from CI puts a browser's real time beside it.
 - **The crews** come in round by round, as charts.
 - **Background tab:** Web Workers keep running in a hidden tab. A phone may pause the page while its screen is off,
@@ -264,7 +292,10 @@ Firefox on Windows use other system libraries and were not run; a day where two 
   30 orders of an unseen day as UTF-8, CP949 and xlsx must give one decision in Chrome's own decoders. A day the page has never seen (2023-01-16) is answered and timed, written to `engine-timing.json` (time to the
   first finished trial and to the answer, workers, memory with the workers through `measureUserAgentSpecificMemory`;
   the server sends COOP/COEP for it). Another unseen day is stopped after its first trial. The runner's times are not a
-  visitor's. `node scripts/e2e/ask.js --serve` only serves it, on `http://localhost:3042/ask/`.
+  visitor's. `node scripts/e2e/ask.js --serve` only serves it, on `http://localhost:3042/ask/`. Printed (print media, `Page.printToPDF`): the
+  example from a dark screen, in Korean, a late day and the answer in the visitor's room, each on one or two A4 pages, the
+  answer, chart and assumptions shown, the form, buttons, race and 3D section not, the room's drawing only for the room; the
+  PDFs are kept beside the pictures.
 
 ## Sentences that are bad on a page
 

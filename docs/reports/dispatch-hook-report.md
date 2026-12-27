@@ -226,7 +226,7 @@ Mutants, all killed:
 The two existing `test_inventory` mutants on `planWaveRoute`'s return still apply. The sim no longer calls
 `planWaveRoute`, but `test_inventory` calls it directly and checks stop coverage and waypoint positions.
 
-Not run (left for the coordinator at merge): the full mutation run and browser e2e.
+Not run (left for the maintainer at merge): the full mutation run and browser e2e.
 
 ## Notes and limits
 

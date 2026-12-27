@@ -100,11 +100,38 @@ else (async () => {
       fs.writeFileSync(path.join(dir, name + ".png"), Buffer.from(s.data, "base64"));
       shots++;
     };
+    // The answer to take along (take.js): the copied text holds the page's own sentences; printed (print media, the folds opened
+    // as the Print button and beforeprint do), the answer and its chart show and the form, the buttons, the day played through
+    // and the 3D section do not, on one or two A4 pages. The PDF is kept beside the pictures; whether its text can be searched
+    // is looked at there first (Chrome's PDF text is compressed).
+    const printed = async (name, { scheme = "light", room = false } = {}) => {
+      await waitFor("!!document.querySelector('#ask-answer .take') && !!window.AskTake", 30000);
+      const copy = JSON.parse(await ev("JSON.stringify({ text: AskTake.copyText(), head: document.getElementById('ask-head').textContent, rest: (document.querySelector('#ask-answer .rest') || {}).textContent || '', label: (document.querySelector('#ask-answer .label') || {}).textContent || '' })"));
+      const lines = copy.text.split("\n");
+      assert.ok(lines.includes(copy.head) && (!copy.rest || lines.includes(copy.rest)) && (!copy.label || lines.includes(copy.label)), `${name}: the copied text lacks the page's sentences: ${JSON.stringify(copy).slice(0, 600)}`);
+      await ev("AskTake.prepare(), true");
+      await send("Emulation.setEmulatedMedia", { media: "print", features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
+      const seen = JSON.parse(await ev(`JSON.stringify((() => { const shown = (q) => { const n = document.querySelector(q); return !!n && getComputedStyle(n).display !== "none" && n.getClientRects().length > 0; };
+        return { head: shown("#ask-head"), chart: shown("#ask-answer figure.chart"), assumed: shown("#ask-more .assumed li"), room: shown("#ask-answer .take-room svg"), form: shown(".yours"), take: shown(".take"), race: shown("#ask-race"), watch: shown(".watch"),
+          bg: getComputedStyle(document.body).backgroundColor }; })())`));
+      console.log(`ask page, printed ${name}: ${JSON.stringify(seen)}`);
+      assert.ok(seen.head && seen.chart && seen.assumed && !seen.form && !seen.take && !seen.race && !seen.watch && seen.room === room && /255, 255, 255/.test(seen.bg), `${name}: printed, the page shows ${JSON.stringify(seen)}`);
+      await shoot(name);
+      const pdf = Buffer.from((await send("Page.printToPDF", { preferCSSPageSize: true, printBackground: false })).data, "base64");
+      fs.writeFileSync(path.join(dir, name + ".pdf"), pdf);
+      const raw = pdf.toString("latin1"), counts = [...raw.matchAll(/\/Type\s*\/Pages\b[^>]*?\/Count\s+(\d+)|\/Count\s+(\d+)[^>]*?\/Type\s*\/Pages\b/g)].map((m) => +(m[1] || m[2]));
+      const pages = counts.length ? Math.max(...counts) : (raw.match(/\/Type\s*\/Page(?!s)\b/g) || []).length;
+      console.log(`ask page, printed ${name}: ${pages} A4 page(s), ${pdf.length} bytes`);
+      assert.ok(pages >= 1 && pages <= 2, `${name}: printed on ${pages} pages, not one or two`);
+      await send("Emulation.setEmulatedMedia", { media: "", features: [{ name: "prefers-color-scheme", value: scheme }, { name: "prefers-reduced-motion", value: "reduce" }] });
+      await ev("AskTake.restore(), true");
+    };
     // What every state must hold, in the browser. Layout faults are collected, so that every picture is still taken.
     const wrong = [];
     const sound = async (label) => {
       assert.equal(await ev("document.title === '1'"), false, `${label}: a hostile file name ran as code`);
-      assert.equal(await ev("document.querySelector('[onerror],[onload],script:not([src]),img,svg') === null"), true, `${label}: a hostile file name became an element`);
+      // The room form draws the room itself (room.js, createElementNS): an svg is right inside it and nowhere else.
+      assert.equal(await ev("![...document.querySelectorAll('[onerror],[onload],script:not([src]),img,svg')].some((n) => n.localName !== 'svg' || n.attributes.onload || n.attributes.onerror || !n.closest('#ask-room'))"), true, `${label}: a hostile file name became an element`);
       // Against the width we asked for: a phone zooms out when something is too wide, and innerWidth grows with it.
       const wide = await ev("Math.max(document.documentElement.scrollWidth, innerWidth)");
       if (wide > asked + 1) wrong.push(`${label}: ${wide} px wide on a screen of ${asked} px`);
@@ -152,6 +179,11 @@ else (async () => {
       console.log(`ask page, several days, 1440x900 ${lang}: headline ${at.head.top}-${at.head.bottom}, first chart ${at.chart.top}-${at.chart.bottom}, second chart ends ${second}, drop zone ${at.drop.top}-${at.drop.bottom} px`);
       assert.ok(second > 0, `several days ${lang}: not two charts`);
       for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `several days, 1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
+    }
+    // Printed: the example (from a dark screen: the paper is light), in Korean, and a late day.
+    for (const [query, name, scheme] of [["?lang=en", "print-example-en", "dark"], ["?lang=ko", "print-example-ko", "light"], ["?state=late&lang=en", "print-late-en", "light"]]) {
+      await open(query, 1440, scheme);
+      await printed(name, { scheme });
     }
     // The day played through: three rooms under one clock, each ending at its own finish; one moment of the day by the
     // slider, the last picture with reduced motion, and without it the clock runs by itself once the rooms are in view.
@@ -302,6 +334,28 @@ else (async () => {
       note: "the runner's time, not a visitor's: CI cores, load and headless Chrome; memory read after the answer, not the peak" };
     fs.writeFileSync(path.join(dir, "engine-timing.json"), JSON.stringify(report, null, 1));
     console.log("ask page engine: " + JSON.stringify(report));
+    // A web shop's export, times round the clock: the answer asks the day of work it assumed under its sentences; the times
+    // written play the day again; emptied, people assumes them again (and later files are played without them).
+    const TIMES = require("../../src/ask/times.words.en.js"), setTimes = (start, cutoff) => ev(`(() => { document.getElementById("ask-start").value = ${JSON.stringify(start)}; document.getElementById("ask-cutoff").value = ${JSON.stringify(cutoff)};
+      [...document.querySelectorAll("#ask-times button")].find((b) => b.textContent === ${JSON.stringify(TIMES.timesRun)}).click(); return true; })()`);
+    await fresh();
+    await choose(path.join(ROOT, "lab/samples/people/webshop.csv"));
+    await waitFor(done, 240000);
+    await waitFor("!!document.getElementById('ask-start')", 20000);
+    const shopDay = JSON.parse(await ev("JSON.stringify({ start: document.getElementById('ask-start').value, cutoff: document.getElementById('ask-cutoff').value, assumed: window.__answer.workday.assumed })"));
+    assert.ok(shopDay.start === "08:00" && shopDay.cutoff === "08:00" && shopDay.assumed.start && shopDay.assumed.cutoff, `a web shop's file: the day of work not asked as assumed (${JSON.stringify(shopDay)})`);
+    await ev("document.getElementById('ask-times').scrollIntoView(), true");
+    await shoot("times-en-1440-light");
+    await fresh();
+    await setTimes("07:00", "14:00");
+    await waitFor(done, 240000);
+    const given = JSON.parse(await ev("JSON.stringify(window.__answer.workday)"));
+    assert.ok(given.start === "07:00" && given.cutoff === "14:00" && !given.assumed.start && !given.assumed.cutoff, `a web shop's file: the times given were not played (${JSON.stringify(given)})`);
+    console.log(`ask page engine: a web shop's day of work asked and played with 07:00 and 14:00: ${await ev("document.getElementById('ask-head').textContent")}`);
+    await fresh();
+    await setTimes("", "");
+    await waitFor(done, 240000);
+    assert.ok(await ev("window.__answer.workday.assumed.start === true"), "a web shop's file: emptied, the start is not assumed again");
     // Three forms of the same rows give one answer in Chrome.
     const small = {};
     for (const name of ["small.csv", "작은.csv", "small.xlsx"]) {
@@ -325,8 +379,12 @@ else (async () => {
     const inRoom = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, caution: document.querySelector('.answer .caution').textContent, room: !!(window.__answer && window.__answer.ctx && window.__answer.ctx.room), head: document.getElementById('ask-head').textContent, watch: document.getElementById('ask-watch-room').textContent, said: (window.__answer && window.__answer.words.en.assumptions || []).find((a) => a.startsWith('The room: ')) || null })"));
     assert.ok(inRoom.room && inRoom.label === ROOM_WORDS.roomLabel("small.xlsx") && inRoom.caution === ROOM_WORDS.cautionRoom && inRoom.watch === ROOM_WORDS.watchRoom && inRoom.said, `the people button: not an answer in the room (${JSON.stringify(inRoom)})`);
     console.log(`ask page engine: in the visitor's room: ${inRoom.head} ${inRoom.said}`);
+    // "the answer" stands only beside the sentence's own time (a chart of other packers marks no row)
+    const marked = await ev("(() => { const v = document.querySelector('#ask-answer .crow.chosen .cval'); return v ? v.firstChild.textContent.trim() : null; })()");
+    assert.ok(marked === null || inRoom.head.includes(marked), `the room's chart marks ${marked} as the answer, the sentence says: ${inRoom.head}`);
     await ev("document.getElementById('ask-answer').scrollIntoView(), true");
     await shoot("room-answer-en-1440-light");
+    await printed("print-room-en", { room: true });
     // The race of the room's day: left out when only one crew could run (a file of few orders), so it is shot only if it came.
     if (/^\d pickers? /.test(inRoom.head)) {
       await waitFor("!document.querySelector('#ask-race .race.preparing')", 240000);
@@ -336,6 +394,23 @@ else (async () => {
       } else console.log("ask page engine: the room's day has no race (one crew only), and the page says nothing of it");
       assert.ok(await ev("!document.querySelector('#ask-race .race:not([data-ready])')"), "the room's race: something half-made in its place");
     }
+    // The changed room: "What if" open, a ready change, its people button asks the same file in it; the label says so, and
+    // the line under the button names both rooms' crews and finishes.
+    await ev("(() => { const t = document.querySelector('#ask-room .rm-whatif'); if (t.getAttribute('aria-expanded') !== 'true') t.click(); return true; })()");
+    await ev("(() => { const b = [...document.querySelectorAll('#ask-room .rm-ready')].find((x) => !x.disabled); if (b) b.click(); return !!b; })()");
+    await waitFor("!document.querySelector('#ask-room .rm-people-then').disabled", 10000);
+    await fresh();
+    await ev("document.querySelector('#ask-room .rm-people-then').click(), true");
+    await waitFor(done, 240000);
+    await waitFor("document.querySelector('#ask-room .rm-both').textContent !== ''", 10000);
+    const both = JSON.parse(await ev("JSON.stringify({ head: document.getElementById('ask-head').textContent, label: document.querySelector('.answer .label').textContent, both: document.querySelector('#ask-room .rm-both').textContent })"));
+    assert.ok(both.label === ROOM_WORDS.roomLabel("small.xlsx") + ROOM_WORDS.changedRoom && /^Your room as it is: .+\. As you would change it: .+\.$/.test(both.both), `the changed room's answer: ${JSON.stringify(both)}`);
+    // the changed room's crew is the one its headline names, with its finish (a chart row at other packers once said "no crew")
+    const thenCrew = both.both.split("As you would change it: ")[1], named = /^(\d+ pickers?) and \d+ packers?, the last order packed at \d\d:\d\d\.$/.exec(thenCrew);
+    assert.ok(/^No crew/.test(both.head) || (named && both.head.includes(named[1])), `the changed room's crew is not the headline's: ${JSON.stringify(both)}`);
+    console.log(`ask page engine: both rooms: ${both.both}`);
+    await ev("document.querySelector('#ask-room .rm-people-then').scrollIntoView({ block: 'center' }), true");
+    await shoot("room-both-en-1440-light");
     // Stop while it runs: another unseen day, stopped after its first trial. The room above was the form's guess, pressed
     // but never changed: not the visitor's, so this file is asked in the example's warehouse and the form guesses again.
     await fresh();
@@ -361,7 +436,7 @@ else (async () => {
     await waitFor("!document.querySelector('#ask-room .rm-people').disabled && document.querySelector('#ask-room .rm-makeroom').hidden", 10000);
     // A hostile refused file chosen by hand.
     await choose("refused.csv");
-    await waitFor("document.getElementById('ask-head').textContent === 'This file cannot be used yet'", 10000);
+    await waitFor(`document.getElementById('ask-head').textContent === ${JSON.stringify(ROOM_WORDS.refusedHead)}`, 10000);
     await sound("refused, chosen");
     console.log(`ask page: ${shots} screenshots in ${dir}; keyboard reached ${reached.size} controls; all checks passed`);
   } finally {

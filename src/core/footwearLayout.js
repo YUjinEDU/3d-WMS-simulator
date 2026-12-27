@@ -17,6 +17,8 @@ const FILES = {
   base: "footwear-base.json",
   cad: "cad_layout.json",
   waves: "waves.json",
+  // the first day of waves.json only (firstDay): what the welcome plays, 21 kB where the whole file is 2.4 MB (docs/design/static-site.md, "First sight of the 3D page")
+  wavesFirst: "waves-first.json",
   strategy: (name) => `footwear-${name}.json`,
   // read by src/core/session/comparison.worker.js as name + ".json"
   worker: ["footwear", "cad_layout", "waves"],
@@ -68,6 +70,14 @@ function splitFootwear(footwear) {
   return { base, strategies };
 }
 
+// Build time: waves.json -> the same file with the waves of its first day only (the sim plays the waves in order; skus, demand and the rest are whole).
+// The welcome plays that day and stops where the day ends; a warehouse opened by name has the whole file.
+function firstDay(all) {
+  const day = String(((all.waves || [])[0] || [])[1] || "").slice(0, 10), waves = [];
+  for (const wave of all.waves || []) { if (String(wave[1]).slice(0, 10) !== day) break; waves.push(wave); }
+  return { ...all, waves };
+}
+
 // What a page holds after fetching the base file and one strategy file: footwearLayout() reads nothing else.
 const joinFootwear = (base, name, strategy) => ({ ...base, strategies: { [name]: strategy } });
 
@@ -83,4 +93,4 @@ async function loadFootwearLayout(depotId, getJson) {
   return footwearLayout(joinFootwear(base, name, strategy), cad, depotId);
 }
 
-module.exports = { PREFIX, STRATEGIES, FILES, depotIds, strategyOf, footwearLayout, splitFootwear, joinFootwear, loadFootwearLayout };
+module.exports = { PREFIX, STRATEGIES, FILES, depotIds, strategyOf, footwearLayout, splitFootwear, joinFootwear, firstDay, loadFootwearLayout };

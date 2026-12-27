@@ -296,8 +296,10 @@ function render(d, ctx = {}, lang = "en") {
   // The day of work, in people's own sentence (crewWords.js), when it is not the calendar day (docs/design/workday.md).
   const wd = d.workday;
   if (wd && (wd.roundTheClock || wd.cutoff !== null)) {
-    const said = require("./crewWords").words(lang).workday({ start: wd.start === null ? null : hhmm(wd.start), cutoff: wd.cutoff === null ? null : wd.cutoff === 1440 ? "24:00" : hhmm(wd.cutoff),
-      assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: wd.nightPct, carried: d.oneDay ? wd.late : 0, orders: d.oneDay ? wd.firstDayOrders : 0, oneDay: d.oneDay });
+    const cw = require("./crewWords").words(lang), day = { start: wd.start === null ? null : hhmm(wd.start), cutoff: wd.cutoff === null ? null : wd.cutoff === 1440 ? "24:00" : hhmm(wd.cutoff),
+      assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: wd.nightPct, carried: d.oneDay ? wd.late : 0, orders: d.oneDay ? wd.firstDayOrders : 0, oneDay: d.oneDay };
+    // Both of people's sentences: round the clock (people's last), and how the day was cut (an assumption there): no crew sentence here to hold the times.
+    const said = [cw.workday(day), cw.workdayDetail(day)].filter(Boolean).join(" ");
     if (said) (wd.assumed.start || wd.assumed.cutoff ? limit : assumptions).push(said);
   }
   for (const n of [...d.now.notes, ...(d.then?.notes ?? [])]) if (w.note[n.code]) assumptions.push(w.note[n.code](w, n, unit));

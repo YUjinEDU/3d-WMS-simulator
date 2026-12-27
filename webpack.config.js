@@ -2,7 +2,7 @@ const { join, relative, resolve } = require("path");
 const { execFileSync } = require("child_process");
 const webpack = require("webpack");
 const CopyPlugin = require("copy-webpack-plugin");
-const { STRATEGIES, FILES, splitFootwear } = require("./src/core/footwearLayout");
+const { STRATEGIES, FILES, splitFootwear, firstDay } = require("./src/core/footwearLayout");
 
 // Stamped into the bundle and shown in the page footer (src/app.js), so a screenshot says which build it is.
 function buildInfo() {
@@ -77,6 +77,8 @@ const splitFiles = [
   { to: FILES.base, pick: (parts) => parts.base },
   ...STRATEGIES.map((name) => ({ to: FILES.strategy(name), pick: (parts) => parts.strategies[name] })),
 ].map(({ to, pick }) => ({ from: "data/footwear.json", to, transform: (content) => JSON.stringify(pick(splitFootwear(JSON.parse(content)))) }));
+// the welcome plays one day: waves.json cut to its first day (21 kB, not 2.4 MB), see firstDay()
+splitFiles.push({ from: "data/waves.json", to: FILES.wavesFirst, noErrorOnMissing: true, transform: (content) => JSON.stringify(firstDay(JSON.parse(content))) });
 
 // `--env package` builds dist-package/, the web part of the npm package (docs/design/package.md): the same page, without the three
 // whole data files (the server of the package sends them from data/, which the package holds anyway) and with the fonts the page can

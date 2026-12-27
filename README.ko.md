@@ -1,6 +1,15 @@
 <h1 align="center">warehouse-whatif</h1>
 
-<p align="center"><b>내 주문 파일만 넣으면, 사람을 더 뽑거나 선반을 옮기기 전에 결과를 미리 보여줍니다.</b></p>
+<p align="center">
+  <a href="https://github.com/YUjinEDU/3d-WMS-simulator/actions/workflows/warehouse.yml?query=branch%3Amain"><img src="https://github.com/YUjinEDU/3d-WMS-simulator/actions/workflows/warehouse.yml/badge.svg?branch=main" alt="main의 검사 결과" height="20"></a>
+  <a href="LICENSE"><img src="docs/img/readme/badge-mit.svg" alt="라이선스: MIT" height="20"></a>
+</p>
+
+<p align="center"><b>주문 파일을 넣고 우리 창고를 그려 보세요. 사람을 더 뽑거나 선반을 옮기기 전에, 그 하루가 어떻게 흘러가는지 먼저 보여 줍니다.</b></p>
+
+<!-- published: 페이지가 이 주소에서 답하면, 이렇게 표시한 두 블록(여기와 "내 주문으로 해 보기" 맨 위)의 주석을 풉니다.
+<h3 align="center"><a href="https://yujinedu.github.io/3d-WMS-simulator/?lang=ko">브라우저에서 바로 열기</a></h3>
+published -->
 
 <p align="center">
   <a href="#내-주문으로-해-보기">해 보기</a> ·
@@ -12,51 +21,77 @@
 
 <!-- Film: npm run film:race, drawn from the engine's own runs of the example day; its numbers are in docs/img/film/race.json. -->
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/film/race-dark-ko.png">
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/film/race-phone-dark-ko.webp">
-  <source media="(max-width: 600px)" srcset="docs/img/film/race-phone-light-ko.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-ko.webp">
   <img src="docs/img/film/race-light-ko.webp" alt="같은 주문 208건을 피커 2명, 3명, 4명이 나란히 처리한다. 2명은 13:41, 3명은 12:22, 4명은 12:18에 끝난다. 피커 3명, 포장 인원 2명이면 충분하다" width="100%">
 </picture>
 
 ### 세 번째 사람은 79분을 줄여 줍니다. 네 번째는 4분입니다.
 
-실제 신발 창고의 하루, 주문 208건을 사람 한 명 한 명까지 움직여 본 결과입니다. **우리 창고**에서는 몇 번째 사람까지
-뽑을 만할까요? 하루치 주문을 넣으면 1~2분 만에, 내 컴퓨터 안에서 알려 줍니다.
+실제 신발 창고의 하루, 주문 208건을 피커 2명, 3명, 4명으로 사람 한 명 한 명까지 움직여 본 결과입니다. **우리 창고**에서는
+몇 번째 사람까지 뽑을 만할까요? 하루치 주문과 창고 크기를 넣으면 1~2분 만에, 내 컴퓨터 안에서 알려 줍니다.
 
 <sub>영상은 세 번 돌린 것 중 한 번입니다. 세 번의 평균으로는 피커 3명과 포장 인원 2명이 12:24(12:17~12:32)에 끝내고, 네 번째 피커는 5분을 줄입니다. <a href="src/ask/answers/example.json">전체 답</a></sub>
 
-## 파일을 놓으면 답이 나옵니다
+## 내 주문, 우리 창고
 
-<!-- 영상: CI 아티팩트 "ask-film"(npm run test:ask:film). 화면이 바뀌면 다시 찍습니다. -->
-<img src="docs/img/readme/ask-ko.gif" alt="주문 파일을 화면에 놓으면 인원별 결과가 차례로 나타나고, 피커와 포장 인원이 몇 명이면 충분한지 답이 나온다" width="100%">
+<!-- 그림: CI 아티팩트 "ask-page-screenshots"(room/candles-1440-*.png)에서 잘라냄. 화면 영상(npm run film:page)이 확정되면 이 자리에 들어갑니다. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/room-dark.webp">
+  <img src="docs/img/readme/room-light.webp" alt="'우리 창고' 양식: 차고 안의 3.6 m 통로 4개와 선반 3단, 그리고 파일의 실제 피킹 한 바퀴를 그 안에 그린 평면도" width="100%">
+</picture>
 
-<sub>이 화면이 처음 보는 날의 주문입니다. 시간을 줄여 보여 드립니다. 실제로는 37초 걸렸고 영상에서는 6초입니다.</sub>
+쇼핑몰이나 WMS에서 내려받은 CSV, 엑셀 파일을 화면에 놓고 창고를 알려 주세요. 통로 수, 통로 길이와 폭, 선반 단수, 그리고
+한 사람이 한 번에 들고 다니는 것(바구니, 토트, 카트)이면 됩니다. 숫자를 바꿀 때마다 그림이 따라 바뀌고, 답도 그 창고에 맞춰 나옵니다.
+**파일은 내 컴퓨터 밖으로 나가지 않습니다.** 계산이 브라우저 탭 안에서 모두 끝나기 때문에 서버도, 회원 가입도 없습니다.
 
-쇼핑몰이나 WMS에서 내려받은 CSV, 엑셀 파일이면 됩니다. **파일은 내 컴퓨터 밖으로 나가지 않습니다.** 계산이 브라우저 탭
-안에서 모두 끝나기 때문에 서버도, 회원 가입도 없습니다.
+**무엇을 재나:** 숫자 일곱 개입니다. 줄자나 걸음으로 10분이면 됩니다. [내 창고 넣기](docs/your-warehouse.ko.md)
 
-## 엑셀로는 안 보이는 것
+<sub>그림 속 양초 가게는 지어낸 가게입니다. 크리스마스를 앞둔 닷새 동안 하루 주문 158~236건, 상품 65가지입니다. 파일은 <code>node src/ask/make/candles_csv.js candles.csv</code>로 만들 수 있습니다.</sub>
 
-<img src="docs/img/readme/wait.webp" alt="카트를 끄는 피커 두 명이 같은 통로에 들어가려 하고, 뒤에 온 사람은 앞사람이 나올 때까지 밖에서 기다린다" width="100%">
+## 이런 질문에 답합니다
 
-엑셀은 거리와 시간을 더할 수 있습니다. 하지만 좁은 통로에 두 사람이 동시에 들어가려는 순간, 11:30에 한꺼번에 들어오는
-주문 49건, 하필 그 직전에 쉬러 간 사람은 보지 못합니다. 여기서는 피커 한 명 한 명이 걷고, 기다리고, 집고, 포장대까지
-가져오는 과정을 하루 내내 따라갑니다.
+### 몇 명이 필요한가?
 
-| 이렇게 물으면 | 예시 하루에 대한 답 | |
-|---|---|---|
-| **몇 명이 필요한가?** | *피커 3명과 포장 인원 2명이면 충분합니다. 마지막 주문은 12:24에 포장됩니다.* | 됩니다 |
-| **주문이 왜 늦나?** | *2명이면 늦는 주문은 시간의 91 %를 피커를 기다리는 데 씁니다. 3명이면 늦던 주문 191건 중 185건이 제때 나갑니다.* | 됩니다 |
-| **선반을 옮기면?** | 지금 창고와 바꾼 창고를 내 주문으로 나란히 비교합니다. | [만드는 중](docs/design/two-rooms.md) |
+*"피커 3명과 포장 인원 2명이면 충분합니다. 마지막 주문은 12:24에 포장됩니다."* 양초 가게 차고에서 택배 차가 16:00에
+온다면, 평소에는 피커 1명과 포장 인원 1명, 가장 바쁜 날에는 2명씩이면 됩니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/answer-dark-ko.webp">
+  <img src="docs/img/readme/answer-light-ko.webp" alt="답 카드: 피커 3명과 포장 인원 2명이면 충분하고, 피커 1~8명일 때 마지막 주문이 언제 포장되는지">
+</picture>
+
+### 주문이 왜 늦나?
+
+피커 2명으로 모든 주문을 12:30까지 내보내려 하면, 늦는 주문은 시간의 93 %를 <em>빈 피커를 기다리며</em> 보냅니다. 한 명을
+더 두면 늦던 주문이 모두 제때 나갑니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/why-dark-ko.webp">
+  <img src="docs/img/readme/why-light-ko.webp" alt="늦은 주문의 시간이 간 곳: 빈 피커를 기다림 2시간 23분, 93 %; 걷기 4 %; 피킹 2 %; 포장 1 %">
+</picture>
+
+### 선반을 옮기면?
+
+<em>바꾸면 어떻게 될까?</em>를 누르면 바꾼 창고가 지금 창고 옆에 나란히 그려지고, 내 주문으로 둘을 비교합니다. 차고에 상품이
+아무렇게나 놓여 있다면, 잘 팔리는 상품을 포장대 옆 통로로 옮기기만 해도 걷는 시간이 하루 46분에서 24분으로 절반쯤 줄어듭니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark.webp">
+  <img src="docs/img/readme/whatif-light.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림">
+</picture>
 
 ## 내 주문으로 해 보기
 
+<!-- published
+**설치 없이:** <https://yujinedu.github.io/3d-WMS-simulator/?lang=ko>를 열고 파일을 놓으세요. 브라우저 탭 안에서 돌아가고, 파일은 내 컴퓨터 밖으로 나가지 않습니다.
+
+**내 컴퓨터에서 명령줄로도** 같은 엔진을 쓸 수 있습니다.
+published -->
 [Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 윈도우에서는 시작을 누르고
 `cmd`를 입력해 명령 프롬프트를 엽니다.
 
 ```bash
-git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
+git clone --depth 1 https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
 node lab/cli.js people orders.csv
 ```
@@ -65,7 +100,9 @@ node lab/cli.js people orders.csv
 [예시 하루](src/ask/examples/footwear-2023-01-12.csv)로 해 볼 수 있습니다:
 `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv`. 이 명령은 따로 설치할 것이 없습니다.
 
-**브라우저에서** 영상 속 화면과 3D 창고를 보려면:
+**우리 창고로:** `node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=3 carry=24" --deadline 16:00`
+
+**브라우저에서** 그림 속 화면과 3D 창고를 보려면:
 
 ```bash
 npm ci
@@ -82,14 +119,12 @@ npm start
   엑셀에서 저장한 CSV(CP949)도 그대로 읽습니다. 카페24, 네이버 스마트스토어, 쿠팡, Shopify, Amazon, eBay, Odoo의 열 이름은 알아봅니다.
   모르는 이름이면 어느 열을 못 찾았는지 말하고 멈춥니다. 그때 그 열의 머리글만 `order_id`, `sku`, `qty`, `order_time`으로 바꾸세요.
 - **파일을 어떻게 읽었는지만 보기:** `node lab/cli.js check_orders orders.csv`
-- **신발 상자 하나에 6개쯤 들어가는 상품을 16:00까지 모두 포장하려면:** `node lab/cli.js people orders.csv --deadline 16:00 --perShoeBox 6`
 - **2명일 때 왜 늦고, 무엇이 도움이 되나:** `node lab/cli.js why orders.csv --pickers 2 --deadline 16:00`
+- **창고를 바꾸면 덜 걷나:** `node lab/cli.js rooms orders.csv --now "aisles=8 length=12 shelves=5" --then aisles=9`
 
 </details>
 
-<!-- 페이지를 공개하고 패키지를 npm에 올리면 이 블록의 주석을 풀고, 실제 주소를 넣고, 이 절 맨 위로 옮기세요.
-**설치 없이:** https://<owner>.github.io/<repository>/ 를 열고 파일을 놓으세요. Node 20 이상이 있으면 이렇게도 됩니다.
-
+<!-- 패키지를 npm에 올리면(아직 정하지 않음) 덧붙이세요.
 ```bash
 npx warehouse-whatif people orders.csv
 npx warehouse-whatif
@@ -98,30 +133,13 @@ npx warehouse-whatif
 
 ## 창고 안을 걸어 보기
 
-답은 공식이 아니라 이 시뮬레이터에서 나옵니다. 열어서 피커 한 명을 따라가거나, 위에서 내려다보거나, 하루를 빨리 감아
-보세요. 공개 데이터셋에 있는 신발 창고로, 선반 배치와 상품과 주문이 실제 기록입니다.
+답은 공식이 아니라 시뮬레이터에서 나옵니다. 열면 하루가 이미 돌아가고 있습니다. 피커 한 명을 따라가거나, 위에서
+내려다보거나, 하루를 빨리 감아 보세요. 공개 데이터셋에 있는 신발 창고로, 선반 배치와 상품과 주문이 실제 기록입니다.
 
-<!-- 그림: CI 아티팩트 "appearance"(words/en-1440-scene.png)에서 3D 화면만 잘라냄. -->
-<img src="docs/img/readme/hall.jpg" alt="지붕을 걷어 낸 신발 창고: 선반, 포장대, 팔레트, 출고 도어와 야드" width="100%">
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/img/readme/corner.webp" alt="카트를 끌고 통로로 들어가는 피커를 뒤에서 따라가는 화면" width="100%"></td>
-    <td width="50%"><img src="docs/img/readme/packing.webp" alt="작업자와 카트가 모인 포장대" width="100%"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>피커 따라가기:</b> 모퉁이를 돌아 통로로</td>
-    <td align="center"><b>포장대:</b> 한꺼번에 돌아오면 밀립니다</td>
-  </tr>
-  <tr>
-    <td><img src="docs/img/readme/scan.webp" alt="선반에서 상자를 꺼내 스캔하고 카트에 싣는 피커" width="100%"></td>
-    <td><img src="docs/img/readme/dock.webp" alt="지게차와 출고 도어" width="100%"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>집고, 찍고, 담기:</b> 피킹 한 번 한 번을 그대로</td>
-    <td align="center"><b>지게차와 도크:</b> 포장된 상자가 나가는 곳</td>
-  </tr>
-</table>
+<!-- 영상: CI 작업 film-3d(docs/img/film/3d-picker.*). -->
+<picture>
+  <img src="docs/img/film/3d-picker.webp" alt="신발 창고에서 카트를 끄는 피커를 따라가며, 선반에서 상자를 꺼내는 모습" width="100%">
+</picture>
 
 조작법과 3분 영상: [시작하기](docs/start-ko.md) · [현장 동작](docs/field-ko.md) · [docs/simulator.md](docs/simulator.md)
 
@@ -129,14 +147,21 @@ npx warehouse-whatif
 
 나중에 아시는 것보다 먼저 말씀드리는 편이 낫습니다.
 
-- **아직 내 창고가 아닙니다.** 주문은 위의 신발 창고에서 돌아갑니다. 통로 폭 1.47 m, 피커와 포장 인원은 각각 1~8명입니다.
-  인원별 차이를 비교하는 데 쓰고, 시각 자체를 예측으로 믿지는 마세요.
-- **실제 피킹 200만 건과 맞춰 봤습니다.** 한 사람의 작업 속도는 맞습니다. 같은 통로에 동료가 있을 때는 여기서 7초를 잃는데
-  실제로는 2초였습니다. 혼잡은 좁은 통로에서의 최악의 경우로 읽어 주세요. [어떻게 확인했나](docs/data/model-check.md)
+- **그린 창고이지, 우리 건물 그대로는 아닙니다.** 통로와 선반, 들고 다니는 것은 알려 주신 대로지만 벽과 문, 재고와 보충은
+  들어 있지 않습니다. 인원끼리 비교하는 데 쓰고, 시각은 예측이 아니라 가늠으로 읽어 주세요.
+- **혼잡은 내가 그린 창고에서는 가장 좋은 경우, 신발 창고에서는 가장 나쁜 경우입니다.** 그린 창고에서는 사람끼리 자유롭게
+  비켜 지나가고, 누구도 누구를 기다리지 않습니다. 통로에 사람 한 명이나 카트 한 대만 들어갈 수 있다면 답이 실제보다 좋게
+  나온 것이니, 사람이 더 필요할 수 있습니다. 예시의 신발 창고에서는 카트 두 대가 서로 비켜 가지 못하고, 사람끼리 마주칠
+  때 잃는 시간도 실제 기록(아래)보다 큽니다. 거기서는 좁은 통로의 가장 나쁜 경우로 읽어 주세요.
+- **작업 속도는 실제 창고 수준입니다.** 선반에서 집는 피킹은 한 시간에 주문 라인 50~100개가 보통입니다. 여기 피커는
+  토트를 들면 약 72라인, 카트를 끌면 약 117라인을 집습니다. [측정 자료](docs/data/pick-rates.md)
+- **실제 피킹 200만 건과 맞춰 봤습니다.** 만들 때 한 번도 쓰지 않은 다른 창고의 기록입니다(129일, 하루 피커 80명쯤). 한
+  사람의 속도는 맞고, 같은 통로에 동료가 있을 때 잃는 시간은 그곳이 피킹 한 번에 2초, 여기가 7초였습니다.
+  [어떻게 확인했나](docs/data/model-check.md)
 - **상품 크기에 따라 답이 절반이 되기도 합니다.** 어느 [선물 가게](docs/data/public-datasets.md)의 하루는 신발 상자 하나에 상품이 1개 들어가면 피커 6명,
   4개 들어가면 3명이었습니다. `--perShoeBox`로 알려 주세요. [무엇이 답을 바꾸나](docs/design/people-review.md)
-- **파일을 잘못 읽을 수 있습니다.** 실제 프로그램의 열 이름에 저희가 지어낸 행을 붙인 처음 보는 파일 57개 가운데 27개는 바로 맞게 읽고,
-  21개는 맞는 질문을 되묻고, 6개는 거절하고, 3개는 아무 말 없이 잘못 읽었습니다(지금은 고쳤습니다). 답 첫 줄에 어느 열을 읽었는지 나오니 꼭 확인하세요.
+- **파일을 잘못 읽을 수 있습니다.** 처음 보는 파일 57개 가운데 27개는 바로 맞게 읽고, 21개는 맞는 질문을 되묻고, 6개는
+  거절하고, 3개는 아무 말 없이 잘못 읽었습니다(지금은 고쳤습니다). 답 첫 줄에 어느 열을 읽었는지 나오니 꼭 확인하세요.
 
 알려 주지 않은 값은 모두 답 옆에 적어 둡니다. 알려진 한계 전체: [docs/product.md](docs/product.md#known-gaps-in-the-model)
 
@@ -148,7 +173,7 @@ print(Lab().people("orders.csv", deadline="16:00")["text"])
 ```
 
 ```bash
-claude mcp add warehouse-lab -- node lab/cli.js mcp    # AI 에이전트에게 같은 도구 20개를
+claude mcp add warehouse-lab -- node lab/cli.js mcp    # AI 에이전트에게 같은 도구 21개를
 ```
 
 - **엔진 하나**를 화면, 명령줄, Python, MCP가 함께 씁니다. 실행할 때 필요한 외부 패키지가 없는 자바스크립트입니다. [구조](docs/architecture.md)
@@ -163,3 +188,7 @@ claude mcp add warehouse-lab -- node lab/cli.js mcp    # AI 에이전트에게 �
 Warehouse of a Footwear Manufacturing Company* (Version 1), Mendeley Data, https://doi.org/10.17632/pf2w725pw3.1 에서
 가져와 변환하고 줄인 것으로, 라이선스는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)입니다. 재고 수량은
 합성한 값입니다. 함께 배포하는 외부 구성요소와 이 프로젝트의 출발점은 [NOTICE.md](NOTICE.md)에 있습니다.
+
+<!-- 위의 숫자는 모두 node scripts/readme_numbers.js 가 만드는 명령과 함께 보여 줍니다(--run 이면 차고도 돌림).
+     그림: docs/img/readme/{answer,why,room,whatif}-*.webp 는 CI 아티팩트 ask-page-screenshots 에서 잘라낸 것.
+     GitHub에서 보이는 모습 확인: npm run test:readme:screen(CI 아티팩트 readme-screenshots). -->

@@ -16,6 +16,9 @@ const { normalize } = require("./scenario");
 const { validate, normalizeDay, checkpoint } = require("./recording");
 
 const FORMAT = "warehouse-day/1", KEY = "warehouse-day", RUN = "warehouse-run/1";
+// A moment the day is shown from (the third answer, "Why are we late?"): the tick, what is looked at there (the start, where pickers are waited for; the packing benches; an aisle) and
+// the deadline the late orders missed (minutes after minute 0). A payload without one is played from its first tick.
+const MOMENT_KINDS = ["start", "packing", "aisle"];
 const TICKS_PER_MIN = 240;
 // The largest payload: 2 million characters, well under what a browser keeps for a site in localStorage (5 MB or more; a
 // browser may count two bytes a character). In words: a day of up to about 200,000 pairs, an estimate from the days below
@@ -63,14 +66,16 @@ function refusal(job, record) {
 /**
  * The payload of one try, as text. Throws a sentence when the try cannot be watched or the day is larger than the limit.
  * @param {{ job: any, orders: { skus: string[], waves: any[], times: number[] | null }, record: any, versions: { model: string, data: string },
- *   origin?: number | null, said?: { mean: number, lo: number, hi: number, tries: number } | null }} input
+ *   origin?: number | null, said?: { mean: number, lo: number, hi: number, tries: number } | null,
+ *   moment?: { tick: number, kind: "start" | "packing" | "aisle", place: string | null, deadline: number | null } | null }} input
  *   orders: lab/lib/orders.js ownOrders(job, inputs, warehouse), the day as the lab hands it to the engine; record: the try's lab record
  *   (engine.js runJob); origin: minute 0 as minutes of the day (question.js forDay(...).origin, the answer's ctx.origin), null when the
  *   file has no clock; said: what the answer says of this crew, minutes after minute 0 (decision.crew.packed and its number of tries).
  */
-function makeDay({ job, orders, record, versions, origin = null, said = null }) {
+function makeDay({ job, orders, record, versions, origin = null, said = null, moment = null }) {
   const no = refusal(job, record);
   if (no) throw Error(no);
+  if (moment && !(Number.isInteger(moment.tick) && moment.tick >= 0 && moment.tick < record.endTick && MOMENT_KINDS.includes(moment.kind))) throw Error("The moment to show is not inside the try.");
   const scenario = normalize({ strategy: job.strategy, pickers: job.pickers, packers: job.packers, forklifts: job.forklifts, seed: job.seed, stockSeed: job.stockSeed,
     rngMode: "isolated", dispatchPolicy: "shipped", freezePlan: false, fifoBatch: false, settings: { ...job.rules, autoRelease: true } }); // as engine.js World
   // engine.js releases: "arrivals" lets wave i in at its own minute (those after the run's end never come); "asap" knows them all at the start.
@@ -81,6 +86,7 @@ function makeDay({ job, orders, record, versions, origin = null, said = null }) 
     day: { skus: orders.skus, waves: orders.waves.map((w) => [w[0], pack(w[2]), w[3]]), arrive },
     trial: { endTick: record.endTick, minute: record.metrics.finishedAtMin, origin, checkpoint: record.checkpoint, digest: record.state },
     said: said && { mean: said.mean, lo: said.lo, hi: said.hi, tries: said.tries },
+    ...(moment && { moment: { tick: moment.tick, kind: moment.kind, place: moment.place ?? null, deadline: moment.deadline ?? null } }),
   };
   const text = JSON.stringify(payload);
   if (text.length > MAX_CHARS) throw Error(`This day is too large to watch in 3D: the page takes ${LIMIT}, and this one is ${Math.round(text.length / 1e6 * 10) / 10} million characters.`);
@@ -125,7 +131,10 @@ function readDay(text, versions) {
     const file = validate({ format: RUN, model: p.model, data: p.data, initial: p.scenario, day, commands, endTick: t.endTick, result: t.checkpoint }, versions);
     const s = p.said;
     if (s !== null && (!s || ![s.mean, s.lo, s.hi, s.tries].every((x) => typeof x === "number"))) throw Error("said");
-    return { ok: /** @type {true} */ (true), initial: file.initial, day, file, minute: t.minute, origin: t.origin, digest: t.digest, said: s,
+    const m = p.moment ?? null;
+    if (m !== null && (typeof m !== "object" || !Number.isInteger(m.tick) || m.tick < 0 || m.tick >= t.endTick || !MOMENT_KINDS.includes(m.kind) || !(m.place === null || typeof m.place === "string") ||
+      !(m.deadline === null || typeof m.deadline === "number"))) throw Error("moment");
+    return { ok: /** @type {true} */ (true), initial: file.initial, day, file, minute: t.minute, origin: t.origin, digest: t.digest, said: s, moment: m,
       crew: { pickers: file.initial.pickers, packers: file.initial.packers } };
   } catch { return not("damaged"); }
 }
@@ -155,4 +164,4 @@ function endOf(sim, seen) {
 /** Which try to show: the one whose last order is packed nearest the answer's mean (the first of equals). @param {number[]} minutes @param {number} mean */
 const nearest = (minutes, mean) => minutes.reduce((best, m, i) => (Math.abs(m - mean) < Math.abs(minutes[best] - mean) ? i : best), 0);
 
-module.exports = { makeDay, readDay, endOf, refusal, nearest, clockOf, pack, unpack, FORMAT, KEY, MAX_CHARS, LIMIT };
+module.exports = { makeDay, readDay, endOf, refusal, nearest, clockOf, pack, unpack, FORMAT, KEY, MAX_CHARS, LIMIT, TICKS_PER_MIN, MOMENT_KINDS };

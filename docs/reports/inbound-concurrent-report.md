@@ -10,7 +10,7 @@ Branch `YUjinEDU/inbound-concurrent`, on top of `2297aab`. Not pushed, not merge
 | `abcc023` | docs: roadmap open decision, decision-points D3 |
 | `7a1ec83` | Priority D: a failed truck call for an empty-source replenish batch falls back to a stocked batch |
 | `cc6cf15` | Re-pin `test_dispatch_policy` hashes; wire the new test into `verify.sh` and `npm run test:all` |
-| `629fe15` | `test_congestion` stop-and-go bound per 100 picks (the coordinator chose this) |
+| `629fe15` | `test_congestion` stop-and-go bound per 100 picks (the maintainer chose this) |
 
 All "after" numbers below come from the final code (`629fe15`; `629fe15` changes only a test, so the sim
 behaviour is that of `cc6cf15`). "Before" is `2297aab`. Both were run from exported copies of the tree.
@@ -109,7 +109,7 @@ behaviour is that of `cc6cf15`). "Before" is `2297aab`. Both were run from expor
     exemption that paused the liveness clock during a hold. Now only an all-break period pauses the clock,
     and the 1400 s bound holds without the exemption.
   - The stop-and-go bound at 6P and 8P is now blocked events per 100 picks ≤ 22, replacing the absolute caps
-    222 (6P) and 340 (8P). The coordinator chose this.
+    222 (6P) and 340 (8P). The maintainer chose this.
   - The ordering assertions are unchanged.
 
   Seed 9173, 4 h, CLASS-BASED:

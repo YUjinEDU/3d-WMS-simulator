@@ -55,16 +55,17 @@ const WHY = {
       done.records.forEach((r, i) => { records.push(r); seen.push({ arm: next[i].arm, seed: next[i].seed, summary: summarize(r) }); });
     }
     const decision = decide(question, seen), w = words(input.lang);
-    const said0 = [w.stock, ...(day.room ? [] : [w.layout]), ...q.fileSentences(w, day)], assumptions = day.room ? withRoom(said0, day.room.data, input.lang, { after: w.stock }).assumptions : said0; // a room: its own sentences after stock (peopleRoomWords.js), as answerWords does
+    const said0 = [...q.fileSentences(w, day), w.stock, ...(day.room ? [] : [w.layout])], assumptions = day.room ? withRoom(said0, day.room.data, input.lang, { after: w.stock }).assumptions : said0; // as people: the file first, then the model's; a room: its own sentences after stock (peopleRoomWords.js)
     const said = render(decision, { origin: day.origin, question, assumptions }, input.lang);
     said.reading = day.reading;
     if (day.room?.data.where) said.listRead = listRead(day.room.data, input.lang); // under the answer: how the list was read
-    if (day.workday) said.answer = `${crewWords(input.lang).workday(day.workday)} ${said.answer}`; // first: what a day of work is here
-    const output = { reading: day.reading, answer: said.answer, ...(said.listRead && { listRead: said.listRead }), causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
+    if (day.workday && crewWords(input.lang).workday(day.workday)) said.answer = `${said.answer} ${crewWords(input.lang).workday(day.workday)}`; // after the cause: the cause first
+    said.also = q.also(day); // the options the answer is about and the user did not give: the last line ("You can also say: ...")
+    const output = { reading: day.reading, answer: said.answer, ...(said.listRead && { listRead: said.listRead }), causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions, also: said.also,
       decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, ...(day.workday && { workday: day.workday }), orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })),
       // what the answer is worded from, as plain data: another language says it again (lab/lib/answerWords.js whyWordsOf)
-      ctx: { ...(day.room && { room: day.room.data }), origin: day.origin, question, said: record((v) => [v.stock, ...(day.room ? [] : [v.layout]), ...q.fileSentences(v, day)]) } };
+      ctx: { ...(day.room && { room: day.room.data }), origin: day.origin, question, said: record((v) => [...q.fileSentences(v, day), v.stock, ...(day.room ? [] : [v.layout])]) } }; // in the order of assumptions above
     const answer = finish("why", input, output, records, version);
     return { ...answer, text: text(said, input.lang) };
   },

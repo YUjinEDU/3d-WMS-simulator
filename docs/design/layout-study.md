@@ -668,7 +668,7 @@ locations `blockLayout.js`, the movement `movement/toteGrid.js` (setting `carrie
 | | Value | Source |
 |---|---|---|
 | Walking speed with a tote | 1.2 m/s (setting `walkSpeedTote`, 0.5–2) | A guess: adults walk freely at about 1.3–1.4 m/s; carrying and turning slow them. Not looked up for this note |
-| Tote capacity | 4 shoe-box places (setting `tripUnits`) | Coordinator, 2026-12-27: a 60 × 40 × 32 cm tote holds about 4 shoe boxes |
+| Tote capacity | 4 shoe-box places (setting `tripUnits`) | Maintainer, 2026-12-27: a 60 × 40 × 32 cm tote holds about 4 shoe boxes |
 | Body with tote | 0.6 m across, 0.8 m front to back; 0.3 m behind the one in front; 5 cm between two who pass; 5 cm from a shelf | Guesses (shoulders 0.45–0.5 m, the tote held in front) |
 | Picking | standing in the aisle side-on to the shelf, the tote along the aisle; the pick times are the engine's | Assumed |
 | Passing | where the clear width holds two bodies, 2 × 0.6 + 0.05 + 2 × 0.05 = 1.35 m, and the two lanes are at least 0.65 m apart: from 1.4 m | Follows from the lines above |
@@ -968,7 +968,7 @@ named here were removed with single file and are in the history at `564e4eb`, se
     checked by counting, not with this estimator.
 
 **Lines of code.** `aislePassing: "free"` is 59 lines added in `src/core` (43 of them code; `toteGrid.js` 46, the rest
-setting, reset, dispatch and picking) and 8 in the watch. Two edits are in files another worker also changes:
+setting, reset, dispatch and picking) and 8 in the watch. Two edits are in files another change in progress also touched:
 `dispatch.js` (2 lines: the busy-aisle batch choice and the departure stagger are skipped when `traffic.free`) and
 `picking.js` (1 line: `pickDuration` adds `traffic.companyCharge` where a grid has it). There is no per-pair logic. The single-file and lanes rules
 fill ToteGrid's 658 lines.
