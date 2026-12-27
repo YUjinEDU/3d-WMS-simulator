@@ -107,18 +107,18 @@
  },
  "problems": [],
  "assumptions": [
-  "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
-  "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
-  "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
+  "Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 15 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
+  "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
   "Pickers start with the first pick trip, at 07:37, as no other start was said.",
   "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).",
-  "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
   "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
-  "Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 14 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
+  "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
   "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
+  "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
+  "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   "Every order of the file is packed on every try; the finish is the last one.",
   "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
-  "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
+  "\"Saves little\" means one more picker or packer brings the finish less than 15 min earlier.",
   "Crew sizes that clearly could not be the answer were not simulated."
  ],
  "decision": {
@@ -132,6 +132,7 @@
   "packers": 2,
   "packersFound": true,
   "chartPackers": 2,
+  "together": null,
   "crew": {
    "pickers": 3,
    "packers": 2,
@@ -150,6 +151,7 @@
   "addsUp": null,
   "earliest": null,
   "fewerPeople": null,
+  "shortDay": null,
   "fewerPackers": null,
   "nearBelow": null,
   "limit": {
@@ -281,7 +283,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 14.344500000000004,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.9,
      "min": 0.8,
@@ -330,7 +332,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 14.097166666666666,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.8,
      "min": 0.7,
@@ -377,7 +379,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 14.025,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.8,
      "min": 0.8,
@@ -424,7 +426,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 13.9585,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.8,
      "min": 0.8,
@@ -471,7 +473,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 13.883500000000002,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.7,
      "min": 0.7,
@@ -518,7 +520,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 13.875,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.8,
      "min": 0.8,
@@ -567,7 +569,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 13.233500000000001,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.6,
      "min": 0.6,
@@ -587,14 +589,12 @@
    }
   },
   "rule": {
-   "littleMin": 5,
-   "littleShare": 0.05,
-   "littleMax": 15,
+   "little": 15,
    "packTailMin": 10,
+   "shortDayMin": 120,
    "fewerPeople": 3,
    "fewerWithinMin": 30,
    "shortMaxPct": 2,
-   "little": 14.3,
    "given": null
   },
   "deadlineMin": 263,
@@ -611,15 +611,10 @@
   "packers": 2,
   "said": [
    {
-    "$w": "timesFrom",
+    "$w": "space",
     "args": [
-     "order_time",
-     {
-      "$w": "clock",
-      "args": [
-       457
-      ]
-     }
+     null,
+     1
     ]
    },
    {
@@ -641,18 +636,23 @@
     ]
    },
    {
-    "$w": "space",
-    "args": [
-     null,
-     1
-    ]
-   },
-   {
     "$w": "waves",
     "args": [
      24,
      30,
      1
+    ]
+   },
+   {
+    "$w": "timesFrom",
+    "args": [
+     "order_time",
+     {
+      "$w": "clock",
+      "args": [
+       457
+      ]
+     }
     ]
    }
   ],
@@ -694,84 +694,84 @@
    "pickers": 8,
    "packers": 8,
    "seed": 1,
-   "id": "f3c7b2c52cfb44b5920a",
+   "id": "6aa72417a2221651952a",
    "status": "ok"
   },
   {
    "pickers": 8,
    "packers": 2,
    "seed": 1,
-   "id": "4d802e74897aa21e1733",
+   "id": "faa4b2501795e382c23b",
    "status": "ok"
   },
   {
    "pickers": 7,
    "packers": 2,
    "seed": 1,
-   "id": "fa002651b01c03743a75",
+   "id": "d6bcb546cf5ea2cf620b",
    "status": "ok"
   },
   {
    "pickers": 6,
    "packers": 2,
    "seed": 1,
-   "id": "1e36606b17ac513a1d2d",
+   "id": "9a59663d7d3a6e4d830a",
    "status": "ok"
   },
   {
    "pickers": 5,
    "packers": 2,
    "seed": 1,
-   "id": "70d8425bcbd5ad99100b",
+   "id": "0f46aea992ac5a91f007",
    "status": "ok"
   },
   {
    "pickers": 4,
    "packers": 2,
    "seed": 1,
-   "id": "48fb68ecce8064b4a84a",
+   "id": "9398258f5caa75938a69",
    "status": "ok"
   },
   {
    "pickers": 3,
    "packers": 2,
    "seed": 1,
-   "id": "ef55df8461d0f5628259",
+   "id": "f988d3a7b87870da085e",
    "status": "ok"
   },
   {
    "pickers": 2,
    "packers": 2,
    "seed": 1,
-   "id": "fcd60c23250711a98c07",
+   "id": "1430b2e374dbec837d27",
    "status": "ok"
   },
   {
    "pickers": 3,
    "packers": 2,
    "seed": 2,
-   "id": "2ce71dc604261f00bc2f",
+   "id": "ee0365b8097ef36fb00c",
    "status": "ok"
   },
   {
    "pickers": 3,
    "packers": 2,
    "seed": 3,
-   "id": "0b6521c6225f2652605c",
+   "id": "facfb5de68a08c47ce7f",
    "status": "ok"
   },
   {
    "pickers": 4,
    "packers": 2,
    "seed": 2,
-   "id": "50b2188dbda99b88a3fd",
+   "id": "2160843d82f6be4861e5",
    "status": "ok"
   },
   {
    "pickers": 4,
    "packers": 2,
    "seed": 3,
-   "id": "a14d1f9379d46097c0e3",
+   "id": "a522bc395af70b1a5382",
    "status": "ok"
   }
  ],
@@ -891,18 +891,18 @@
     ]
    },
    "assumptions": [
-    "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
-    "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
-    "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
+    "Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 15 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
+    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
     "Pickers start with the first pick trip, at 07:37, as no other start was said.",
     "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).",
-    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
     "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
-    "Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 14 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
+    "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
     "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
+    "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
+    "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
     "Every order of the file is packed on every try; the finish is the last one.",
     "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
-    "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
+    "\"Saves little\" means one more picker or packer brings the finish less than 15 min earlier.",
     "Crew sizes that clearly could not be the answer were not simulated."
    ],
    "problems": []
@@ -1015,18 +1015,18 @@
     ]
    },
    "assumptions": [
-    "재고: 주문한 상품은 모두 처음부터 주문 수량만큼 피킹 선반에 있습니다. 떨어지지도, 다시 채우지도, 입고하지도 않고, 리치 트럭도 다니지 않습니다.",
-    "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 자기 창고 배치는 아직 넣을 수 없습니다. 정확한 시각보다 인원끼리의 차이를 보세요.",
-    "주문은 \"order_time\" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 07:37에 나갑니다.",
+    "포장 인원: 따라갈 수 있는 가장 적은 수로, 여기서는 2명입니다. 피커가 가장 많을 때와 답의 피커 수일 때 모두, 한 명 적으면 15분 이상 늦게 끝나거나 마감을 놓칩니다. 모두 처음부터 끝까지 있습니다. 피커는 약 2시간마다 15분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.",
+    "다른 말이 없어서 상품 하나가 카트에서 신발 상자 하나만큼의 자리를 차지한다고 봅니다(33 x 20 x 12 cm). 상품이 더 작아 신발 상자 하나에 여러 개 들어가면, 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다.",
     "다른 시작 시각을 말하지 않아서, 피커는 첫 피킹 이동과 함께 07:37에 시작합니다.",
     "행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 0.9초가 더해집니다(실제 피킹 기록에서 낱개로 잰 값. 박스째나 큰 상품은 더 걸려 약 4.3초입니다).",
-    "다른 말이 없어서 상품 하나가 카트에서 신발 상자 하나만큼의 자리를 차지한다고 봅니다(33 x 20 x 12 cm). 상품이 더 작아 신발 상자 하나에 여러 개 들어가면, 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다.",
     "피킹 이동 한 번은 주문이 24개 또는 30분 동안 들어오거나, 카트가 차면(신발 상자 자리 27개에 27개, 주문 8건) 그중 먼저 오는 때에 끝납니다: 피커는 카트가 다 찰 때까지 기다리지 않고, 더 큰 주문은 여러 번에 나눠 나갑니다.",
-    "포장 인원: 따라갈 수 있는 가장 적은 수로, 여기서는 2명입니다. 피커가 가장 많을 때와 답의 피커 수일 때 모두, 한 명 적으면 14분 이상 늦게 끝나거나 마감을 놓칩니다. 모두 처음부터 끝까지 있습니다. 피커는 약 2시간마다 15분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.",
+    "주문은 \"order_time\" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 07:37에 나갑니다.",
     "포장 인원이 2명 이상이면 절반은 웹 주문(3줄까지, 택배 상자)을, 절반은 매장 주문(카톤)을 포장합니다. 할 일이 없는 사람은 반대편에 주문 4건이 기다리면 그쪽을 돕습니다. 1명이면 둘 다 포장합니다.",
+    "재고: 주문한 상품은 모두 처음부터 주문 수량만큼 피킹 선반에 있습니다. 떨어지지도, 다시 채우지도, 입고하지도 않고, 리치 트럭도 다니지 않습니다.",
+    "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 자기 창고 배치는 아직 넣을 수 없습니다. 정확한 시각보다 인원끼리의 차이를 보세요.",
     "파일의 모든 주문이 모든 시도에서 포장됩니다; 완료는 그 마지막 주문입니다.",
     "인원마다 운을 바꿔(걷는 속도, 끼어드는 일) 3번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.",
-    "\"효과가 작다\"는 한 명을 더 두어도 완료가 14분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
+    "\"효과가 작다\"는 피커나 포장 인원 한 명을 더 두어도 완료가 15분보다 덜 앞당겨진다는 뜻입니다.",
     "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
    ],
    "problems": []

@@ -602,6 +602,24 @@ of one seed at 8 pickers came out faster there. The difference lies in the path 
 page would have said "two people more" for a room that needs none more. It is a fault of `crew.js` (it tries one more
 packer only at the crew it picked), and it is the product-people worker's to settle.
 
+**Settled (2026-12-27, exploratory).** When the search is done and the packers were found, `crew.js` (`diagonalOf`) tries one
+more picker and one more packer together on the first seed, settles that crew on every seed unless the one try saves less
+than half of "little", and takes it when it saves at least "little" (15 min) on average; then again from there. Measured with
+`node scripts/room_decisions.js --search=3`: every room of long_orders searched once with each of the 10 seeds first.
+
+| Search | Rooms × first seeds naming 8+3 | Tries per search |
+|---|---:|---:|
+| before (selkie 6095173, little 5 min or 5 %) | 31 of 40 (room now 9, one aisle more 7, wider 5, two fewer 10) | 17.7 |
+| 15 min, no diagonal try (the answer the search had before it) | 1 of 40 | not measured |
+| 15 min, diagonal settled when its try saves 15 min | 28 of 40 (7, 6, 5, 10) | 40.9 |
+| 15 min, diagonal settled unless its try saves under 7.5 min (taken) | **40 of 40** | 43.6 |
+
+One try of 7+2 against 8+3 saves 10 to 22 min in the room now (17 on average), so a gate of 15 min on that one try sent three
+of ten first seeds the other way. The 15 min rule alone would have made this day worse, not better: 8 pickers and 2 packers
+are within "little" of 8 and 8, so the chart is drawn at 2 packers and the knee is 7. Most of the extra tries come from that
+too: the picker search runs at 2 packers and settles 6, 7 and 8 on all 10 seeds; the diagonal adds its first try, then 9 more
+seeds when it is settled. The page asks 3 seeds, not 10.
+
 **What it says.**
 - **No answer would be wrong if the page only counted.** The simulation never contradicted the count, and its one added
   decision is a fault of the crew search. In 13 of 18 pairs the count names a winner on walking (2 to 8 % more or less) and

@@ -11,6 +11,8 @@
 //   node scripts/room_decisions.js --report                the table from the results so far
 //   node scripts/room_decisions.js --crew=<day>:<pickers>:<packers>   every room of a day at one crew, 10 seeds (exploratory)
 //   node scripts/room_decisions.js --one=<day>:<pickers>:<packers>    one trial in the room now, timed
+//   --search=<day>      people's search in every room of a day, once with each of the 10 seeds first: which crew each
+//                       room names, and how many tries it took (exploratory; the answer should not hang on the first seed)
 //   --out=<folder>  where the trials and results are kept (default: room-decisions/ under the system's temp folder)
 //
 // Each trial is kept by its key (day, rule, room, pickers, packers, seed), so a stopped run goes on where it stopped.
@@ -112,9 +114,9 @@ function runTrial(D, R, t) {
   return { summary: crew.summarize(rec, D.day.arrivals, D.day.pairsOf), cpuSec: (c.user + c.system) / 1e6 };
 }
 /** people's search in one room: nextTrials until it has its answer; then decide. */
-function searchRoom(D, R, trials, append) {
+function searchRoom(D, R, trials, append, seeds = SEEDS) {
   const { crew } = lib();
-  const question = { lo: 1, hi: 8, seeds: SEEDS, packers: null, little: null, deadline: null, deadlineImpossible: false };
+  const question = { lo: 1, hi: 8, seeds, packers: null, little: null, deadline: null, deadlineImpossible: false };
   const seen = [];
   const get = (t) => {
     const key = trialKey(D.d.key, R.key, t);
@@ -198,6 +200,18 @@ if (process.argv.includes("--count")) {
     fs.appendFileSync(path.join(OUT, "days.jsonl"), JSON.stringify(r) + "\n");
     console.log(`${DAYS[k].key} done (${cpuSoFar().toFixed(1)} CPU min so far)`);
   }
+} else if (arg("search") !== undefined) { // --search=<day index>: the crew each room names, with each seed first in turn
+  const k = Number(arg("search")), D = dayOf(DAYS[k]), trials = loadTrials(), file = path.join(OUT, "trials-search.jsonl");
+  if (fs.existsSync(file)) for (const l of fs.readFileSync(file, "utf8").split("\n")) if (l) { const t = JSON.parse(l); trials.set(t.key, t); }
+  const append = (r) => fs.appendFileSync(file, JSON.stringify(r) + "\n"), names = new Map();
+  for (const R of D.rooms) for (let first = 0; first < SEEDS.length; first++) {
+    const seeds = [...SEEDS.slice(first), ...SEEDS.slice(0, first)], s = searchRoom(D, R, trials, append, seeds), d = s.decision;
+    const crewS = d.crew ? `${d.crew.pickers}+${d.crew.packers}` : d.mode, key = `${R.key} ${crewS}`;
+    names.set(key, (names.get(key) ?? 0) + 1);
+    console.log(JSON.stringify({ day: DAYS[k].key, room: R.key, first: seeds[0], crew: crewS, packed: d.crew ? Math.round(d.crew.packed.mean * 10) / 10 : null,
+      together: d.together ? `${d.together.pickers}+${d.together.packers}` : null, tries: s.seen.length }));
+  }
+  for (const [key, n] of names) console.log(`${key}: ${n} of ${SEEDS.length}`);
 } else if (process.argv.includes("--run")) {
   const jobs = Math.min(2, Number(arg("jobs", 2)));
   // Merge the shards' trial files into one before starting, so each shard sees every trial kept so far.

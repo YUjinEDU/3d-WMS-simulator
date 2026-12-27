@@ -1,5 +1,5 @@
 {
-  "id": "why-20261227021938-9729a",
+  "id": "why-20261227042119-e00e7",
   "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".",
   "answer": "Waiting for a free picker. With one more picker (3), 181 of 181 late orders are on time (on the same 3 tries). 181 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.",
   "causes": "The change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 85 orders waiting, on try 2.",
@@ -44,14 +44,28 @@
   "problems": [],
   "assumptions": [
     "Crew: 2 pickers and 4 packers (assumed, as none was given; the people tool finds the fewest packers that keep up), there from start to end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one; packers work without breaks.",
+    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
+    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).",
+    "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
+    "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
     "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
     "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
-    "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
-    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).",
-    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
-    "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
     "Each setting is tried 3 times with different luck (walking pace, interruptions); a change is run on the same tries.",
     "A change \"puts orders on time\" when, over the same tries, at least 25 % of the late orders are packed in time, after subtracting orders that become late instead."
+  ],
+  "also": [
+    {
+      "option": "start",
+      "example": "08:00"
+    },
+    {
+      "option": "unitSec",
+      "example": "4.3"
+    },
+    {
+      "option": "perShoeBox",
+      "example": "2"
+    }
   ],
   "decision": {
     "problems": [],
@@ -259,47 +273,47 @@
     {
       "arm": "base",
       "seed": 1,
-      "id": "ae4e69ec18a8da1432d5",
+      "id": "6d4afdb62aa91d988d11",
       "status": "ok"
     },
     {
       "arm": "base",
       "seed": 2,
-      "id": "e40b4d70542383f31989",
+      "id": "41e91ac78e923a668cbe",
       "status": "ok"
     },
     {
       "arm": "base",
       "seed": 3,
-      "id": "42ba465829e0e2fc62af",
+      "id": "35e70150ecd2c382c263",
       "status": "ok"
     },
     {
       "arm": "pickers+1",
       "seed": 1,
-      "id": "c1a05035f4fd311adb70",
+      "id": "317e3414a6e077c05573",
       "status": "ok"
     },
     {
       "arm": "pickers+1",
       "seed": 2,
-      "id": "35a2973e1cae727a7ffa",
+      "id": "f44b9260b3a1433e4095",
       "status": "ok"
     },
     {
       "arm": "pickers+1",
       "seed": 3,
-      "id": "fe346eb1e22b956fc152",
+      "id": "ba253f949e72b77a2106",
       "status": "ok"
     }
   ],
   "reused": 0,
   "ran": 6,
-  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\nWaiting for a free picker. With one more picker (3), 181 of 181 late orders are on time (on the same 3 tries). 181 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.\n\nThe change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 85 orders waiting, on try 2.\n\nWhere the late orders' time went                   Per late order  Share\nwaiting for a free picker                          2 h 23 min      93 %\nwalking, and other orders' stops on the same trip  6 min           4 %\npicking its own lines, trip start and unloading    3 min           2 %\nwaiting at the packing bench and being packed      2 min           1 %\nMean over the late orders of all 3 tries, from the order's own time in the file to packed. The stages add up to that time exactly.\n\nAssumed:\n- Crew: 2 pickers and 4 packers (assumed, as none was given; the people tool finds the fewest packers that keep up), there from start to end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one; packers work without breaks.\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).\n- Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- Each setting is tried 3 times with different luck (walking pace, interruptions); a change is run on the same tries.\n- A change \"puts orders on time\" when, over the same tries, at least 25 % of the late orders are packed in time, after subtracting orders that become late instead.\n",
+  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\nWaiting for a free picker. With one more picker (3), 181 of 181 late orders are on time (on the same 3 tries). 181 of 624 orders over 3 tries are packed after 12:30. Every order of the file is packed on each of the 3 tries.\n\nThe change helps on 3 of 3 tries with late orders. Longest stretch without a free picker for the late orders: 07:38 to 14:54, 85 orders waiting, on try 2.\n\nWhere the late orders' time went                   Per late order  Share\nwaiting for a free picker                          2 h 23 min      93 %\nwalking, and other orders' stops on the same trip  6 min           4 %\npicking its own lines, trip start and unloading    3 min           2 %\nwaiting at the packing bench and being packed      2 min           1 %\nMean over the late orders of all 3 tries, from the order's own time in the file to packed. The stages add up to that time exactly.\n\nAssumed:\n- Crew: 2 pickers and 4 packers (assumed, as none was given; the people tool finds the fewest packers that keep up), there from start to end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one; packers work without breaks.\n- Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Each setting is tried 3 times with different luck (walking pace, interruptions); a change is run on the same tries.\n- A change \"puts orders on time\" when, over the same tries, at least 25 % of the late orders are packed in time, after subtracting orders that become late instead.\n\nYou can also say: --start 08:00 (when work starts), --unitSec 4.3 (seconds each further unit of a row adds), --perShoeBox 2 (how many items fit in a shoe box).\n",
   "versions": {
     "package": "0.0.1",
-    "model": "2410ce91f7ffb9b38b2a319af41732340b54c10738aca7870d0e8bda250be9b2",
+    "model": "4a3d28b2873134f066026440c72d38f801dffdc422ae848fd97def5e77adccb2",
     "data": "a777dc44514669d46b0eea88394d315d6242aae88a2b181e38b4fcf6728bf730",
-    "lab": "82706c0e6dc8d870d07bddd696790a6c6a6a8017fc1bff50ad2830480fdb6c4f"
+    "lab": "603a994d099c7308aeb3012527b09342721c5432ecb9dc52468c410abba413a8"
   }
 }

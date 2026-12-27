@@ -87,7 +87,8 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 5 && ex.chart.rows.find((r) => r.chosen).pickers === 3, "example chart: 8 rows, 5 with one try, 3 chosen");
   // The search stops once 2 pickers are far slower than 3 (13:33 against 12:24): 1 picker is not simulated, and every drawn crew fits the scale.
   ok(ex.chart.rows.find((r) => r.pickers === 1).kind === "not" && ex.chart.rows.filter((r) => r.kind !== "not").every((r) => !r.beyond), "example chart: 1 picker not simulated, every crew drawn inside the scale");
-  ok(ex.table.rows.length === 8 && ex.actions.length === 0 && ex.tone === "ok", "example: table of 8 crews, no actions");
+  // 9 crews: the 8 of the search and 4+3, one more of both together tried once and not taken (crew.js diagonalOf).
+  ok(ex.table.rows.length === 9 && ex.table.rows.some((r) => r[0] === "4" && r[1] === "3") && ex.actions.length === 0 && ex.tone === "ok", "example: table of 9 crews, no actions");
   ok(models["ko:example"].headline.startsWith("피커 3명과 포장 인원 2명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
   ok(models["en:late"].tone === "warn" && models["en:late"].chart.deadline.text === "Deadline 12:00", "late: warn, deadline line at 12:00");
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");

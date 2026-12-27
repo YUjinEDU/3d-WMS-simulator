@@ -56,7 +56,7 @@ const EN = {
       ].filter(Boolean).join(" ");
   },
   // No deadline and a short day: the smallest crew tried, so the owner can see what a later finish costs.
-  together: (w, n, pk, later, t, k) => `With ${w.crew(w, n, pk)} the last order would be packed ${later} later, ${w.when(t, k)}: one more picker and one more packer together bring it that much earlier.`,
+  together: (w, n, pk, later, t, k, steps) => `With ${w.crew(w, n, pk)} the last order would be packed ${later} later, ${w.when(t, k)}: ${steps > 1 ? `one more picker and one more packer together, ${steps} times, bring it that much earlier, each time at least "little".` : "one more picker and one more packer together bring it that much earlier."}`,
   shortDay: (w, n, k, by, one) => `${w.crew(w, n, k)} do it ${by}${one ? " (one try)" : ""}.`,
   unfinishedArrivals: (w, hi, hours, last, after, start) => `Even ${w.pickers(hi)} do not pack every order within ${hours} h of simulated time, because orders keep coming in until ${last}, ${after} after work starts at ${start}. If these are the times customers ordered, say when work starts and when the day's orders close (start and cutoff).`,
   unfinished: (w, hi, hours) => `Even ${w.pickers(hi)} do not pack every order within ${hours} h of simulated time. Split the file, or check it with check_orders.`,
@@ -166,7 +166,7 @@ function render(decision, ctx, lang = "en") {
     if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little),
       more.savedByLast.notLittle?.length ? { count: more.savedByLast.notLittle.length, of: more.savedByLast.seeds, most: w.minutes(more.savedByLast.max) } : null));
     const tg = decision.together; // one more picker and one more packer together (crew.js diagonalOf)
-    if (tg) answer.push(w.together(w, tg.pickers, tg.packers, w.minutes(tg.saving.mean), at(tg.packed.mean), k));
+    if (tg) answer.push(w.together(w, tg.pickers, tg.packers, w.minutes(tg.saving.mean), at(tg.packed.mean), k, tg.steps.length));
     if (c.packed.mean > 600) answer.push(w.longDay(w.duration(c.packed.mean)));
     const up = decision.addsUp;
     if (up) answer.push(w.addsUp(w, up.pickers, pk, w.minutes(up.saving.mean), at(up.packed.mean), up.tries < ctx.seeds, k));

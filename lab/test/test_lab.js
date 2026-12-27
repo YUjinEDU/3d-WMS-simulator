@@ -1439,7 +1439,7 @@ test("people: without packers the answer finds both numbers, fewest people first
   assert.deepEqual([tail.decision.recommended, tail.decision.chartPackers, tail.decision.packers, tail.decision.together.pickers, tail.decision.together.packers], [2, 4, 6, 1, 5]);
   assert.match(tail.words.answer, /^2 pickers and 6 packers are enough: the last order is packed at 11:17\..* With 1 picker and 5 packers the last order would be packed 15 min later, at 11:32: one more picker and one more packer together/);
   assert.ok(!/With 4 packers it would be|With 5 packers it would be/.test(tail.words.answer), "the packers below the answer are said twice");
-  assert.ok(tail.seen.length <= 25, `${tail.seen.length} trials`); // 22 before the diagonal: its first try, then the other two seeds
+  assert.ok(tail.seen.length <= 27, `${tail.seen.length} trials`); // 22 before the diagonal (its tries on every seed, twice: 1+5 to 2+6, then 3+7 settled and not taken)
 });
 
 test("people: hours paid in every row, a crew with 3 people fewer within 30 min named, the two-day headline with packers", () => {
@@ -1574,10 +1574,15 @@ test("people: packers found, a picker worth nothing with 2 packers but much with
   assert.match(a.words.answer, /^8 pickers and 3 packers are enough: .* With 7 pickers and 2 packers the last order would be packed 15 min later, at 10:14: one more picker and one more packer together bring it that much earlier\./);
   assert.match(render(a.decision, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: null, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }, "ko").answer,
     /피커 7명과 포장 인원 2명이면 마지막 주문이 15분 늦은 10:14에 포장됩니다: 피커와 포장 인원을 한 명씩 함께 늘리면 그만큼 앞당겨집니다\./);
-  // Where it saves little (packers do not matter here): one try of it, nothing else changes. Given packers or a deadline: not tried.
+  // Two steps (as uci 2011-02-06: 3+4, 4+5, 5+6): the time is from the first crew to the one taken, and the steps are said.
+  const twice = render({ ...a.decision, together: { ...a.decision.together, steps: [{}, {}] } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: null, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).answer;
+  assert.match(twice, /one more picker and one more packer together, 2 times, bring it that much earlier, each time at least "little"\./);
+  assert.equal(a.decision.together.steps.length, 1);
+  // Where it saves little (packers do not matter here; one more picker saves 14 min): settled on every seed, as its one try is
+  // not a clear no (under half of little), and not taken. Given packers or a deadline: not tried.
   const plain = ask(Q({ packers: null, little: undefined }), (p, k, seed) => ({ pickedAt: 20 + 600 / p + seed, packedAt: 24 + 600 / p + seed }));
   const dia = (x) => x.seen.filter((r) => r.pickers === x.decision.recommended + 1 && r.packers === x.decision.packers + 1);
-  assert.deepEqual([plain.decision.together, dia(plain).length], [null, 1]);
+  assert.deepEqual([plain.decision.together, dia(plain).length], [null, 3]);
   const given = ask(Q({ little: undefined }), both), dl = ask(Q({ packers: null, little: undefined, deadline: 140 }), both);
   assert.equal(given.decision.together, null);
   assert.equal(dl.decision.together, null);

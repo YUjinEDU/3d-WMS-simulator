@@ -45,7 +45,7 @@ const crew = {
         : `마감 ${d.cutoff}${as(d.assumed.cutoff)} 뒤에 들어온 주문은 다음 날 나갑니다.` + (d.carried ? ` 그래서 이 날의 주문 ${d.orders}건 중 ${d.carried}건은 전날 들어온 것으로, 시작 때 기다립니다.` : "")),
       ].filter(Boolean).join(" ");
   },
-  together: (w, n, pk, later, t, k) => `${w.crew(w, n, pk)}이면 마지막 주문이 ${later} 늦은 ${w.when(t, k)} 포장됩니다: 피커와 포장 인원을 한 명씩 함께 늘리면 그만큼 앞당겨집니다.`,
+  together: (w, n, pk, later, t, k, steps) => `${w.crew(w, n, pk)}이면 마지막 주문이 ${later} 늦은 ${w.when(t, k)} 포장됩니다: 피커와 포장 인원을 한 명씩 함께 ${steps > 1 ? `${steps}번 늘리면 그만큼 앞당겨지고, 매번 "효과가 작다"는 기준 이상입니다.` : "늘리면 그만큼 앞당겨집니다."}`,
   shortDay: (w, n, k, by, one) => `${w.crew(w, n, k)}이면 ${by} 끝납니다${one ? "(한 번의 시도)" : ""}.`,
   unfinishedArrivals: (w, hi, hours, last, after, start) => `${w.pickers(hi)}으로도 시뮬레이션 ${hours}시간 안에 모든 주문을 포장하지 못합니다. 주문이 ${last}까지 계속 들어오기 때문이며, 작업 시작 ${start}에서 ${after} 뒤입니다. 이 시각이 고객의 주문 시각이라면 작업 시작 시각과 그날 주문 마감 시각을 알려 주세요(start와 cutoff).`,
   also: (list) => `이렇게도 말할 수 있습니다: ${list.map((o) => `--${o.option} ${o.example}(${({ start: "작업 시작 시각", cutoff: "그날 주문 마감 시각", perShoeBox: "신발 상자 하나에 들어가는 상품 수", day: "파일의 다른 날", unitSec: "행의 수량 하나가 더하는 초" })[o.option]})`).join(", ")}.`,

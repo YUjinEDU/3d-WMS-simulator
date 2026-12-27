@@ -234,8 +234,9 @@ function searchTrials(asked, seen) {
 }
 // Packers found, no deadline: one more picker and one more packer together, tried once on the first seed when the search
 // is done. A picker who is worth nothing with k packers can be worth much with k + 1, and the search tries one more packer
-// only at the pickers it picked (docs/design/two-rooms.md, long_orders: 7 and 2 against 8 and 3). Settled on every seed when
-// that try saves at least little, taken when it saves at least little on average; repeated from there.
+// only at the pickers it picked (docs/design/two-rooms.md, long_orders: 7 and 2 against 8 and 3). Settled on every seed unless
+// that one try is a clear no (it saves less than half of little: one try of long_orders saves 10 to 22 min, 17 on average),
+// taken when it saves at least little on average, so the answer does not hang on which seed went first; repeated from there.
 // { pickers, packers, steps: [{ pickers, packers, packed, saving }] } or { scout } / { need } (a trial still needed).
 function diagonalOf(question, seen, at, k) {
   const steps = [];
@@ -243,7 +244,7 @@ function diagonalOf(question, seen, at, k) {
   while (p < question.hi && k < PACKERS_MAX) {
     const here = scoutOf(question, seen, p, k), more = scoutOf(question, seen, p + 1, k + 1);
     if (!more) return { scout: { pickers: p + 1, packers: k + 1 } };
-    if (!(usable(here) && usable(more) && here.packedAt - more.packedAt >= littleOf(question, [here]))) break;
+    if (!(usable(here) && usable(more) && here.packedAt - more.packedAt >= littleOf(question, [here]) / 2)) break;
     const from = crewOf(question, seen, p, k), up = crewOf(question, seen, p + 1, k + 1);
     if (!up.complete) return { need: { pickers: p + 1, packers: k + 1 } };
     const s = saving(from, up);
@@ -299,7 +300,12 @@ function decide(asked, seen) {
   let together = null;
   if (at !== null && found && mine?.packers !== undefined && asked.deadline === null && step.mode === "knee") {
     const both = diagonalOf(question, seen, at, packers);
-    if (both.steps?.length) { together = both.steps[0]; at = both.pickers; packers = both.packers; }
+    if (both.steps?.length) {
+      // From the crew the search had to the one taken, over every step (a step's own saving is in steps).
+      const from = both.steps[0], s = saving(crewOf(question, seen, from.pickers, from.packers), crewOf(question, seen, both.pickers, both.packers));
+      together = { pickers: from.pickers, packers: from.packers, packed: from.packed, saving: s, tries: s.seeds, steps: both.steps };
+      at = both.pickers; packers = both.packers;
+    }
   }
   const c = at === null ? null : crewOf(question, seen, at, packers);
   const limit = c && c.ok ? taken(limitOf(question, seen, at, rows, step.mode), packers) : null;

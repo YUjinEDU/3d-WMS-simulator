@@ -7,6 +7,7 @@
   "packers": 4,
   "packersFound": false,
   "chartPackers": 4,
+  "together": null,
   "crew": {
    "pickers": 5,
    "packers": 4,
@@ -25,6 +26,7 @@
   "addsUp": null,
   "earliest": null,
   "fewerPeople": null,
+  "shortDay": null,
   "fewerPackers": null,
   "nearBelow": null,
   "limit": {
@@ -205,7 +207,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 13.65,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.8,
      "min": 0.8,
@@ -254,7 +256,7 @@
      "min": 0,
      "max": 0
     },
-    "little": 11.775,
+    "little": 15,
     "leastWorkShare": {
      "mean": 0.8,
      "min": 0.8,
@@ -279,14 +281,12 @@
    }
   },
   "rule": {
-   "littleMin": 5,
-   "littleShare": 0.05,
-   "littleMax": 15,
+   "little": 15,
    "packTailMin": 10,
+   "shortDayMin": 120,
    "fewerPeople": 3,
    "fewerWithinMin": 30,
    "shortMaxPct": 2,
-   "little": 15,
    "given": null
   },
   "deadlineMin": 330,
