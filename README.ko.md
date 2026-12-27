@@ -64,7 +64,7 @@ node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves
   <img src="docs/img/film/room3d-ko.webp" alt="양식에 그린 통로 6개짜리 창고가 3D로 서고 위에서 내려다보인다. 토트를 든 피커들이 통로를 걷고, 포장대에서 두 사람이 일한다" width="100%">
 </picture>
 
-<sub>영상: 양식에 그린 9.6 m 통로 6개짜리 창고에서 예시의 하루(피커 5명, 포장 인원 2명)를 20배속으로.</sub>
+<sub>영상: 양식에 그린 9.6 m 통로 6개짜리 창고에서 예시의 하루(피커 5명, 포장 인원 2명)를 60배속으로.</sub>
 
 <sub>영상 속 양초 가게는 지어낸 가게입니다. 크리스마스를 앞둔 닷새 동안 하루 주문 158~236건, 상품 65가지입니다. 파일은 <code>node src/ask/make/candles_csv.js candles.csv</code>로 만들 수 있습니다.</sub>
 
@@ -211,5 +211,5 @@ Warehouse of a Footwear Manufacturing Company* (Version 1), Mendeley Data, https
 합성한 값입니다. 함께 배포하는 외부 구성요소와 이 프로젝트의 출발점은 [NOTICE.md](NOTICE.md)에 있습니다.
 
 <!-- 위의 숫자는 모두 node scripts/readme_numbers.js 가 만드는 명령과 함께 보여 줍니다(--run 이면 차고도 돌림).
-     그림: docs/img/readme/{answer,why,room,whatif}-*.webp 는 CI 아티팩트 ask-page-screenshots 에서 잘라낸 것.
+     그림: docs/img/readme/{answer,why}-*.webp 는 CI 아티팩트 ask-page-screenshots 에서 잘라낸 것.
      GitHub에서 보이는 모습 확인: npm run test:readme:screen(CI 아티팩트 readme-screenshots). -->

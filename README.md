@@ -66,7 +66,7 @@ account.
   <img src="docs/img/film/room3d-en.webp" alt="A room drawn in the form, six aisles, stood up in 3D and seen from above: pickers with totes walk the aisles, two packers work at their tables" width="100%">
 </picture>
 
-<sub>The film: a room of 6 aisles of 9.6 m drawn in the form, with the example's day (5 pickers and 2 packers) at 20 times.</sub>
+<sub>The film: a room of 6 aisles of 9.6 m drawn in the form, with the example's day (5 pickers and 2 packers) at 60 times.</sub>
 
 <sub>The candle shop in the films is made up: 5 days before Christmas, 158 to 236 orders a day, 65 products. Make its file with <code>node src/ask/make/candles_csv.js candles.csv</code>.</sub>
 
@@ -216,5 +216,5 @@ were converted and reduced, and the stock quantities are synthetic. Third-party 
 started: [NOTICE.md](NOTICE.md).
 
 <!-- Every number above, with the command that makes it again: node scripts/readme_numbers.js (--run also plays the garage).
-     Pictures: docs/img/readme/{answer,why,room,whatif}-*.webp are crops of the CI artifact ask-page-screenshots;
+     Pictures: docs/img/readme/{answer,why}-*.webp are crops of the CI artifact ask-page-screenshots;
      the check of this page as GitHub shows it: npm run test:readme:screen (CI artifact readme-screenshots). -->
