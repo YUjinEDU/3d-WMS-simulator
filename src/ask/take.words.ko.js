@@ -3,6 +3,7 @@
   if (typeof module === "object" && module.exports) module.exports = words;
   else (root.ASK_TAKE_WORDS = root.ASK_TAKE_WORDS || {}).ko = words;
 })(this, {
+  head: "복사하거나 인쇄하기",
   copy: "텍스트로 복사",
   print: "인쇄",
   copied: "복사했습니다.",

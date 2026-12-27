@@ -100,11 +100,11 @@
     fields: fields.map((f) => ({ field: f, label: W.fields[f], need: f === "order" || f === "sku", at: chosen[f] === undefined ? -1 : header.map(String).indexOf(String(chosen[f])) })) });
 
   /** "Your (the example's) file was read as: ...", and the form to correct it when the file's header came with the answer. */
-  function readingOf(answer, W, example) {
+  function readingOf(answer, W) {
     const cols = (answer.orders && answer.orders.columns) || {}, pairs = FIELDS.filter((f) => cols[f] !== undefined && cols[f] !== null).map((f) => [W.fields[f], String(cols[f])]);
     if (!pairs.length) return null;
     const header = Array.isArray(answer.header) && answer.header.length ? answer.header : null;
-    return { text: W.readAs(pairs, example), fix: header ? { summary: W.readFix, ...columnForm(header, cols, W, null, FIELDS) } : null };
+    return { text: W.readAs(pairs), fix: header ? { summary: W.readFix, ...columnForm(header, cols, W, null, FIELDS) } : null };
   }
 
   /**
@@ -135,10 +135,10 @@
   const TONE = { none: "warn", unfinished: "bad", untrusted: "bad" }, RANK = { ok: 0, warn: 1, bad: 2 };
   const toneOf = (d) => TONE[d.mode] || (d.limit && d.limit.kind === "most-pickers" && d.shown === 8 ? "warn" : "ok");
   const unique = (lists) => [...new Set(lists.flat())];
-  // What was assumed: open, the sentences that could change the decision (answerWords.js open); the rest behind one line.
-  // An answer without open flags (saved before them) shows every sentence open.
-  const folded = (open, more, W) => ({ open, more, moreText: more.length ? W.moreAssumed(more.length) : null });
-  const foldOf = (w, W) => folded(w.assumptions.filter((_, i) => !w.open || w.open[i]), w.open ? w.assumptions.filter((_, i) => !w.open[i]) : [], W);
+  // What was assumed: first the sentences that could change the decision (answerWords.js open), then the rest; all of it in
+  // one fold of the page. An answer without open flags (saved before them) has every sentence first.
+  const folded = (open, more) => ({ open, more });
+  const foldOf = (w) => folded(w.assumptions.filter((_, i) => !w.open || w.open[i]), w.open ? w.assumptions.filter((_, i) => !w.open[i]) : []);
   /** The day select: the file's days; for an answer of two days, or a file with enough days for one, also "a normal day and the busiest day" (no day). */
   function daysOf(answer, W, both) {
     const day = answer.orders && answer.orders.day;
@@ -149,7 +149,7 @@
   }
 
   function contentOf(state, W) {
-    const base = { kind: state.kind, tone: "ok", label: null, reading: null, headline: null, rest: null, limit: null, caution: null, notice: null, chart: null, charts: null, parts: null, table: null, tables: null,
+    const base = { kind: state.kind, tone: "ok", label: null, reading: null, headline: null, rest: null, restMore: null, watch: false, limit: null, caution: null, notice: null, chart: null, charts: null, parts: null, table: null, tables: null,
       assumed: null, notCovered: null, problems: null, days: null, refusal: null, columns: null, ask: null, progress: null, error: null, actions: [], status: "" };
     // inRoom: asked in the visitor's room (page.js); exampleOrders: the example's orders in it
     const label = state.inRoom ? (state.exampleOrders ? W.exampleRoomLabel : W.roomLabel(String(state.fileName || W.pastedName))) + (state.changed ? W.changedRoom : "")
@@ -178,7 +178,8 @@
     }
     const { words, notice } = wordsFor(answer, W), partial = state.kind === "partial" || state.kind === "running";
     const notCovered = state.inRoom ? W.notCoveredRoom : W.notCovered;
-    const done = { label, listRead: words.listRead || null, reading: readingOf(answer, W, state.label === "example" || !!state.exampleOrders), caution: state.inRoom ? W.cautionRoom : W.caution, notCovered: { open: [], more: notCovered, moreText: W.moreNotCovered(notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
+    // the example's own file: how it was read is not said (nothing to correct); a visitor's file: said, with the form
+    const done = { label, listRead: words.listRead || null, reading: state.label === "yours" && !state.exampleOrders ? readingOf(answer, W) : null, caution: state.inRoom ? W.cautionRoom : W.caution, notCovered, watch: !partial, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
       times: !partial && !!answer.workday, // times.js
       status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
     if (answer.parts) {
@@ -197,14 +198,15 @@
           const isOpen = (x, a) => { const i = x.w.assumptions.indexOf(a); return !x.w.open || !!x.w.open[i]; };
           const pick = (open) => [...common.filter((a) => isOpen(simulated[0], a) === open),
             ...simulated.flatMap((x) => x.w.assumptions.filter((a) => !common.includes(a) && isOpen(x, a) === open).map((a) => W.forDay(x.w.title, a)))];
-          return folded(pick(true), pick(false), W); })(), problems: problems.length ? problems : null, days: daysOf(answer, W, true) };
+          return folded(pick(true), pick(false)); })(), problems: problems.length ? problems : null, days: daysOf(answer, W, true) };
     }
-    const d = answer.decision, [headline, rest] = firstSentence(words.answer);
-    const out = { ...base, ...done, tone: toneOf(d), headline, rest, limit: words.limit || null,
+    // the headline, one sentence under it; the others in the fold with the limit
+    const d = answer.decision, [headline, after] = firstSentence(words.answer), [rest, restMore] = firstSentence(after);
+    const out = { ...base, ...done, tone: toneOf(d), headline, rest: rest || null, restMore: restMore || null, limit: words.limit || null,
       notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W, partial),
       // behind a closed <details>: its summary says what it is, so the caption is for screen readers only
       table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note, closed: true },
-      assumed: foldOf(words, W), problems: words.problems.length ? words.problems : null, days: daysOf(answer, W, false) };
+      assumed: foldOf(words), problems: words.problems.length ? words.problems : null, days: daysOf(answer, W, false) };
     if (partial) out.progress = { text: progressText, crews: crewsDone(answer), trying: trying(answer) };
     return out;
   }

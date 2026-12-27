@@ -1,4 +1,4 @@
-// The answer to take along: under a finished answer, one line with "Copy as text" and "Print", for whoever has to show the
+// The answer to take along: in a fold under a finished answer, "Copy as text" and "Print", for whoever has to show the
 // answer to a boss or a partner. Loaded with take.words.<lang>.js once an answer is there (page.js take); it loads take.css
 // itself (the print style), from where this file came. Nothing leaves the visitor's computer: the text goes to their own
 // clipboard and the page to their browser's own print window.
@@ -7,10 +7,10 @@
 // name, or the example's day), the day chosen in a file of several days, the headline and the rest of its paragraph, how the
 // visitor's list of places was read, each day's
 // answer, the room the answer was asked in (in step 2's words), the numbers as one line per crew, what was assumed (all of it),
-// and the page's title and tagline with its address. Left out: the line that says how the file was read (it quotes the
+// and the page's title and name with its address. Left out: the line that says how the file was read (it quotes the
 // file's headers) and the problems found in the file (they can quote its rows).
 //
-// window.AskTake.mount(section, model, W, TW, state, request): the line at the end of the answer section; W the page's words, TW
+// window.AskTake.mount(section, model, W, TW, state, request): the fold at the end of the folds under the answer section; W the page's words, TW
 // these. AskTake.text(model, W, asked, address): the text alone (asked: the request's options when the answer is in a room).
 // AskTake.prepare() / restore(): the page made ready for print and back (also on beforeprint and afterprint): the numbers and
 // what was assumed unfolded, the drawing of the room the answer was asked in under the answer.
@@ -35,13 +35,13 @@
   function text(m, W, asked, address) {
     const out = [], put = (...x) => out.push(...x.filter((s) => s !== null && s !== undefined && s !== false));
     const day = m.days && m.days.options.find((o) => o.selected && o.value);
-    put(m.label, day && day.text, "", m.headline, m.rest, m.listRead);
+    put(m.label, day && day.text, "", m.headline, m.rest, m.restMore, m.listRead);
     for (const p of m.parts || []) put("", `${p.title}: ${p.headline}`, p.rest, p.limit);
     put(m.limit, roomLine(W, asked), m.caution);
     for (const t of (m.tables || [m.table]).filter(Boolean)) put("", ...rowsOf(t));
     const a = m.assumed && [...m.assumed.open, ...m.assumed.more];
     if (a && a.length) put("", W.assumedHead, ...a.map((s) => `- ${s}`));
-    put("", `${W.title} ${W.tagline}`, address);
+    put("", `${W.title} · ${W.name}`, address);
     return out.join("\n").replace(/\n{3,}/g, "\n\n");
   }
 
@@ -63,7 +63,7 @@
   function prepare() {
     restore();
     if (!now || !now.sec.isConnected) return;
-    for (const d of document.querySelectorAll("#ask-more .numbers, #ask-more .assumed details")) if (!d.open) { d.open = true; undo.push(() => { d.open = false; }); }
+    for (const d of document.querySelectorAll("#ask-more .numbers, #ask-more .assumed")) if (!d.open) { d.open = true; undo.push(() => { d.open = false; }); }
     if (now.room) { const r = now.room.cloneNode(true); now.sec.appendChild(r); undo.push(() => r.remove()); }
   }
   function restore() { while (undo.length) undo.pop()(); }
@@ -87,7 +87,9 @@
       if (!clip || !clip.writeText) return shown(t);
       clip.writeText(t).then(() => { box.replaceChildren(); said.textContent = TW.copied; }, () => shown(t));
     };
-    sec.firstChild.appendChild(el("div", { class: "take" }, el("p", null, button(TW.copy, copy), " ", button(TW.print, () => { prepare(); window.print(); restore(); }), " ", said), box));
+    const take = el("div", { class: "take" }, el("p", null, button(TW.copy, copy), " ", button(TW.print, () => { prepare(); window.print(); restore(); }), " ", said), box);
+    const more = document.getElementById("ask-more");
+    ((more && more.firstChild) || sec.firstChild).appendChild(el("details", { class: "fold takefold" }, el("summary", null, TW.head), take));
   }
 
   if (typeof window === "object" && window.addEventListener) { window.addEventListener("beforeprint", prepare); window.addEventListener("afterprint", restore); }
