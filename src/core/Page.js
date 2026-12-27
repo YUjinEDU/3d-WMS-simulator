@@ -8,7 +8,7 @@ import FootwearSimulator, { CLASS_COLORS } from "./FootwearSimulator";
 import { depotIds, loadFootwearLayout, FILES } from "./footwearLayout";
 import { t, shown, getLang } from "./words";
 import { signFonts } from "./words/dom";
-import { takeDay, cannot, dayCard, lockDay } from "./OwnDay";
+import { takeDay, cannot, dayCard, lockDay, momentNow } from "./OwnDay";
 
 // label shown in the list, by depot id
 const STORAGE_NAMES = new Map([
@@ -24,6 +24,7 @@ const DEFAULT_DEPOT = "FOOTWEAR-CLASS-BASED";
 const WARM_SECONDS = 600;
 const WELCOME_SPEED = 5;
 const DAY_SPEED = 20; // the example day is 4 3/4 hours: at 20x about 14 minutes; the speed stays the visitor's to change
+const MOMENT_SPEED = 5; // a day shown from a moment (the answer to "Why are we late?") is something to follow with the eye: five times life
 // the moments of the opening, for whoever measures it (scripts/e2e/first_visit.js reads them): performance.getEntriesByType("mark")
 const mark = (name) => { try { performance.mark("wms:" + name); } catch (e) { /* no marks: nothing to measure */ } };
 
@@ -267,23 +268,29 @@ export default class Page {
   // The visitor's own day (docs/design/see-your-day.md): the warehouse of the answer, the day's waves, its crew; starts at its first minute at 20x, the card says
   // whose day it is and what the answer said, what would change the run is locked, and at the try's last tick it stops and says how it ended.
   ownDay(seen) {
-    const sim = this.simulator, timeline = sim.timeline, panel = timeline.panel;
+    const sim = this.simulator, timeline = sim.timeline, panel = timeline.panel, moment = seen.moment;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    sim.goWelcome();
+    if (moment) sim.goMoment(moment); else sim.goWelcome();
     mark("built");
     timeline.day = seen;
     const card = dayCard(seen, { reduced, again: () => timeline.startDay(true) });
     timeline.onDayEnd = (end) => { card.finish(end); sim.hoverDirty = true; };
     timeline.onDayStart = () => card.reopen();
+    if (moment) {
+      // played to the moment without drawing (the card says how far), then the camera stands where it happens and the card says what waits there, counted in the sim
+      timeline.onDaySeeking = (fraction) => card.seeking(fraction);
+      timeline.onDaySeen = () => { sim.goMoment(moment); card.seen(momentNow(timeline.sim, moment, timeline.log.current)); sim.hoverDirty = true; mark("moment"); };
+    }
     const speed = panel.querySelector("[data-speed]");
-    speed.value = String(DAY_SPEED);
+    speed.value = String(moment ? MOMENT_SPEED : DAY_SPEED);
     speed.dispatchEvent(new Event("change"));
+    lockDay(document);
+    this.simScene.append(card.element);
     timeline.startDay(!reduced);
     this.startedAt = timeline.sim.simTime;
     mark("warm");
-    lockDay(document);
-    this.simScene.append(card.element);
     if (reduced) this.bigPlay(timeline);
+    else if (moment) { /* moving is marked at the moment */ }
     else { const first = timeline.sim.tickCount, wait = () => (timeline.sim.tickCount > first ? mark("moving") : requestAnimationFrame(wait)); requestAnimationFrame(wait); }
     sim.hoverDirty = true;
   }

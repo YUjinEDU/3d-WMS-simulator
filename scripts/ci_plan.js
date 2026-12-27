@@ -13,7 +13,7 @@ const BROWSER = ["observation replay monitor", "operations roles experiments", "
 const RULES = [
   { when: /^(src\/ask\/|lab\/(lib|tools)\/|scripts\/e2e\/(ask|room)\.js)/, checks: ["ask:screen room:screen"] },
   { when: /^(src\/ask\/|scripts\/e2e\/film)/, checks: ["ask:film"] },
-  { when: /^src\/(?!ask\/)|^src\/ask\/(engine\/(watchDay|index)|days\/|make\/day|page|view|words)|^scripts\/e2e\/yourday\.js/, checks: ["yourday"] },
+  { when: /^src\/(?!ask\/)|^src\/ask\/(engine\/(watchDay|index)|days\/|make\/(day|whyday)|page|view|words|watch)|^scripts\/e2e\/(yourday|why_days)\.js|^lab\/lib\/why/, checks: ["yourday"] },
   { when: /^(README(\.ko)?\.md|docs\/img\/|scripts\/e2e\/readme\.js)/, checks: ["readme:screen"] },
   { when: /^src\/core\/words\/|^scripts\/e2e\/words\.js/, checks: ["words:screen"] },
   { when: /^src\/(?!ask\/)|^(webpack|serve|package)[^/]*\.js(on)?$|^scripts\/(e2e\/(?!ask|film|words|engines|readme)|session\.js)/, checks: BROWSER.slice(0, 4), appearance: true },

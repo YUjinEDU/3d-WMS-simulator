@@ -54,7 +54,10 @@ module.exports = [{
     const clock = d.origin !== null && result.columns.time && !d.dateOnly ? { first: hhmm(Math.round(d.origin)), last: hhmm(Math.round(d.origin + result.summary.spanMin)) } : null;
     if (workday && workday.orders === null) workday.orders = result.summary.orders;
     const notes = [...new Set([...(d.readNotes ?? []), ...(result.notes ?? [])])]; // said in the reading line, not again in the warnings
-    return { ...result, notes, readingText: readingSentence({ ...result, notes }), clock, ...(workday && { workday }), warnings: [...d.warnings.filter((w) => !result.warnings.includes(w)), ...result.warnings].filter((w) => !notes.includes(w)), days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
+    // "Every order has the same time" is the reader's sentence for a date without a clock: untrue when the orders were moved to the
+    // start of the day of work (as people says, question.js fileSentences).
+    const said = (w) => !notes.includes(w) && !(workday && /^Every order has the same time/.test(w));
+    return { ...result, notes, readingText: readingSentence({ ...result, notes }), clock, ...(workday && { workday }), warnings: [...d.warnings.filter((w) => !result.warnings.includes(w)), ...result.warnings].filter(said), days, encoding: encoding ?? "UTF-8", waves: waves.slice(0, 5).map((w) => ({ id: w.id, atMin: w.atMin, orders: w.orders.length, lines: w.orders.reduce((n, o) => n + o.lines.length, 0) })) };
   },
 }, {
   name: "run", description: "Simulate a shift, on several seeds, optionally against variants. Results are saved; asking again reuses finished trials.",

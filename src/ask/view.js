@@ -132,14 +132,21 @@
       (m.assumed || m.notCovered) && el("div", { class: "lists" }, foldList(el, W.assumedHead, m.assumed, "assumed"), foldList(el, W.notCoveredHead, m.notCovered, "uncovered")));
   }
 
+  // "Show me in 3D" (days/why.json, watch.js)
+  function why3d(el, W, on) {
+    const note = el("p", { class: "notice", role: "status", hidden: true }), button = el("button", { type: "button", class: "primary" }, W.whyShow);
+    button.addEventListener("click", () => on("moment", { button, note }));
+    return el("div", null, el("p", { class: "actions" }, button, el("span", { class: "hint" }, W.whyShowHint)), note);
+  }
+
   /** The why answer (content.js whyOf). */
-  function why(doc, m, W) {
+  function why(doc, m, W, on) {
     const el = maker(doc);
     return el("section", { class: "why", "aria-labelledby": "ask-why-head" },
       el("h2", { id: "ask-why-head" }, m.head), el("p", { class: "label" }, m.intro),
       m.notice && el("p", { class: "notice" }, m.notice),
       el("div", { lang: m.lang === W.lang ? null : m.lang }, el("p", { class: "headline small" }, m.headline), m.rest && el("p", null, m.rest), m.causes && el("p", null, m.causes),
-        table(el, m.table), m.problems && list(el, W.problemsHead, m.problems, "problems"),
+        m.show && why3d(el, W, on), table(el, m.table), m.problems && list(el, W.problemsHead, m.problems, "problems"),
         el("details", null, el("summary", null, m.assumed.head), el("ul", null, m.assumed.items.map((i) => el("li", null, i))))));
   }
 
@@ -192,7 +199,7 @@
         el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.shelvesHead), el("p", null, W.shelvesText), el("p", null, whatIf)),
         el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText),
-          // the day itself (page.js watchLine): the button is there when the answer shown has a day to play; the room's sentence when it is a room
+          // page.js watchLine: the button when the answer has a day, the room's sentence for a room
           el("p", { id: "ask-watch-what", class: "hint" }), el("p", { id: "ask-watch-room", class: "notice" }),
           el("p", { class: "actions" }, watchDay, el("a", { href: links.threeD, class: "button secondary" }, W.watchLink)),
           el("p", { id: "ask-watch-note", class: "notice", role: "status", "aria-live": "polite" })),

@@ -663,6 +663,43 @@ waiting places stood beyond the staffed tables, so a packer more was walking for
 ([the waiting places](#the-waiting-places-found-and-fixed-2026-12-27)). These 18 pairs run again once the crew search is
 fixed, once for both faults.
 
+**Settled (2026-12-27, exploratory).** When the search is done and the packers were found, `crew.js` (`diagonalOf`) tries one
+more picker and one more packer together on the first seed, settles that crew on every seed unless the one try saves less
+than half of "little", and takes it when it saves at least "little" (15 min) on average; then again from there. Measured with
+`node scripts/room_decisions.js --search=3`: every room of long_orders searched once with each of the 10 seeds first. The
+first four rows are on the floor before the waiting places were fixed, the last on the fixed floor (selkie f4eccb6).
+
+| Search | Rooms × first seeds naming 8+3 | Tries per search |
+|---|---:|---:|
+| before (selkie 6095173, little 5 min or 5 %) | 31 of 40 (room now 9, one aisle more 7, wider 5, two fewer 10) | 17.7 |
+| 15 min, no diagonal try (the answer the search had before it) | 1 of 40 | not measured |
+| 15 min, diagonal settled when its try saves 15 min | 28 of 40 (7, 6, 5, 10) | 40.9 |
+| 15 min, diagonal settled unless its try saves under 7.5 min (taken) | **40 of 40** | 43.6 |
+| the same, on the fixed floor | **40 of 40** (without the diagonal: 6 of 40) | 40.9 |
+
+One try of 7+2 against 8+3 saves 10 to 22 min in the room now (17 on average), so a gate of 15 min on that one try sent three
+of ten first seeds the other way. The 15 min rule alone would have made this day worse, not better: 8 pickers and 2 packers
+are within "little" of 8 and 8, so the chart is drawn at 2 packers and the knee is 7. Most of the extra tries come from that
+too: the picker search runs at 2 packers and settles 6, 7 and 8 on all 10 seeds; the diagonal adds its first try, then 9 more
+seeds when it is settled. The page asks 3 seeds, not 10.
+
+**Then (2026-12-27, decided).** Two people are worth two littles: one more of both is taken only when it saves 30 min on the
+mean, and one try of it under 15 min is a clear no. With that alone 34 of 40 searches name 7+2 and 6 name 8+3; the six are
+the first seeds on which 8 pickers with 2 packers are 15 min or more behind 8 with 8 on that one try, so the chart's packers
+were what hung on the first seed. The chart's packers are now found on the mean: one try of k packers less than half of
+"little" (7.5 min) behind 8 packers is close, more than twice little is not, and between the two k and 8 packers run on every
+seed and k is taken when it is less than little behind on average. On the fixed floor in the room now 8 with 2 are 14.95 min
+behind 8 with 8 on average (7+2 finish at 103, 7+3 at 100, 8+2 at 99, 8+3 at 84 min).
+
+| Search (fixed floor) | Rooms × first seeds naming 7+2 | Tries per search (10 seeds) |
+|---|---:|---:|
+| one more of both at 30 min | 34 of 40 (6 name 8+3) | not measured |
+| and the chart's packers on the mean over every seed | **40 of 40** | 54.3 |
+| and one try deciding the chart's packers when it is clear either way | **40 of 40** | 53.4 |
+
+All ten first-try gaps of 8+2 to 8+8 on long_orders (9 to 19 min) lie between 7.5 and 30, so every search settles them.
+One more of both at 30 min is not taken in any of the 40.
+
 **What it says.**
 - **No answer would be wrong if the page only counted.** The simulation never contradicted the count, and its one added
   decision is a fault of the crew search. In 13 of 18 pairs the count names a winner on walking (2 to 8 % more or less) and

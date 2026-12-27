@@ -27,8 +27,14 @@ order at night too. A night share above a few percent therefore says the times a
 few late releases and a second shift that ends at 22:00. The whole file is measured once, so every day of it is cut the
 same way and the normal and busiest days are chosen after the cut.
 
-What is assumed then: start 08:00 and cutoff 08:00 (the orders placed since yesterday's start). The answer says it in its
-first lines, and gives the question back as data (`ask`: start and cutoff, each with the value assumed), so the page can ask.
+What is assumed then: start 08:00 and cutoff 08:00 (the orders placed since yesterday's start). Every order of such a day is
+there at the start, so without a deadline it is a day that climbs (below). The answer comes first, with what was assumed
+inside its first sentence ("1 picker and 1 packer get this day out by 10:06, 2 and 1 by 09:22, 2 and 2 by 09:01, if work
+starts at 08:00 and orders after 08:00 go out the next day. Say when it has to be out and the answer names the crew.",
+lab/samples/people/webshop.csv); then which day this is, and last that the orders come in round the clock, with the share
+between 22:00 and 06:00 and a request to say start and cutoff.
+How the day was cut is among the first assumptions, beside the crew and the item size. The answer gives the question back as data (`ask`: start
+and cutoff, each with the value assumed), so the page can ask.
 Given one of the two, the other is still assumed this way.
 
 A file that looks like a working day (the bundled example, 07:36 to 11:30) is answered as before, byte for byte: the
@@ -38,6 +44,30 @@ Changed after the measurement, because an older test failed and not because of t
 least 20 orders have a clock time (one order over midnight in a file of three is a late shift, not a web shop), and when
 a start is given, the orders placed before it are left out, because they wait for it whatever their time. Neither change
 moves a row of the table below.
+
+## A day with every order there at the start
+
+Decided 2026-12-27. Without a deadline and with nothing arriving after the start (`question.climb`, set by the people tool:
+no deadline and the day's last arrival at minute 0), when the day is out is the owner's choice: no crew is "enough". The
+answer names up to three crews, fewest people first, with when each has the day out, and asks for the deadline. `crew.js`
+`climbOf` does not search down from 8 and 8; it climbs from 1 and 1, one person more at a time on the first seed: a packer
+when packing ran on more than 10 min after the last pick, a picker otherwise, both when the tail is within 5 min of that or
+the try did not finish, and the other one too when the first saves little. When one more of either saves little, one more of
+both is tried once (a clear no under 15 min on that try, taken at 30 min on the mean): in the single_lines room 2 and 2 take
+3 h 28 min, and one more picker or one more packer alone saves little. The climb stops when one more person saves less than
+15 min: on one try when that saves less than 7.5 min, else on the mean over every seed.
+
+The first crew named is the smallest done within 8 hours of the start on the mean over every seed (with "fewer do not get it
+done in a working day" when 1 and 1 take longer); the last is the one after which one more saves little; one in between when
+more than three crews lie between them. Every crew named runs on every seed; a crew passed through has one try. When no crew
+fits a working day: "No crew of up to 8 and 8 gets this day out in a working day of 8 hours. The largest that still helps,
+X, is done at T." A file of several days names the first crew per day with its time and asks once. `decision.mode` is
+`climb`, `decision.climb.named` the crews in order; `shown` and `packers` are the first named (what the 3D page plays), the
+race plays the crews named, and the slow case of a room is asked at the last.
+
+Tries, against the search from 8 and 8 on the same file (3 seeds): webshop 13 (19), webshop in a small room 12 (18),
+single_lines 19 (19), single_lines in its room 22 (17, the pair step), Pet Company X 6 and 6 (14 and 16), the example's 1,574 units
+placed in the night, so all wait at 08:00: 31 (12).
 
 ## The files measured
 

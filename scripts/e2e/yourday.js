@@ -15,6 +15,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { launch } = require("./cdp");
+const { make: makeWhyDays } = require("./why_days");
 
 const OUT = path.join(process.env.APPEARANCE_OUT || path.join(__dirname, "out"), "yourday");
 const EXAMPLE_ORDERS = path.join(__dirname, "../../src/ask/examples/footwear-2023-01-12.csv");
@@ -45,6 +46,13 @@ async function run() {
   const jump = async () => { for (let i = 0; i < 60 && !(await ev("__wms.timeline.dayEnded")); i++) await ev("__wms.timeline.update(100)"); };
   const tick = async () => Number(await ev("__wms.timeline.sim.tickCount"));
   const log = [];
+  // the day shown from a moment: the card says what waits there once the sim stands at the tick (progress "43 %" before that)
+  const SEE = "(() => { const s = document.querySelector('.fw_day .see'); return !!s && !s.hidden && /\\d/.test(s.textContent) && !/%/.test(s.textContent); })()";
+  const WAITING = { // what the card's count must be, counted again in the page from the sim at the moment's tick
+    start: "(() => { const s = __wms.timeline.sim, ids = new Set(); for (const w of s.waves.slice(s.waveCursor)) for (const [id] of w[3] || []) ids.add(String(id)); for (const b of s.pendingBatches) for (const st of b.stops) ids.add(String(st.orderId)); return ids.size; })()",
+    packing: "(() => { const s = __wms.timeline.sim, active = new Set(s.packStations.filter((x) => x.activeJob).map((x) => String(x.activeJob.orderId))); let n = 0; for (const [id, o] of s.wms.salesOrders) if (o.status === 'PICKED' && !active.has(String(id)) && (o.packedAt === null || o.packedAt === undefined)) n++; return n; })()",
+    aisle: (place) => `(() => { let n = 0; for (const w of __wms.timeline.log.current.values()) if (w.reason !== 'packing queue' && w.zone === ${JSON.stringify(place)}) n++; return n; })()`,
+  };
   const READY = "!!document.getElementById('ask-app') && !!document.getElementById('ask-app').getAttribute('data-ready')";
   const BUTTON = "(() => { const b = document.getElementById('ask-watch-day'); return !!b && !b.hidden; })()";
 
@@ -218,6 +226,62 @@ async function run() {
     assert.equal(await ev("document.querySelector('.fw_day').dataset.end"), "matched", "the visitor's own day ended elsewhere than its payload");
     assert.equal(await tick(), own.trial.endTick);
     log.push(`own file: answered in ${Math.round(ranFor / 1000)} s, its day (${own.trial.endTick} ticks, ${clockOf(own.trial.minute, own.trial.origin)}) played to its end and matched`);
+
+    // 8b. the third answer's own 3D view: "Show me in 3D" opens the day at the moment most of the late orders wait, then goes on at 5 times life
+    const whyText = await ev("fetch('ask/days/why.json').then((r) => r.text())"), why = JSON.parse(whyText);
+    const seeMoment = async (tag, payload, lang, shotName) => {
+      const m = payload.moment, started = Date.now();
+      await waitFor(SEE, 180000);
+      const got = await read("({ line: document.querySelector('.fw_day .line').textContent, note: document.querySelector('.fw_day .note').textContent, see: document.querySelector('.fw_day .see').textContent, speed: document.querySelector('[data-speed]').value, key: localStorage.getItem('warehouse-day') })");
+      log.push(`${tag}: at the moment after ${Date.now() - started} ms (tick ${m.tick}): ${got.see}`);
+      assert.equal(got.speed, "5", "a day from a moment plays at 5 times life");
+      assert.equal(got.key, null);
+      const found = { start: [/^Your day, from /, /waiting for a free picker/, /orders? waits? for a free picker\. (All \d+ pickers are|The only picker is) out on trips\.$/, /빈 피커를 기다리는 주문 \d+건/],
+        packing: [/^Your day, from /, /waiting at the packing benches/, /picked orders? waits? for a packing bench\./, /포장대를 기다리는 피킹 완료 주문 \d+건/],
+        aisle: [/^Your day, from /, new RegExp(`waiting in aisle ${m.place}`), new RegExp(`pickers? waits? in aisle ${m.place}`), new RegExp(`${m.place} 통로에서 기다리는 피커 \\d+명`)] }[m.kind];
+      if (lang === "en") { assert.match(got.line, found[0]); assert.match(got.note, found[1]); assert.match(got.see, found[2]); } else { assert.match(got.line, /부터/); assert.match(got.see, found[3]); }
+      if (m.deadline !== null) assert.ok(got.note.includes(clockOf(m.deadline, payload.trial.origin)), "the note says the deadline: " + got.note);
+      // Reset stands at the moment again, paused: the count of the card is the sim's, counted here again at that very tick
+      await ev("document.querySelector('[data-reset]').click()");
+      await sleep(200);
+      await waitFor(SEE, 180000);
+      const back = await read("({ tick: __wms.timeline.sim.tickCount, paused: __wms.timeline.paused, see: document.querySelector('.fw_day .see').textContent })");
+      assert.equal(back.tick, m.tick, "Reset stands at the moment"); assert.equal(back.paused, true);
+      const want = await ev(m.kind === "aisle" ? WAITING.aisle(m.place) : WAITING[m.kind]);
+      assert.ok(want > 0, `${tag}: nothing waits in the sim at the moment the answer points at`);
+      assert.ok(back.see.includes(String(want)), `${tag}: the card says "${back.see}", the sim has ${want} waiting`);
+      await sleep(400);
+      await shot(shotName);
+      // goes on from there, and ends where the answer's try ended
+      await ev("document.querySelector('[data-play]').click()");
+      await moving(tag, 2);
+      await jump();
+      assert.equal(await ev("document.querySelector('.fw_day').dataset.end"), "matched", `${tag}: the day from the moment ended elsewhere than the answer's try`);
+      assert.equal(await tick(), payload.trial.endTick);
+    };
+    for (const [lang, width] of [["en", 1440], ["ko", 1440], ["en", 390], ["ko", 390]]) {
+      await size(width);
+      await go(answerAt(lang));
+      await waitFor(READY, 120000);
+      await waitFor("!!document.querySelector('.why button.primary')", 30000);
+      assert.equal(await ev("document.querySelector('.why button.primary').offsetParent !== null"), true, "Show me in 3D is on the page");
+      await ev("document.querySelector('.why button.primary').click()");
+      await waitFor("location.pathname.endsWith('/3d/') && !!document.querySelector('.fw_day') && !!window.__wms?.timeline", 120000);
+      await seeMoment(`why ${lang}-${width}`, why, lang, `why-start-${lang}-${width}`);
+    }
+    // the other causes the lab can make small files for: the packing benches and an aisle (the day left by hand: the page's own why answer is the example's)
+    await size(1440);
+    const others = makeWhyDays();
+    for (const cause of ["packing", "aisle"]) {
+      const payload = JSON.parse(others[cause].text);
+      for (const lang of ["en", "ko"]) {
+        await go(answerAt(lang));
+        await ev(`localStorage.setItem('warehouse-day', ${JSON.stringify(others[cause].text)})`);
+        await go(dayAt(lang));
+        await waitFor("!!document.querySelector('.fw_day') && !!window.__wms?.timeline", 120000);
+        await seeMoment(`why ${cause} ${lang}`, payload, lang, `why-${cause}-${lang}-1440`);
+      }
+    }
 
     // 9. a day that cannot be read: the welcome day, with one sentence why
     for (const [why, value, expect] of [["damaged", "{not a day", /damaged/], ["other version", JSON.stringify({ ...payload, model: "0000" }), /another version/]]) {

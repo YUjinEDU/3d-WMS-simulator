@@ -20,6 +20,10 @@
     soFar: "아직 들어오는 중입니다: 모든 인원이 끝날 때까지 답이 바뀔 수 있습니다.",
 
     chartTitle: "피커 수별, 마지막 주문이 포장되는 시각.",
+    chartTitleClimb: "인원별, 마지막 주문이 포장되는 시각.",
+    crewLabel: (p, k) => `피커 ${p}명, 포장 인원 ${k}명`,
+    named: "위의 답에 나온 인원",
+    rowTitleCrew: (crew, mean, min, max) => `${crew}: ${mean}` + (min !== max ? `, ${min}~${max}` : ""),
     chartPackers: (n, a) => `포장 인원은 모두 ${n}명${a ? `(위 답은 ${a}명)` : ""}.`,
     chartKey: "점: 시도의 평균. 선: 가장 이른 시도부터 가장 늦은 시도까지. 빈 점: 시도 1번뿐. 빨간 점: 잘못된 시도 있음. 화살표: 눈금보다 늦음, 시각은 옆에.",
     duration: (min) => { const m = Math.round(min); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${String(m % 60).padStart(2, "0")}분`; },
@@ -145,6 +149,8 @@
 
     whyHead: (n) => `피커 ${n}명으로 계속하면요?`,
     whyIntro: (n, deadline) => `같은 날을 피커 ${n}명으로, 모든 주문의 마감을 ${deadline}로 했을 때: 어떤 주문이 늦고, 그 시간이 어디에 쓰였는지.`,
+    whyShow: "3D로 보여 주세요",
+    whyShowHint: "이 주문이 가장 많이 기다리는 시각에 3D 창고를 엽니다.",
     whyAssumed: "이 답이 가정한 것",
 
     shelvesHead: "선반을 옮기면 어떻게 될까요?",

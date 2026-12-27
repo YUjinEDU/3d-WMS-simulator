@@ -38,6 +38,10 @@ export default class Replay {
     this.dayEnded = false;
     this.onDayEnd = null; // called once with endOf(sim, day) when the try's last tick is reached
     this.onDayStart = null; // called when the day starts again (Reset, Replay)
+    this.onDaySeeking = null; // called with how far the day is played to its moment (0 to 1), without drawing
+    this.onDaySeen = null; // called once the day stands at its moment
+    this.dayRun = 0; // which start of the day is current: a Reset while the day is still being played to its moment ends the older one
+    this.seeking = false;
     this.pickerCount = profiles.browser.pickers;
     this.packStationCount = profiles.browser.packers;
     this.forkliftCount = profiles.browser.forklifts;
@@ -452,16 +456,49 @@ export default class Replay {
     return result;
   }
 
-  /** The visitor's own day from its first tick: Reset (play false: standing at the start) and Replay (true). */
+  /**
+   * The visitor's own day from its first tick: Reset (play false: standing at the start) and Replay (true). A day with a moment (the answer to "Why are we late?")
+   * is played to that tick without drawing, in pieces so that the card can say how far it is, and stands there; it returns a promise then.
+   */
   startDay(play) {
-    const d = this.day;
+    const d = this.day, run = ++this.dayRun, moment = d.moment && d.moment.tick > 0 ? d.moment : null;
+    this.seeking = false;
     this.loadScenario(d.initial, d.file, 0);
-    this.paused = !play;
+    this.paused = !play || !!moment;
     if (this.onDayStart) this.onDayStart();
     this.showPackStations(this.sim.packStationCount);
     const pickers = this.panel.querySelector("[data-pickers]");
     if (pickers) pickers.value = String(this.sim.pickerCount);
     this.display();
+    if (!moment) return undefined;
+    this.seeking = true;
+    return this.seek(moment.tick, run).then((reached) => {
+      if (!reached || run !== this.dayRun) return;
+      this.seeking = false;
+      this.w.picking.syncFromSim(this.sim);
+      this.syncForklifts(0, 0);
+      this.packing.syncFromSim(this.sim, 0, 0);
+      this.w.hoverDirty = true;
+      this.accTick = -1;
+      this.paused = !play;
+      this.display();
+      if (this.onDaySeen) this.onDaySeen();
+    });
+  }
+
+  /** Plays the day to `tick` with nothing drawn, about 25 ms at a time between frames; false when another start of the day came meanwhile. */
+  seek(tick, run) {
+    return new Promise((done) => {
+      const step = () => {
+        if (run !== this.dayRun) return done(false);
+        const began = performance.now();
+        do this.advanceObserved(Math.min(tick - this.sim.tickCount, 120) * FIXED_DT); while (this.sim.tickCount < tick && performance.now() - began < 25);
+        if (this.onDaySeeking) this.onDaySeeking(Math.min(1, this.sim.tickCount / tick));
+        if (this.sim.tickCount >= tick) return done(true);
+        setTimeout(step, 0);
+      };
+      step();
+    });
   }
 
   /** At the try's last tick: pause and say what the run ended as, once. */
@@ -769,7 +806,7 @@ export default class Replay {
 
   update(dt) {
     this.ensureMapHook();
-    if (this.paused) return;
+    if (this.paused || this.seeking) return;
     if (this.watchNote.textContent && performance.now() > this.noteUntil) this.watchNote.textContent="";
     const w = this.w;
 

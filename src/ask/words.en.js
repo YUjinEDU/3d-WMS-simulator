@@ -21,6 +21,10 @@
   soFar: "Still coming in: the answer can change until every crew size is done.",
 
   chartTitle: "When the last order is packed, by number of pickers.",
+  chartTitleClimb: "When the last order is packed, by crew.",
+  crewLabel: (p, k) => `${p} picker${p === 1 ? "" : "s"}, ${k} packer${k === 1 ? "" : "s"}`,
+  named: "named above",
+  rowTitleCrew: (crew, mean, min, max) => `${crew}: ${mean}` + (min !== max ? `, ${min} to ${max}` : ""),
   chartPackers: (n, a) => `Each crew with ${n} packer${n === 1 ? "" : "s"}${a ? `; the answer above has ${a}` : ""}.`,
   chartKey: "Dot: the mean over the tries. Line: from the earliest to the latest try. Open dot: one try only. Red dot: a try went wrong. An arrow: later than the scale; its time is beside it.",
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },
@@ -144,6 +148,8 @@
 
   whyHead: (n) => `And if you stay at ${n} picker${n === 1 ? "" : "s"}?`,
   whyIntro: (n, deadline) => `The same day with ${n} picker${n === 1 ? "" : "s"}, every order due by ${deadline}: which orders are late, and where their time went.`,
+  whyShow: "Show me in 3D",
+  whyShowHint: "Opens the 3D warehouse at the minute most of these orders wait.",
   whyAssumed: "What this answer assumed",
 
   shelvesHead: "What if I move my shelves?",
