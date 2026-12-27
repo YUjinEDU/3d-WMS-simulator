@@ -131,29 +131,40 @@ product of the file; the changed room has 9 aisles, each as short as still holds
 scattered with seeds 1 to 10. A rule names a winner when walking differs by more than 2 %; scattered only when the mean over
 the seeds does and every seed has the same sign, otherwise *cannot tell*.
 
-| Orders | Days | Best sellers: changed / same / now | Scattered: changed / cannot tell | Both name the same winner | Rules differ | Opposite winners | Days with a carrier |
-|---|---:|---|---|---:|---:|---:|---:|
-| UCI Online Retail II, quantities as given | 20 | 0 / 20 / 0 | 1 / 19 | 0 | 20 | 0 | 3 |
-| the same without postage, fees and manual lines | 20 | 0 / 20 / 0 | 4 / 16 | 0 | 20 | 0 | 3 |
-| the same, every row one box | 20 | 15 / 5 / 0 | 14 / 6 | 10 | 10 | 0 | 0 |
-| the footwear warehouse (`data/waves.json`) | 20 | 1 / 17 / 2 | 6 / 14 | 1 | 19 | 0 | 4 |
-| `src/ask/examples/footwear-2023-01-12.csv` alone | 1 | refused (one day) | 1 / 0 | - | - | - | 0 |
+**Correction to the method after its first run** (found in review, before anything was published): the first run drew a
+new scattered map in the changed room, so one seed compared two unrelated maps. The map is now drawn once in the room as it is
+and carried over (each product keeps its order along the walk, as with a location list), and the order it is drawn from no
+longer depends on product names (ties of best sellers likewise: units, then rows, then the first sale, the name last). The
+first run's numbers stand in brackets.
+
+| Orders | Days | Best sellers: changed / same / now | Scattered: changed / cannot tell | Both name the same winner | Only one names a winner | Neither | Opposite winners | Days with a carrier |
+|---|---:|---|---|---:|---:|---:|---:|---:|
+| UCI Online Retail II, quantities as given | 20 | 0 / 20 / 0 | 20 / 0 (1 / 19) | 0 (0) | 20 | 0 | 0 (0) | 3 |
+| the same without postage, fees and manual lines | 20 | 0 / 20 / 0 | 20 / 0 (4 / 16) | 0 (0) | 20 | 0 | 0 (0) | 3 |
+| the same, every row one box | 20 | 19 / 1 / 0 (15 / 5 / 0) | 13 / 7 (14 / 6) | 13 (10) | 6 | 1 | 0 (0) | 0 |
+| the footwear warehouse (`data/waves.json`) | 20 | 4 / 15 / 1 (1 / 17 / 2) | 15 / 5 (6 / 14) | 2 (1) | 14 | 3 | 1 (0) | 4 |
+| `src/ask/examples/footwear-2023-01-12.csv` alone | 1 | refused (one day) | 1 / 0 (1 / 0) | - | 1 | - | - | 0 |
 
 What it says:
 
-- **With best sellers next to packing the change hardly matters:** UCI +0.1 to −1.4 % (−1.2 to −3.5 % with every row one box),
-  the footwear days −2.3 to +3.5 %. The best sellers stand near packing in both rooms.
-- **With scattered places the shape matters less than the map:** the mean over ten maps walks 0.5 to 7.5 % less in the changed
-  room (one footwear day 1.4 % more), but the ten maps of one day lie 6 to 44 percentage points apart (3 to 11 with every row one box). So which map is true decides more than the shape, and counting
-  names a winner on 0 to 10 days of 20, depending on the file. The two rules never named opposite winners.
+- **The two rules see different sizes of the same effect.** Scattered: the changed room walks 2.2 to 3.4 % less on every UCI
+  day (each of the ten maps 1.7 to 4.6 % less), 1.2 to 5.1 % less on the footwear days. Best sellers next to packing: +0.1 to
+  −1.6 % on UCI, +3.3 to −3.8 % on the footwear days, because the products that walk most stand near packing in both rooms
+  and shorter aisles help only the ones further in. So with a 2 % margin best sellers mostly says *no difference worth moving
+  shelves for* and scattered says *the changed room*: they name the same winner on 0 to 13 days of 20, depending on the
+  file, and opposite winners on one day of 80 (a footwear day of one order of 1,909 boxes, where best sellers walks 3.3 % more).
+- **What decides is whether the visitor's best sellers stand next to packing**, which is the question the design already asks
+  ("Do your best sellers stand next to packing?"). With *I don't know* the page names no winner on most days and can say
+  "about 3 % less walking if your products stand anywhere, about the same if your best sellers are next to packing".
 - **One product carries more than a tenth of the trips** on 3 days of 20 in UCI (stock codes 84077, 62018 and 22197: shelf
   products, not postage) and on 4 of 20 footwear days (one style in several sizes, each size more than a tenth). With UCI's
   wholesale quantities a tote of 4 is filled by one row (a row of 24 is six trips), so a big row is a carrier; counted as one
   box a row, no day has one.
 - **A file of one day builds the wrong room:** its 260 products need one shelf, the changed room is far smaller, and it walks
-  29 % less. That is decision 1's "walking is then too short", measured: without the number of products kept, the page should not compare rooms.
-- So the page will mostly say *these rules cannot tell* unless the visitor gives a location file or says that best sellers
-  stand next to packing; with best sellers, its honest answer to this button is usually *no difference worth moving shelves for*.
+  23 % less (29 % in the first run). That is decision 1's "walking is then too short", measured: without the number of
+  products kept, the page should not compare rooms.
+- These are walking metres only. Whether 3 % less walking moves the finish time by more than the simulation's margin (decision 4)
+  is step 5's question.
 
 ## Interfaces
 
