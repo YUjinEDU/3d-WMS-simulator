@@ -5,10 +5,10 @@
 const assert = require("node:assert/strict");
 const rc = require("../lib/roomCount");
 
-// The packing legs of one trip by hand (scripts/test_floor.js, test_tote.js A): from the first waiting place 1.2 m to the
-// walkway, 0.9 + 1.2 m along it to I/O's row, 2.55 m to I/O (5.85); from I/O 3.75 - 1.6 m along its row, then straight
-// hypot(1.6, 0.9) to the unload place (3.986); back: 1.2 to the walkway, 1.2 along it, 1.2 back (3.6). 13.436 m.
-const K = 5.85 + (2.15 + Math.hypot(1.6, 0.9)) + 3.6;
+// The packing legs of one trip by hand (scripts/test_floor.js, test_tote.js A): from the first waiting place 0.8 m east to
+// the walkway, 1.2 m along it to I/O's row, 2.55 m west to I/O (4.55); from I/O 3.75 - 1.6 m along its row, then straight
+// hypot(1.6, 0.9) to the unload place (3.986); back: 1.2 to the walkway, 0.3 along it, 0.8 west to the place (2.3). 10.836 m.
+const K = 4.55 + (2.15 + Math.hypot(1.6, 0.9)) + 2.3;
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not ${b} (within ${tol})`);
 // A day of orders from compact rows: [order, product, qty, day, minute].
 const itemsOf = (rows) => rows.map(([order, sku, qty, day = "2026-01-05", t = 0], row) => ({ line: row + 2, row, order, sku, qty, time: t, day }));
