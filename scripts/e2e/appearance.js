@@ -273,6 +273,18 @@ async function front(b, base) {
         items: [...h.children].filter(shown).map((e) => ({ text: (e.innerText || e.textContent || e.tagName).trim().slice(0, 20), ...at(e) })),
         orders: shown(h.querySelector('[data-orders]')), enlarge: shown(h.querySelector('[data-view-all]')) };
     })())`));
+    // the first picture: somebody at work, head and hands, is in the part of it the card does not cover (the people's positions through the camera, not pixels)
+    const crowd = JSON.parse(await ev(`JSON.stringify((() => {
+      const w = window.__wms, cam = w.nav.activeCamera, box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+      cam.updateMatrixWorld();
+      const view = box(w.renderer.domElement), card = box(document.querySelector('.fw_welcome'));
+      const at = (a, y) => { const p = cam.position.clone().set(a.pos.x, y, a.pos.z).project(cam); return p.z > 1 || p.z < -1 ? null : { x: Math.round(view.left + (p.x + 1) / 2 * (view.right - view.left)), y: Math.round(view.top + (1 - p.y) / 2 * (view.bottom - view.top)) }; };
+      return { view, card, people: w.timeline.getAgents().filter((a) => (a.kind === 'picker' || a.kind === 'packer') && a.visible !== false && a.pos).map((a) => ({ id: a.id, head: at(a, 1.75), hands: at(a, 1.0), feet: at(a, 0) })) };
+    })())`));
+    const inView = (p) => p && p.x >= crowd.view.left && p.x <= crowd.view.right && p.y >= crowd.view.top && p.y <= crowd.view.bottom;
+    const underCard = (p) => p.x >= crowd.card.left && p.x <= crowd.card.right && p.y >= crowd.card.top && p.y <= crowd.card.bottom;
+    const large = (p) => (p.feet.y - p.head.y) >= 0.25 * (crowd.view.bottom - crowd.view.top);
+    const free = crowd.people.filter((p) => p.head && p.hands && p.feet && inView(p.head) && inView(p.hands) && !underCard(p.head) && !underCard(p.hands) && large(p));
     const whole = width >= 1280 || (width >= 800 && width <= 1100); // the tabs take the room between 1101 and 1279 px
     const want = whole ? (lang === "en" ? "3D WMS Simulator" : "3D WMS 시뮬레이터") : width > 480 ? "3D WMS" : "";
     const bad = [];
@@ -283,12 +295,55 @@ async function front(b, base) {
     if (seen.scroll > seen.window + 1) bad.push(`the header is ${seen.scroll} px wide in a ${seen.window} px window`);
     if (seen.height > 60) bad.push(`the header is ${seen.height} px high: an entry is on a second row`);
     for (const it of seen.items) if (it.right > seen.window + 1 || it.left < -1) bad.push(`"${it.text}" is outside the window (${it.left}..${it.right})`);
-    rows.push({ lang, width, ...seen, bad });
+    const portrait = crowd.view.right - crowd.view.left < crowd.view.bottom - crowd.view.top; // the canvas has a view of its own (src/core/openingView.js); a wide one keeps the view of the wide screen, listed in front.json
+    if (portrait && !free.length) bad.push(`nobody is large in the free part of the first picture (${crowd.people.length} people, the canvas ${Math.round(crowd.view.right - crowd.view.left)}x${Math.round(crowd.view.bottom - crowd.view.top)}, the card to y ${Math.round(crowd.card.bottom)})`);
+    rows.push({ lang, width, ...seen, portrait, crowd, free: free.map((p) => p.id), bad });
     for (const m of bad) problems.push(`${lang}-${width}: ${m}`);
   }
+  problems.push(...await turned(b, base));
   fs.writeFileSync(path.join(dir, "front.json"), JSON.stringify(rows, null, 1));
   console.log("front:", rows.map((r) => `${r.lang}-${r.width} "${r.name}"${r.bad.length ? " BAD" : ""}`).join(", "), "->", dir);
   if (problems.length) throw Error("the header of the front page:\n  " + problems.join("\n  "));
+}
+
+// The phone turned (docs/design/static-site.md, First sight): the camera the page opened with follows the shape of the canvas as long as nobody has moved it; one that was dragged stays.
+async function turned(b, base) {
+  const { send, ev, waitFor, sleep } = b, problems = [];
+  const url = new URL(base);
+  url.searchParams.set("debug", "1"); url.searchParams.set("lang", "en");
+  const camera = async () => JSON.parse(await ev("JSON.stringify([...__wms.nav.camera.position.toArray(), ...__wms.nav.target.toArray()].map((v) => Math.round(v * 1000) / 1000))"));
+  const apart = (p, q) => Math.max(...p.map((v, i) => Math.abs(v - q[i])));
+  // a turned phone fires `resize`; the emulation of a window size does not always: when it did not, the event is sent by hand (and said)
+  const size = async (width, height) => {
+    const before = await ev("window.__resizes ?? -1");
+    await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 });
+    await sleep(700);
+    if (before >= 0 && (await ev("window.__resizes")) === before) { console.log(`front: no resize event came with ${width}x${height}, sent by hand`); await ev("dispatchEvent(new Event('resize'))"); await sleep(300); }
+  };
+  await size(390, 844);
+  await send("Page.navigate", { url: url.href });
+  await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");
+  await sleep(1500);
+  await ev("window.__resizes = 0; addEventListener('resize', () => { window.__resizes++; })");
+  const state = async () => ev(`JSON.stringify((() => { const w = __wms, o = w.opening, c = w.container; return { resizes: window.__resizes, container: [c.clientWidth, c.clientHeight], aspect: w.nav.camera.aspect, opening: o && [...o.position.toArray(), ...o.target.toArray()].map((v) => Math.round(v * 1000) / 1000), mode: w.nav.mode, follow: !!w.nav.followAgent, flight: !!w.flight }; })())`);
+  const upright = await camera();
+  await size(844, 390);
+  const flat = await camera();
+  if (apart(flat, [22.8, 2.7, 10.6, 17, 1.05, 5]) > 0.01) problems.push(`turned to wide the camera is ${flat}, not the view of the wide screen (${await state()})`);
+  await size(390, 844);
+  if (apart(await camera(), upright) > 0.01) problems.push(`turned back the camera is ${await camera()}, not ${upright}`);
+  // dragged with the mouse, as a finger does: the camera moves, and a turn does not move it again
+  const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  await mouse("mousePressed", 200, 500); for (const x of [215, 230, 250, 270]) { await mouse("mouseMoved", x, 500); await sleep(60); } await mouse("mouseReleased", 270, 500);
+  await sleep(300);
+  const dragged = await camera();
+  if (apart(dragged, upright) < 0.05) problems.push("the drag did not move the camera: the check below proves nothing");
+  await size(844, 390);
+  if (apart(await camera(), dragged) > 0.01) problems.push(`a camera that was dragged moved when the phone was turned: ${dragged} -> ${await camera()}`);
+  await size(390, 844);
+  if (apart(await camera(), dragged) > 0.01) problems.push(`a camera that was dragged moved when the phone was turned back: ${dragged} -> ${await camera()}`);
+  console.log("front: the phone turned:", problems.length ? "BAD" : "the camera follows the shape of the canvas until it is dragged");
+  return problems;
 }
 
 async function run() {
