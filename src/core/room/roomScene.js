@@ -12,6 +12,7 @@ import { BoxGeometry, CanvasTexture, Color, Group, InstancedMesh, Mesh, MeshLamb
 import { SHELF_Y } from "../sim/blockLayout";
 import { BLOCK } from "../sim/floorPlan";
 import { createHumanPicker } from "../footwear/human";
+import { wallsOf } from "./roomWalls";
 
 export const box = new BoxGeometry(1, 1, 1);
 export const lambert = (color) => new MeshLambertMaterial({ color });
@@ -44,29 +45,15 @@ export function sign(text, { size = 0.5, bg = "#24292f", fg = "#ffffff" } = {}) 
   return s;
 }
 
-/**
- * The walls as the form draws them: across, the shelving's width (the form's aisles); along, the floor's own back and front.
- * The engine's hall is wider (it holds all eight tables and every waiting place, staffed or not); the walls drawn here hold only
- * what this crew uses, the staffed tables and the first `pickers` waiting places, which in a narrow room may stand beside the
- * shelves. extra: metres wider than the drawing (0 in most rooms).
- */
-export function wallsOf(f, pickers = 1) {
-  const z0 = Math.min(...f.racks.map((r) => r.z0)), z1 = Math.max(...f.racks.map((r) => r.z1));
-  const used = [...f.tables.slice(0, f.staffed).flatMap((t) => [t.z0 - 0.3, t.z1 + 0.3]), ...f.staging.slice(0, Math.max(1, pickers | 0)).flatMap((s) => [s.z - 0.6, s.z + 0.6])];
-  const north = Math.min(z0, ...used), south = Math.max(z1, ...used);
-  return { west: f.walls.west, east: f.walls.east, north, south, extra: +((south - north) - (z1 - z0)).toFixed(2) };
-}
-
 /** A point of the engine (x, height, z) in the scene. */
 export const toWorld = (x, y, z, out = new Vector3()) => out.set(x, y, -z);
 
 /**
  * The room's static parts. layout: roomLayout(...).layout (the sim's own: floor, locs). levels: the form's shelves. Returns
- * { root, top, centre, span, numbers, walls } with root the mirrored group everything of the room goes into. pickers: the crew's
- * pickers, whose waiting places the walls must hold.
+ * { root, top, centre, span, numbers, walls } with root the mirrored group everything of the room goes into; walls: roomWalls.js.
  */
-export function buildRoom(layout, levels, pickers = 1) {
-  const f = layout.floor, W = wallsOf(f, pickers), root = new Group();
+export function buildRoom(layout, levels) {
+  const f = layout.floor, W = wallsOf(f), root = new Group();
   root.scale.z = -1;
   const w = W.east - W.west, d = W.south - W.north, cx = (W.west + W.east) / 2, cz = (W.north + W.south) / 2;
   const ground = new Mesh(new PlaneGeometry(w + 0.6, d + 0.6), new MeshStandardMaterial({ color: 0xcfccc4, roughness: 0.95 }));
