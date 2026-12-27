@@ -82,8 +82,9 @@ node lab/cli.js people candles.csv --room "aisles=5 length=4.8 width=1.2 shelves
 
 ### 주문이 왜 늦나?
 
-피커 2명으로 모든 주문을 12:30까지 내보내려 하면, 늦는 주문은 시간의 93 %를 <em>빈 피커를 기다리며</em> 보냅니다. 한 명을
-더 두면 늦던 주문이 모두 제때 나갑니다.
+예시 하루를 피커 2명과 포장 인원 4명으로 12:30까지 내보내려 하면, 늦는 주문은 시간의 93 %를 <em>빈 피커를 기다리며</em>
+보냅니다. 피커를 한 명 더 두면 늦던 주문이 모두 제때 나갑니다. 화면에는 예시의 답만 나오고, 내 파일은 명령 하나로 물어봅니다:
+`node lab/cli.js why orders.csv --pickers 2 --deadline 12:30 --lang ko`
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/why-dark-ko.webp">
@@ -189,7 +190,8 @@ npx warehouse-whatif
 ## 개발자를 위한 안내
 
 ```python
-from warehouse_lab import Lab            # lab/python/warehouse_lab.py, 표준 라이브러리만 사용
+import sys; sys.path.insert(0, "lab/python")    # 저장소 폴더에서 실행; 표준 라이브러리만 사용
+from warehouse_lab import Lab
 print(Lab().people("orders.csv", deadline="16:00")["text"])
 ```
 

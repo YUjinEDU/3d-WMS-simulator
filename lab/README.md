@@ -218,7 +218,8 @@ the lines are short, with or without the times. Compare settings on such a day; 
 ## From Python
 
 ```python
-from warehouse_lab import Lab           # lab/python/warehouse_lab.py, standard library only
+import sys; sys.path.insert(0, "lab/python")   # run from the repository folder; standard library only
+from warehouse_lab import Lab
 answer = Lab().run(trial={"pickers": 4}, variants=[{"name": "five", "pickers": 5}])
 ```
 
