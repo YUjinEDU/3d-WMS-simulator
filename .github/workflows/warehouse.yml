@@ -119,11 +119,12 @@ jobs:
       - name: ffmpeg (GIF, JPEG, MP4) and Pillow (WebP)
         run: |
           command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
-          python3 -m pip install --quiet --user pillow
+          python3 -m venv "$RUNNER_TEMP/film-py" && "$RUNNER_TEMP/film-py/bin/pip" install --quiet pillow
       - name: Film the shot in Chrome
         run: |
           export TMPDIR="$(mktemp -d)"
           export CHROME_PATH="$(which google-chrome)"
+          export PYTHON="$RUNNER_TEMP/film-py/bin/python"
           node scripts/e2e/film_3d.js --shot=${{ matrix.shot }} scripts/e2e/out/film3d
       - name: Keep the film
         if: always()
