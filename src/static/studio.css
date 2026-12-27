@@ -258,8 +258,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
 @media(max-width:480px) {
   .wm_header b::before { display:block; }
   .wm_header { gap:1px; padding:0 3px; }
-  .wm_header button,.wm_header a[data-orders] { padding:3px 2px; }
-  .wm_header [data-sessions] { padding-left:3px; }
+  .wm_monitor .wm_header>button,.wm_monitor .wm_header>a[data-orders] { padding:3px 2px; } /* as specific as the rule at 1450 px that gives them 6px 4px */
   .wm_header select { max-width:70px; }
 }
 .wm_crew header :is(strong,span,button) { white-space:nowrap; }
