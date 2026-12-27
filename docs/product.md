@@ -60,11 +60,11 @@ that is the reason to use it. The 3D view is there to make an answer believable,
 ## Known gaps in the model
 
 - In the people answer a row is one visit to its shelf, and each further unit of the row adds 0.9 s (`lineRule: visit`,
-  [measured](data/unit-time.md)). How much of the trolley a piece takes moves the crew most of all: 5, 3 and 2 pickers for 1, 2 and 4 pieces in a
-  shoe box's place on the same day ([measured](design/people-review.md)). The words asked today (`itemSize`: hand, shoebox, bigger) rest on a guess; the question becomes "how many fit in a shoe box?".
-- The people answer assumes 4 packers and a web parcel of at most 3 pieces, so small items look packing-bound and a small shop gets half an answer.
-  Being built: parcels by item size, and pickers and packers recommended together.
-- Small steps are not added up: "a fourth picker saves 9 min, which is little" while five would finish 23 min earlier. Being built with the search over both.
+  [measured](data/unit-time.md)). How much of the trolley a piece takes can halve the crew: 6 pickers and 5 packers when one piece fills a
+  shoe box, 3 and 4 when four fit in it, on the same day ([measured](design/people-review.md)); on the example day it moves nothing. `perShoeBox` asks for it.
+- Pickers and packers are found together, up to 8 of each. The time to pack a further piece (5 s) is a guess ([pack time](data/pack-time.md)).
+- A file with orders round the clock (every web shop) is played as if work began with the first order of the night. Being built: when the shop
+  starts, and until when an order goes out the same day.
 - At most 8 pickers; three corridors, packing on the centre one, aisles of 1.47 m. Pickers once got stuck when the east
   block was made shorter, because a packing bench counted as part of the east corridor. A changed layout now reads each
   corridor as ending where its racks end (`src/core/sim/floorPlan.js`); the CAD plan keeps the old reading for the
