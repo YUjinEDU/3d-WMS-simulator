@@ -2,7 +2,7 @@
 // P17: a customer's own order file -> the engine's waves, with every assumption written down.
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, when, number, dateOrder } = require("./csv");
-const { compactDates, readColumns, readingSentence, askSentence, columnsSetting, cancelColumns } = require("./columns");
+const { compactDates, readColumns, readingSentence, askSentence, columnsSetting, cancelColumns, orderFieldsOnce } = require("./columns");
 
 // Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
 // files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
@@ -139,19 +139,21 @@ function readTable(text, options = {}) {
   }
   const timeCache = new Map(), reading = (cell) => { let r = timeCache.get(cell); if (r === undefined) timeCache.set(cell, r = when(cell, order)); return r; };
 
-  // Orders the file says are cancelled (a filled cancellation date, a status that plainly says cancelled): left out before anything is counted. A mark on a row whose
-  // other rows of the order leave that column empty (Shopify writes an order's fields on its first row) is the whole order's; where every row has its own value
-  // (Naver, Coupang, Cafe24 write a status on each line) it is that row's only. A visitor's own word is columns.cancelled: a header, or "none".
+  // Orders the file says are cancelled (a filled cancellation date, a status that plainly says cancelled): left out before anything is counted. Where the
+  // file writes an order's fields on one of its rows only (Shopify; columns.js orderFieldsOnce), a mark with the order's other rows empty is the whole order's.
+  // Everywhere else (Naver, Coupang, Cafe24) it is that row's only: there an empty cell beside it says that the other line was not cancelled. A visitor's own word is
+  // columns.cancelled: a header, or "none".
   const cancel = cancelColumns(header, rows, columns?.cancelled), cancelIds = new Map(), cancelRows = new Set(), cancelOrders = new Set(), cancelTouched = new Set();
   let cancelUnits = 0;
   if (cancel.marks.size) {
     const ids = [], cellsOf = []; let prev = "";
     rows.forEach(({ cells }) => { const sku = at.sku === undefined ? "x" : cells[at.sku] ?? ""; let id = at.order === undefined ? "" : cells[at.order] ?? ""; if (!id && prev && !(at.time !== undefined && (cells[at.time] ?? ""))) id = prev; prev = id || prev; ids.push(sku || id ? id : ""); cellsOf.push(cells); });
     const byOrder = new Map(); ids.forEach((id, k) => { if (!id) return; if (!byOrder.has(id)) byOrder.set(id, []); byOrder.get(id).push(k); });
+    const once = orderFieldsOnce(header, cellsOf, [...byOrder.values()], cancel);
     for (const [k, by] of cancel.marks) {
       const id = ids[k]; if (!id) continue;
       const mates = byOrder.get(id), empty = (m) => by.every((c) => (cellsOf[m][c] ?? "").trim() === "");
-      const whole = mates.every((m) => m === k || cancel.marks.has(m) || empty(m));
+      const whole = mates.every((m) => cancel.marks.has(m) || (once && empty(m)));
       for (const m of whole ? mates : [k]) cancelRows.add(m);
       cancelIds.set(k, id);
     }

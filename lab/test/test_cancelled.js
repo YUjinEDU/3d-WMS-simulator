@@ -55,6 +55,22 @@ ok("Naver: a status on every line is the line's: one line of an order of two goe
   assert.equal(t.items.filter((i) => i.order === "N1").length, 1); assert.equal(units(t), 1 + 2 + 1 + 1);
   assert.equal(t.notes[0], 'Left out: 1 cancelled order, and cancelled rows in 1 other order (2 rows in all, 7 units), by "주문상태".');
 });
+ok("a date or a claim status on the cancelled line only: the order's other line stays, wherever the cancelled one stands", () => {
+  const file = (col, first, second) => `주문번호,상품코드,수량,주문일시,${col}\nA1,P1,1,2026-12-01 08:00,${first}\nA1,P2,2,2026-12-01 08:00,${second}\nA2,P1,1,2026-12-01 08:05,\nA3,P3,4,2026-12-01 08:06,\nA3,P1,1,2026-12-01 08:06,\n`;
+  for (const [col, mark] of [["취소일시", "2026-12-01 09:00"], ["클레임상태", "취소완료"]]) for (const [a, b, stays] of [["", mark, "P1"], [mark, "", "P2"]]) {
+    const t = read(file(col, a, b));
+    assert.deepEqual(t.items.filter((i) => i.order === "A1").map((i) => i.sku), [stays], `${col}: ${stays} is not cancelled`);
+    assert.equal(orders(t), 3); assert.equal(t.cancelled.partOrders, 1);
+  }
+  // one order alone, its first line cancelled: the cancellation column is no witness of itself
+  assert.deepEqual(read("주문번호,상품코드,수량,주문일시,클레임상태\nA1,P1,1,2026-12-01 08:00,취소완료\nA1,P2,2,2026-12-01 08:00,\n").items.map((i) => i.sku), ["P2"]);
+});
+ok("an order's fields on one row only, in a file that is not Shopify's: the whole order goes", () => {
+  const t = read("order,total,date,sku,qty,cancelled at\n1,30,2026-12-01 08:00,A,1,2026-12-01 09:00\n1,,,B,2,\n2,10,2026-12-01 08:05,A,1,\n");
+  assert.deepEqual(t.items.map((i) => i.order), ["2"]); assert.deepEqual([t.cancelled.orders, t.cancelled.units], [1, 3]);
+  const cut = read("Name,Created at,Lineitem quantity,Lineitem sku,Cancelled at\n#1,2026-12-01 08:00,1,A,2026-12-01 09:00\n#1,2026-12-01 08:00,2,B,\n#2,2026-12-01 08:05,1,A,\n");
+  assert.deepEqual(cut.items.map((i) => i.order), ["#2"], "Shopify's own names, the other fields cut away");
+});
 ok("a refund, a return, a request not granted and a withdrawn request stay", () => {
   const t = read(REFUNDED); assert.equal(orders(t), 3); assert.equal(t.cancelled, undefined); assert.ok(!t.notes.some((s) => /cancelled/.test(s)));
   const n = read(NAVER.replace(/\n(N1,취소완료.*)\n/, "\n").replace(/\nN5.*\n/, "\n")); assert.equal(orders(n), 4); assert.equal(n.cancelled, undefined);

@@ -530,4 +530,18 @@ function cancelColumns(header, rows, chosen) {
   return { off: false, columns: found.filter((c) => used.has(c.index)), marks };
 }
 
-module.exports = { cancelColumns, compactDates, readColumns, readingSentence, askSentence, columnsSetting, questionOf, tagsOf, nameScores, wordsOf };
+/**
+ * Does the file write an order's own fields (payment status, total, address) on one of its rows only, the other rows holding a product and nothing else? Shopify
+ * does. Said by its names ("Lineitem sku") or by a column that is filled on exactly one row of every order, orders of several rows among them. A cancellation column
+ * is no such witness when all it holds is cancellations. orders: arrays of row numbers.
+ */
+function orderFieldsOnce(header, cellsOf, orders, cancel) {
+  if (header.some((h) => /^lineitem\b/i.test(h || ""))) return true;
+  const several = orders.filter((o) => o.length > 1);
+  if (!several.length) return false;
+  const filled = (row, i) => (cellsOf[row][i] ?? "").trim() !== "";
+  return header.some((h, i) => h && orders.every((o) => o.filter((row) => filled(row, i)).length === 1)
+    && (!cancel.columns.some((c) => c.index === i) || orders.some((o) => o.some((row) => filled(row, i) && !cancel.marks.has(row)))));
+}
+
+module.exports = { cancelColumns, orderFieldsOnce, compactDates, readColumns, readingSentence, askSentence, columnsSetting, questionOf, tagsOf, nameScores, wordsOf };
