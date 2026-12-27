@@ -27,8 +27,15 @@ SS = 2            # supersampling
 W = 1200          # film width in px
 FPS = 20          # the WebP; the GIF shows every second frame of it or so (GIF_FPS)
 GIF_FPS = 12
-MAX_BYTES = 2 * 1024 * 1024   # each film, for the README
-M, GAP, TOP = 30, 18, 164   # margin, gap between maps, top of the maps
+M, GAP = 30, 18   # margin, gap between maps
+# Two shapes of the same film. wide: the README's, three crews at 1200 px. phone: the answer's crew and one picker fewer,
+# drawn on a canvas of 1000 px with the same parts and type and scaled to 600 px, the question's second line under the
+# clock and the legend larger and wrapped, so that it reads on a phone 340 px wide.
+LAYOUTS = {
+    # stack: the question and its second line each a row of their own, then the clock (and the rush beside it) under them.
+    "wide": dict(prefix="race", canvas=1200, out=1200, pair=False, stack=False, top=164, subY=92, clockY=118, burstY=150, legend=(30, 24, 20), maxBytes=2 * 1024 * 1024),
+    "phone": dict(prefix="race-phone", canvas=1000, out=600, pair=True, stack=True, top=262, subY=86, clockY=238, burstY=198, legend=(44, 38, 32), maxBytes=int(1.2 * 1024 * 1024)),
+}
 
 THEMES = {
     "dark": dict(bg=(16, 19, 24), panel=(23, 27, 33), rack=(62, 71, 86), table=(52, 60, 71), tableBusy=(96, 108, 122),
@@ -115,8 +122,10 @@ class Timeline:
 
 
 class Painter:
-    def __init__(self, race, crews, words, fonts, theme, lang, fps=FPS):
+    def __init__(self, race, crews, words, fonts, theme, lang, fps=FPS, layout="wide"):
         self.race, self.crews, self.w, self.fonts, self.c, self.fps = race, crews, words[lang], fonts, THEMES[theme], fps
+        self.L = LAYOUTS[layout]
+        self.VW, TOP = self.L["canvas"], self.L["top"]
         self.tl, self.cache = Timeline(crews, race), {}
         self.levels = 4   # trail shades: few, so that a piece of trail keeps its shade over frames (small films)
         self.rec = next(c for c in crews if c["n"] == race["recommended"])
@@ -127,9 +136,13 @@ class Painter:
             xs += [float(c["pos"][:, :, 0].min()), float(c["pos"][:, :, 0].max())]
             zs += [float(c["pos"][:, :, 1].min()), float(c["pos"][:, :, 1].max())]
         self.room = (min(xs) - 2, min(zs) - 2, max(xs) + 2, max(zs) + 2)
-        self.pw = (W - 2 * M - 2 * GAP) / 3
+        # The crews drawn: all, or the answer's and one picker fewer. The words of the verdict use all of them.
+        self.drawn = [c for c in crews if not self.L["pair"] or c["n"] in (self.rec["n"] - 1, self.rec["n"])]
+        n = len(self.drawn)
+        self.pw = (self.VW - 2 * M - (n - 1) * GAP) / n
         self.mh = self.pw * (self.room[3] - self.room[1]) / (self.room[2] - self.room[0])
-        self.H = int(TOP + self.mh + 196)
+        self.legendH = self.legend(None, 0)
+        self.H = int(TOP + self.mh + 104 + self.legendH)
 
     # ---- drawing helpers in film px ----
     def font(self, weight, size):
@@ -301,20 +314,29 @@ class Painter:
     def header(self, d, f):
         c, tl = self.c, self.tl
         k = self.endk(f)
-        cw = self.digits(d, (W - M, 118), clock(self.crews[0]["origin"] + tl.minute(f)), "Bold", 124, mix(c["text"], c["bg"], k), anchor="r")
-        room = W - 2 * M - cw - 36
+        W = self.VW
+        cw = self.digits(d, (W - M, self.L["clockY"]), clock(self.crews[0]["origin"] + tl.minute(f)), "Bold", 124, mix(c["text"], c["bg"], k), anchor="r")
+        room = W - 2 * M if self.L["stack"] else W - 2 * M - cw - 36
         wide = W - 2 * M                    # at the end the clock has given way: the verdict takes the whole width
         # The rush, as one event under the clock (the same orders reach every crew): how many came in at that moment.
         m = tl.minute(f)
         if tl.burst <= m <= tl.burst + 16:
-            crew = self.crews[0]
-            n = crew["total"] - int(crew["came"][self.at(crew, tl.burst - 0.5)])
-            self.text(d, (W - M, 150), self.w["burst"].format(n=n), "Bold", 32, mix(c["bg"], c["wait"], min(1.0, 2 - (m - tl.burst) / 8)), "rm")
+            b = self.race.get("burst")   # the answer's own words for the rush: how many came in together, and when
+            if b:
+                s = self.w["burst"].format(n=b["count"], time=b["clock"])
+            else:
+                crew = self.crews[0]
+                s = self.w["burst"].format(n=crew["total"] - int(crew["came"][self.at(crew, tl.burst - 0.5)]), time=clock(crew["origin"] + tl.burst))
+            col = mix(c["bg"], c["wait"], min(1.0, 2 - (m - tl.burst) / 8))
+            if self.L["stack"]:   # beside the clock, on its left
+                self.text(d, (M, self.L["burstY"]), s, "Bold", self.fit(s, "Bold", 40, W - 2 * M - cw - 30), col, "lm")
+            else:
+                self.text(d, (W - M, self.L["burstY"]), s, "Bold", 32, col, "rm")
         if k < 1:
             q = self.w["question"].format(orders=self.race["totalOrders"])
             self.text(d, (M, 28), q, "Bold", self.fit(q, "Bold", 50, room), mix(c["text"], c["bg"], k), "lt")
             sub = self.w["questionSub"].format(packers=self.race["packers"])
-            self.text(d, (M, 92), sub, "Medium", self.fit(sub, "Medium", 38, room), mix(c["sub"], c["bg"], k), "lt")
+            self.text(d, (M, self.L["subY"]), sub, "Medium", self.fit(sub, "Medium", 38, room), mix(c["sub"], c["bg"], k), "lt")
         if k > 0:
             more = max(self.crews, key=lambda x: x["n"])
             fewer = min(self.crews, key=lambda x: x["n"])
@@ -324,44 +346,72 @@ class Painter:
             two = self.w["without"].format(rec=ordinal(self.rec["n"]), late=later)
             a = self.w["answerPackers" if self.race.get("packersRecommended") else "answer"].format(n=self.rec["n"], k=self.race["packers"])
             self.text(d, (M, 12), a, "Bold", self.fit(a, "Bold", 72, wide), mix(c["bg"], c["good"], k), "lt")
-            size = min(self.fit(one, "SemiBold", 40, wide / 2 - 16), self.fit(two, "SemiBold", 40, wide / 2 - 16))
-            self.text(d, (M, 104), one, "SemiBold", size, mix(c["bg"], c["text"], k), "lt")
-            self.text(d, (M + wide / 2 + 16, 104), two, "SemiBold", size, mix(c["bg"], c["text"], k), "lt")
+            if self.L["pair"]:   # one sentence a line
+                size = min(self.fit(one, "SemiBold", 40, wide), self.fit(two, "SemiBold", 40, wide))
+                self.text(d, (M, 104), one, "SemiBold", size, mix(c["bg"], c["text"], k), "lt")
+                self.text(d, (M, 158), two, "SemiBold", size, mix(c["bg"], c["text"], k), "lt")
+            else:
+                size = min(self.fit(one, "SemiBold", 40, wide / 2 - 16), self.fit(two, "SemiBold", 40, wide / 2 - 16))
+                self.text(d, (M, 104), one, "SemiBold", size, mix(c["bg"], c["text"], k), "lt")
+                self.text(d, (M + wide / 2 + 16, 104), two, "SemiBold", size, mix(c["bg"], c["text"], k), "lt")
 
     def legend(self, d, y):
-        c, x, r, size = self.c, M, 8, 30
+        """The key under the maps: people, then the bar, then where the day comes from, each group on its own row and
+        wrapped when the canvas is narrow. With d None it only measures, and returns its height."""
+        c, W = self.c, self.VW
+        a, b, small = self.L["legend"]
+        r = a * 0.27
+        top, x = y, M
+        def item(width, draw):
+            nonlocal x, y
+            if x > M and x + width > W - M:
+                x, y = M, y + rowh
+            if d is not None:
+                draw(x, y)
+            x += width
+        rowh = a * 1.53
         for key, kind in (("working", "dot"), ("waiting", "ring"), ("idle", "small")):
-            cy = y + size * 0.55
-            if kind == "dot":
-                self.circle(d, x + r, cy, r, fill=c["people"])
-            elif kind == "ring":
-                self.circle(d, x + r, cy, r * 1.25, outline=c["wait"], width=int(2.6 * SS))
-                self.circle(d, x + r, cy, r * 0.5, fill=c["wait"])
-            else:
-                self.circle(d, x + r, cy, r * 0.72, fill=c["idle"])
-            x += 2 * r + 12
-            self.text(d, (x, cy), self.w[key], "Medium", size, c["sub"], "lm")
-            x += self.font("Medium", size).getlength(self.w[key]) / SS + 34
-        y += 46
-        x, size = M, 24
+            def draw(x, y, key=key, kind=kind):
+                cy = y + a * 0.55
+                if kind == "dot":
+                    self.circle(d, x + r, cy, r, fill=c["people"])
+                elif kind == "ring":
+                    self.circle(d, x + r, cy, r * 1.25, outline=c["wait"], width=int(2.6 * SS))
+                    self.circle(d, x + r, cy, r * 0.5, fill=c["wait"])
+                else:
+                    self.circle(d, x + r, cy, r * 0.72, fill=c["idle"])
+                self.text(d, (x + 2 * r + 12, cy), self.w[key], "Medium", a, c["sub"], "lm")
+            item(2 * r + 12 + self.font("Medium", a).getlength(self.w[key]) / SS + 34, draw)
+        x, y, rowh = M, y + rowh, b * 1.6
+        bw = b * 1.42
         for key, col in (("packedKey", c["people"]), ("notPacked", c["came"])):
-            cy = y + size * 0.55
-            self.rrect(d, (x, cy - 7, x + 34, cy + 7), 7, fill=col)
-            x += 46
-            self.text(d, (x, cy), self.w[key], "Medium", size, c["sub"], "lm")
-            x += self.font("Medium", size).getlength(self.w[key]) / SS + 30
-        self.text(d, (W - M, y + size * 0.55), self.w["source"].format(tries=len(self.race["seeds"])), "Regular", 20, c["faint"], "rm")
+            def draw(x, y, key=key, col=col):
+                cy = y + b * 0.55
+                self.rrect(d, (x, cy - b * 0.29, x + bw, cy + b * 0.29), b * 0.29, fill=col)
+                self.text(d, (x + bw + 12, cy), self.w[key], "Medium", b, c["sub"], "lm")
+            item(bw + 12 + self.font("Medium", b).getlength(self.w[key]) / SS + 30, draw)
+        src = self.w["source"].format(tries=len(self.race["seeds"]))
+        sw = self.font("Regular", small).getlength(src) / SS
+        if x + sw > W - M:   # no room at the end of the bar's row: a row of its own
+            x, y = M, y + rowh
+            if d is not None:
+                self.text(d, (M, y + b * 0.55), src, "Regular", small, c["faint"], "lm")
+        elif d is not None:
+            self.text(d, (W - M, y + b * 0.55), src, "Regular", small, c["faint"], "rm")
+        return y + rowh + 8 - top
 
     def frame(self, f):
+        TOP, W = self.L["top"], self.VW
         img = Image.new("RGBA", (W * SS, self.H * SS), self.c["bg"] + (255,))
         d = ImageDraw.Draw(img)
         self.header(d, f)
-        for k, crew in enumerate(self.crews):
+        for k, crew in enumerate(self.drawn):
             x = M + k * (self.pw + GAP)
             self.map(img, (x, TOP, x + self.pw, TOP + self.mh), crew, f)
             self.under(ImageDraw.Draw(img), x + 2, x + self.pw - 2, TOP + self.mh + 16, crew, f)
-        self.legend(ImageDraw.Draw(img), self.H - 92)
-        return img.resize((W, self.H), Image.LANCZOS).convert("RGB")
+        self.legend(ImageDraw.Draw(img), self.H - self.legendH)
+        out = self.L["out"]
+        return img.resize((out, round(self.H * out / W)), Image.LANCZOS).convert("RGB")
 
 
 def webp_durations(path):
@@ -384,12 +434,12 @@ def gif_durations(path):
 
 
 def check(made, hold):
-    """What the README needs of each film: both files under MAX_BYTES, 12 to 16 s, the end held."""
+    """What the README needs of each film: both files under its layout's maxBytes, 12 to 16 s, the end held."""
     problems = []
     for name, m in made.items():
         for kind in ("webp", "gif"):
-            if m[kind] > MAX_BYTES:
-                problems.append(f"{name}.{kind} is {m[kind]} bytes, over {MAX_BYTES}")
+            if m[kind] > m["maxBytes"]:
+                problems.append(f"{name}.{kind} is {m[kind]} bytes, over {m['maxBytes']}")
             sec = sum(m[kind + "Ms"]) / 1000
             if not 12 <= sec <= 16:
                 problems.append(f"{name}.{kind} lasts {sec} s")
@@ -426,7 +476,7 @@ def film(p, out, name):
     frames[-1].save(png, optimize=True)
     wd, gdur = webp_durations(webp), gif_durations(gif)
     return dict(webp=os.path.getsize(webp), gif=os.path.getsize(gif), png=os.path.getsize(png), webpFrames=len(wd), gifFrames=len(gdur),
-                seconds=round(sum(durations) / 1000, 2), width=W, height=p.H, webpMs=wd, gifMs=gdur)
+                seconds=round(sum(durations) / 1000, 2), width=frames[0].width, height=frames[0].height, maxBytes=p.L["maxBytes"], webpMs=wd, gifMs=gdur)
 
 
 def main(argv):
@@ -442,26 +492,27 @@ def main(argv):
     os.makedirs(out, exist_ok=True)
     if "--films" in argv:
         fps, made = int(opt("fps", FPS)), {}
-        for theme in ("dark", "light"):
+        for layout in LAYOUTS:
+          for theme in ("dark", "light"):
             for lang in ("en", "ko"):
-                name = f"race-{theme}-{lang}"
+                name = f"{LAYOUTS[layout]['prefix']}-{theme}-{lang}"
                 if opt("only", name) != name:
                     continue
-                p = Painter(race, crews, words, fonts, theme, lang, fps)
+                p = Painter(race, crews, words, fonts, theme, lang, fps, layout)
                 made[name] = film(p, out, name)
                 print(name, {k: v for k, v in made[name].items() if not k.endswith("Ms")}, flush=True)
         problems = check(made, p.tl.hold)
         if problems:
             raise SystemExit("race_draw: " + "; ".join(problems))
         return made
-    theme, lang = opt("theme", "dark"), opt("lang", "en")
-    p = Painter(race, crews, words, fonts, theme, lang)
+    theme, lang, layout = opt("theme", "dark"), opt("lang", "en"), opt("layout", "wide")
+    p = Painter(race, crews, words, fonts, theme, lang, layout=layout)
     f = float(opt("frame", "6.0"))
     img = p.frame(f)
     if "--width" in argv:
         wd = int(opt("width", W))
-        img = img.resize((wd, round(img.height * wd / W)), Image.LANCZOS)
-    name = os.path.join(out, f"frame-{theme}-{lang}-{f:.2f}{'-w' + opt('width', '') if '--width' in argv else ''}.png")
+        img = img.resize((wd, round(img.height * wd / img.width)), Image.LANCZOS)
+    name = os.path.join(out, f"frame-{layout}-{theme}-{lang}-{f:.2f}{'-w' + opt('width', '') if '--width' in argv else ''}.png")
     img.save(name)
     print(name, clock(race["origin"] + p.tl.minute(f)))
 

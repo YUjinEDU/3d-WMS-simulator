@@ -111,9 +111,11 @@ async function main() {
   if (!Number.isInteger(rec)) throw Error("the example answer recommends no crew; there is nothing to race");
   const crews = opt("crews", null)?.split(",").map(Number) ?? [rec - 1, rec, rec + 1];
   const seedsOf = (c) => answer.trials.filter((t) => t.pickers === c && t.packers === PACKERS).map((t) => t.seed);
+  // Every crew of the film runs on every seed the answer used for any of them; each is compared on the seeds the answer
+  // tried it on (a crew it ran once, "to find the way", on that one).
   const seeds = [...new Set(crews.flatMap(seedsOf))].sort((a, b) => a - b);
   const problems = [];
-  for (const c of crews) if (seedsOf(c).length !== seeds.length) problems.push(`${c} pickers: the answer tried seeds ${seedsOf(c).join(", ") || "none"}, not all of ${seeds.join(", ")}`);
+  for (const c of crews) if (!seedsOf(c).length) problems.push(`${c} pickers: the answer did not try this crew with ${PACKERS} packers`);
   if (problems.length) { console.error("race_trace: " + problems.join("; ")); process.exit(1); }
 
   const jobs = Math.max(1, Math.min(2, Number(opt("jobs", 2)))), started = process.cpuUsage();
@@ -136,14 +138,15 @@ async function main() {
       ends[c][s] = t.packedAt;
     }
     // The answer's own reading of the same tries: crew.js spread(), mean, earliest and latest to the tenth of a minute.
-    const xs = seeds.map((s) => ends[c][s]), got = { mean: round(mean(xs), 1), min: round(Math.min(...xs), 1), max: round(Math.max(...xs), 1) };
+    const xs = seedsOf(c).map((s) => ends[c][s]), got = { mean: round(mean(xs), 1), min: round(Math.min(...xs), 1), max: round(Math.max(...xs), 1) };
     const row = d.rows.find((r) => r.pickers === c && r.packers === PACKERS);
     if (!row) problems.push(`${c} pickers: no row in the answer`);
     else for (const k of ["mean", "min", "max"]) if (got[k] !== row.packed[k]) problems.push(`${c} pickers: the answer's ${k} is minute ${row.packed[k]}, these runs give ${got[k]}`);
   }
-  // The try shown: the seed whose ends lie closest to the answer's means, over all crews shown.
-  const meanOf = (c) => mean(seeds.map((s) => ends[c][s]));
-  const off = (s) => crews.reduce((n, c) => n + Math.abs(ends[c][s] - meanOf(c)), 0);
+  // The try shown: the seed whose ends lie closest to the answer's means, over the crews it tried on every seed.
+  const meanOf = (c) => mean(seedsOf(c).map((s) => ends[c][s]));
+  const full = crews.filter((c) => seedsOf(c).length === seeds.length), judged = full.length ? full : crews;
+  const off = (s) => judged.reduce((n, c) => n + Math.abs(ends[c][s] - meanOf(c)), 0);
   const shown = Number(opt("seed", seeds.reduce((a, b) => (off(b) < off(a) ? b : a))));
   // The README's table: more crews on the shown seed only, and the crew one smaller for each, for the minutes it saves.
   const table = opt("table", null)?.split(",").map(Number) ?? [...crews, 8];
@@ -158,20 +161,22 @@ async function main() {
   const race = {
     file: FILE, packers: PACKERS, packersRecommended: recPackers !== null, seeds, seed: shown, origin, originClock: clock(origin), totalOrders: first.totalOrders, recommended: rec, answer: answer.answer,
     crews: crews.map((c) => ({ pickers: c, packedAt: ends[c][shown], packedClock: clock(origin + ends[c][shown]), waitPct: read(c, shown).waitPct,
-      answerMean: clock(origin + round(meanOf(c), 1)), tries: Object.fromEntries(seeds.map((s) => [s, clock(origin + ends[c][s])])) })),
+      answerMean: clock(origin + round(meanOf(c), 1)), answerSeeds: seedsOf(c), tries: Object.fromEntries(seeds.map((s) => [s, clock(origin + ends[c][s])])) })),
+    // The rush as the answer words it (limit.lastGroup: how many orders came in together, and when), for the film's event.
+    burst: d.limit?.lastGroup ? { count: d.limit.lastGroup.count, atMin: d.limit.lastGroup.atMin, clock: clock(origin + d.limit.lastGroup.atMin) } : null,
     problems, cpuSec: { runs: +cpu.reduce((a, b) => a + b, 0).toFixed(1), parent: +((user + system) / 1e6).toFixed(1) },
   };
   fs.writeFileSync(path.join(OUT, "race.json"), JSON.stringify(race, null, 1));
   const shownMin = (x) => Math.round(origin + x); // the minute a clock shows
   const numbers = {
-    _: "Written by scripts/film/race_trace.js (npm run film:race) beside the race film; never typed. Times are clock times of the try shown (seed). savedMin: minutes between the clocks shown for one picker fewer and this crew, on the same seed; savedByLastMin: the same before the clocks round it. waitPct: share of the pickers' time spent waiting (the answer's \"Waiting in aisles\"). earliest/latest: over the answer's seeds, for the crews in the film.",
+    _: "Written by scripts/film/race_trace.js (npm run film:race) beside the race film; never typed. Times are clock times of the try shown (seed). savedMin: minutes between the clocks shown for one picker fewer and this crew, on the same seed; savedByLastMin: the same before the clocks round it. waitPct: share of the pickers' time spent waiting (the answer's \"Waiting in aisles\"). earliest/latest: over the seeds run, for the crews in the film; answerSeeds: the seeds the answer itself tried that crew on (only those are checked against it).",
     file: FILE, seed: shown, seeds, start: clock(origin), recommended: rec, packers: PACKERS, packersRecommended: recPackers !== null, film: crews,
     crews: table.map((c) => {
       const t = endAt(c), prev = c > 1 ? endAt(c - 1) : null, row = d.rows.find((r) => r.pickers === c && r.packers === PACKERS);
       return { pickers: c, finish: clock(origin + t.packedAt), finishMin: round(t.packedAt, 1),
         savedMin: prev ? shownMin(prev.packedAt) - shownMin(t.packedAt) : null, savedByLastMin: prev ? round(prev.packedAt - t.packedAt, 1) : null, waitPct: round(t.waitPct, 1),
         ...(crews.includes(c) ? { earliest: clock(origin + Math.min(...seeds.map((s) => ends[c][s]))), latest: clock(origin + Math.max(...seeds.map((s) => ends[c][s]))) } : {}),
-        answerTried: Boolean(row) && seedsOf(c).includes(shown) };
+        answerTried: Boolean(row) && seedsOf(c).includes(shown), answerSeeds: seedsOf(c) };
     }),
   };
   // A table crew the answer tried once on this very seed must give its minute too.
@@ -184,7 +189,7 @@ async function main() {
   for (const r of race.crews) console.log(`${r.pickers} pickers: ${Object.entries(r.tries).map(([s, t]) => `seed ${s} ${t}`).join(", ")}; mean ${r.answerMean}`);
   console.log(`shown: seed ${shown}; CPU ${cpu.reduce((a, b) => a + b, 0).toFixed(1)} s in ${cpu.length} runs`);
   if (problems.length) { console.error("race_trace: " + problems.join("; ")); process.exit(1); }
-  console.log("same as the example answer: mean, earliest and latest end of every crew");
+  console.log("same as the example answer: mean, earliest and latest end of every crew, on the seeds it tried");
 }
 
 if (args[0] === "--one") PACKERS = Number(opt("packers", PACKERS)), one(Number(args[1]), Number(args[2]), args.includes("--bare"));

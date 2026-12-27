@@ -1,5 +1,5 @@
 {
- "_": "Written by scripts/film/race_trace.js (npm run film:race) beside the race film; never typed. Times are clock times of the try shown (seed). savedMin: minutes between the clocks shown for one picker fewer and this crew, on the same seed; savedByLastMin: the same before the clocks round it. waitPct: share of the pickers' time spent waiting (the answer's \"Waiting in aisles\"). earliest/latest: over the answer's seeds, for the crews in the film.",
+ "_": "Written by scripts/film/race_trace.js (npm run film:race) beside the race film; never typed. Times are clock times of the try shown (seed). savedMin: minutes between the clocks shown for one picker fewer and this crew, on the same seed; savedByLastMin: the same before the clocks round it. waitPct: share of the pickers' time spent waiting (the answer's \"Waiting in aisles\"). earliest/latest: over the seeds run, for the crews in the film; answerSeeds: the seeds the answer itself tried that crew on (only those are checked against it).",
  "file": "src/ask/examples/footwear-2023-01-12.csv",
  "seed": 3,
  "seeds": [
@@ -9,8 +9,8 @@
  ],
  "start": "07:37",
  "recommended": 3,
- "packers": 4,
- "packersRecommended": false,
+ "packers": 2,
+ "packersRecommended": true,
  "film": [
   2,
   3,
@@ -19,45 +19,61 @@
  "crews": [
   {
    "pickers": 2,
-   "finish": "13:34",
-   "finishMin": 357.3,
-   "savedMin": 355,
-   "savedByLastMin": 354.8,
+   "finish": "13:41",
+   "finishMin": 363.8,
+   "savedMin": 348,
+   "savedByLastMin": 348.3,
    "waitPct": 2.8,
-   "earliest": "13:26",
-   "latest": "14:58",
-   "answerTried": true
+   "earliest": "13:33",
+   "latest": "15:06",
+   "answerTried": false,
+   "answerSeeds": [
+    1
+   ]
   },
   {
    "pickers": 3,
-   "finish": "12:20",
-   "finishMin": 282.5,
-   "savedMin": 74,
-   "savedByLastMin": 74.8,
+   "finish": "12:22",
+   "finishMin": 285.2,
+   "savedMin": 79,
+   "savedByLastMin": 78.7,
    "waitPct": 5.8,
-   "earliest": "12:13",
-   "latest": "12:29",
-   "answerTried": true
+   "earliest": "12:17",
+   "latest": "12:32",
+   "answerTried": true,
+   "answerSeeds": [
+    1,
+    2,
+    3
+   ]
   },
   {
    "pickers": 4,
-   "finish": "12:13",
-   "finishMin": 275.7,
-   "savedMin": 7,
-   "savedByLastMin": 6.8,
+   "finish": "12:18",
+   "finishMin": 280.7,
+   "savedMin": 4,
+   "savedByLastMin": 4.5,
    "waitPct": 8.8,
-   "earliest": "12:13",
-   "latest": "12:15",
-   "answerTried": true
+   "earliest": "12:18",
+   "latest": "12:21",
+   "answerTried": true,
+   "answerSeeds": [
+    1,
+    2,
+    3
+   ]
   },
   {
    "pickers": 8,
-   "finish": "12:05",
-   "finishMin": 267.5,
-   "savedMin": 0,
-   "savedByLastMin": 0.3,
-   "waitPct": 22.8,
-   "answerTried": false
+   "finish": "12:20",
+   "finishMin": 282.8,
+   "savedMin": -1,
+   "savedByLastMin": -1.2,
+   "waitPct": 22.1,
+   "answerTried": false,
+   "answerSeeds": [
+    1
+   ]
   }
  ]
 }

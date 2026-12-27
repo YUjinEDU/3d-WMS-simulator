@@ -6,7 +6,7 @@
   "crew": "{n} pickers",
   "packed": "{packed}/{total}",
   "done": "{time}",
-  "burst": "+{n} orders",
+  "burst": "{n} orders at {time}",
   "working": "picking",
   "waiting": "waiting",
   "idle": "no work, or a break",
@@ -34,11 +34,11 @@
  },
  "ko": {
   "question": "같은 주문 {orders}건, 같은 시계.",
-  "questionSub": "피커는 몇 명이 필요할까? 포장 담당은 모두 {packers}명.",
+  "questionSub": "피커는 몇 명이 필요할까? 포장 인원은 모두 {packers}명.",
   "crew": "피커 {n}명",
   "packed": "{packed}/{total}",
   "done": "{time}",
-  "burst": "주문 +{n}건",
+  "burst": "{time} 주문 {n}건",
   "working": "피킹 중",
   "waiting": "기다리는 중",
   "idle": "할 일 없음, 또는 휴식",
@@ -61,7 +61,7 @@
   "saves": "{more} 피커는 {d}분만 줄입니다.",
   "savesNothing": "{more} 피커는 시간을 줄이지 못합니다.",
   "without": "{rec} 피커가 없으면 {late}분 늦습니다.",
-  "answerPackers": "피커 {n}명, 포장 {k}명이면 충분합니다.",
+  "answerPackers": "피커 {n}명, 포장 인원 {k}명이면 충분합니다.",
   "sameMinute": "{n}명과 같은 분"
  }
 }
