@@ -312,7 +312,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // Raised to 72,000 on 2026-12-27 (70,504 needed): the room kept for the item question went to the day played through (its
   // loading, and the race of own files) and to loading the engine after the page: engine.js, 242 kB that the example does not
   // need, left the first download for 930 bytes of page.js. The rest is for the item question.
-  const LIMIT = 72000;
+  // 2026-12-27: + 7,437 bytes for the words of the room form ("Your warehouse", words.ko.js .room with what people carry);
+  // room.js and room.css themselves load only with the form, and scripts/test_ask_room.js counts them.
+  const LIMIT = 72000 + 7437;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
