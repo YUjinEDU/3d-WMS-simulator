@@ -39,8 +39,9 @@ def main(argv):
     for w, rows in out['widths'].items():
         null = rows.get('null crew')
         for crew, r in rows.items():
-            if null and crew != 'null crew' and null['shareWithCompany']:
-                r['againstChance'] = r['shareWithCompany'] / null['shareWithCompany']  # model-check.md Q3c: the null crew is chance
+            # model-check.md Q3c: the null crew (eight 1-picker runs laid over each other) is chance for a crew of eight
+            if null and crew == 'crew 8' and null['shareWithCompany']:
+                r['againstChance'] = r['shareWithCompany'] / null['shareWithCompany']
             print(f"{w:>6} {crew:>9}: same aisle {r['sameAisleExtraSec'][0]:+6.2f} s ({r['sameAisleExtraSec'][1]:+.2f} to {r['sameAisleExtraSec'][2]:+.2f}), "
                   f"entering {r['enteringExtraSec'][0]:+6.2f} s ({r['enteringExtraSec'][1]:+.2f} to {r['enteringExtraSec'][2]:+.2f}), company {100 * r['shareWithCompany']:.1f} % of steps"
                   + (f" ({r['againstChance']:.2f} of chance)" if 'againstChance' in r else '') + f", alone {r['meanAloneSec']} s"

@@ -11,7 +11,7 @@
 //   the aisle record others read (pickers, queue) is empty on every tick and nobody is resequenced;
 //   the strict watch with check C (people against people) off by name: nothing else found;
 //   controls that must fail: single file misses the pencil (somebody waits), the watch with C on finds overlaps.
-// About 10 s. Exit 1 on a failed check.
+// About 8 s. Exit 1 on a failed check.
 const { WarehouseSim, FIXED_DT } = require("../src/core/sim");
 const { engineOptions } = require("../src/core/session/scenario");
 const { buildBlockLayout } = require("../src/core/sim/blockLayout");
@@ -99,6 +99,8 @@ const foundOf = (w) => Object.entries(w.found).filter(([, f]) => f.ticks).map(([
     `pencil: walking ${walkSec.toFixed(2)} s = distance / speed ${r.pencilSec.toFixed(2)} s + at most one part tick per arrival (${(walkSec - r.pencilSec).toFixed(2)} s <= ${(r.arrivalTicks * FIXED_DT).toFixed(2)} s)`);
   check(Math.abs(r.transferTicks * FIXED_DT - r.drawnSec) <= r.picks * FIXED_DT + 1e-6 && r.added === 0,
     `pencil: picking ${(r.transferTicks * FIXED_DT).toFixed(1)} s against the drawn pick times ${r.drawnSec.toFixed(1)} s over ${r.picks} picks, nothing added at 0 s`);
+  const ts = sim.timeSplit;
+  check(ts.wait === 0 && ts.travel > 0, `nobody waits: the time split's wait is ${ts.wait} s against ${ts.travel.toFixed(0)} s walking (it counts waiting for an aisle, a person or a table)`);
   check(r.recordBusy === 0 && r.resequenced === 0, `the aisle record others read is empty on every tick (${r.recordBusy} busy aisle-ticks), nobody resequenced (${r.resequenced})`);
   check(offC.off.join() === "C" && !offC.g1 && !offC.episodes.length && !offC.silentEpisodes.length && !offC.overtakes && !offC.lockViolationTicks && !foundOf(offC).length,
     `strict watch, check C off by name (off: ${offC.off.join(",")}): no gridlock, stall, silent stop, overtake, lock or place finding (${foundOf(offC).join(", ") || "none"})`);

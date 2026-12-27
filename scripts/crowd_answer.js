@@ -13,7 +13,7 @@ const path = require("node:path");
 const { freeze, readTextInfo, sha } = require("../lab/lib/spec");
 const { floor } = require("../lab/lib/engine");
 const { runTrials } = require("../lab/lib/trials");
-const { summarize, decide } = require("../lab/lib/crew");
+const { summarize, decide, RULE: CREW } = require("../lab/lib/crew");
 const { open } = require("../lab/lib/question");
 const store = require("../lab/lib/store");
 
@@ -102,6 +102,18 @@ function read(cells) {
       cases.push({ cell: row.cell, ...d, by });
     }
     cases.push({ cell: row.cell, between: null, min: null, by: row.knee });
+    // Rule item 4: a finish later than free 0's by people's "little" or more (5 min, or 5 % of the time to the finish,
+    // at most 15) is a different finish, though the crew may be the same.
+    row.moved = {};
+    for (const arm of Object.keys(c.arms)) {
+      row.moved[arm] = [];
+      CREWS.forEach((n, i) => {
+        const a = row.finish[arm][i], b = row.finish["free 0"][i];
+        if (a === null || b === null || Number.isNaN(a) || Number.isNaN(b)) return;
+        const little = Math.min(CREW.littleMax, Math.max(CREW.littleMin, CREW.littleShare * b));
+        if (Math.abs(a - b) >= little) row.moved[arm].push({ crew: n, by: Math.round(a - b), little: Math.round(little * 10) / 10 });
+      });
+    }
     out.push(row);
   }
   // A case where free 0 gives no crew is not a case; "none" against a crew is a different answer.
@@ -111,6 +123,8 @@ function read(cells) {
   const verdict = {
     cases: n, deadlineCases: nDeadline, dropped: cases.length - n,
     freeSame: used.filter((k) => k.by["free 0"] === k.by["free +2"] && k.by["free 0"] === k.by["free +6"]).length,
+    moved: Object.fromEntries(["free +2", "free +6", "single file"].map((arm) => [arm, out.reduce((n, r) => n + (r.moved[arm] ? r.moved[arm].length : 0), 0)])),
+    finishes: out.reduce((n, r) => n + r.finish["free 0"].filter((x) => x !== null && !Number.isNaN(x)).length, 0),
     plus2Same: same("free 0", "free +2"), plus6Same: same("free 0", "free +6"), singleSame: same("free 0", "single file"),
     singleStuck: out.reduce((s, r) => s + r.stuck["single file"], 0), freeStuck: out.reduce((s, r) => s + r.stuck["free 0"] + r.stuck["free +2"] + r.stuck["free +6"], 0),
   };
@@ -131,10 +145,12 @@ function print(r) {
       console.log(`  ${arm.padEnd(12)} packed (min) crews 1-8: ${row.finish[arm].map(f).join(" ")}  stuck tries ${row.stuck[arm]}  knee ${row.knee[arm] ?? "-"}  short ${row.short[arm]} %`);
       console.log(`  ${"".padEnd(12)} last pick     crews 1-8: ${row.picked[arm].map(f).join(" ")}`);
     }
+    for (const [arm, m] of Object.entries(row.moved)) if (m.length) console.log(`  ${arm} finishes later than free 0 by "little" or more: ${m.map((x) => `crew ${x.crew} ${x.by > 0 ? "+" : ""}${x.by} min (little ${x.little})`).join(", ")}`);
     for (const d of row.deadlines) console.log(`  deadline ${d.min} min (between ${d.between.join(" and ")}): ${Object.entries(d.by).map(([a, v]) => `${a} ${v ?? "none"}`).join(", ")}`);
   }
   const v = r.verdict;
   console.log(`\ncases ${v.cases} (${v.deadlineCases} with a deadline; ${v.dropped} dropped: free 0 gave no crew): all three free arms same ${v.freeSame}, free +2 same as free 0 ${v.plus2Same}, free +6 ${v.plus6Same}, single file ${v.singleSame}; stuck tries: single file ${v.singleStuck}, free arms ${v.freeStuck}`);
+  console.log(`rule item 4: finishes (cell x crew, ${v.finishes}) that differ from free 0 by "little" or more: ${Object.entries(v.moved).map(([a, n]) => `${a} ${n}`).join(", ")}`);
   const yn = (x) => (x === null ? "cannot decide (too few deadline cases)" : x ? "yes" : "no");
   console.log(`rule: charge 0 ${yn(v.chargeZero)}; up to 6 s changes nothing ${yn(v.upToSix)}; single file differs ${yn(v.singleDiffers)}`);
 }
