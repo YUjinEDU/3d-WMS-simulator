@@ -868,7 +868,8 @@ node lab/cli.js people orders.csv --room "aisles=8 length=12 shelves=5" --produc
 ```
 
 MCP and Python take the same text, or an object `{ aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf, products,
-carry }`. The object is read by the same `readRoom` under the same limits, and refused in the same words. The path is
+carry }`. The object is read by the same `readRoom` under the same limits, and refused in the same words; its `products`,
+as in the text, says where the products stand, and how many are kept is the top-level `products` (`--products 800`). The path is
 `lab/lib/question.js`:
 - `open` reads the room (`roomOf`) and builds the warehouse of the file's own products.
 - `forDay` fills the room for the day (`fillRoom` with the shop's start and cutoff, and `toteUnits` = carry).
@@ -876,7 +877,8 @@ carry }`. The object is read by the same `readRoom` under the same limits, and r
 
 That path reads no file and no process, so the page can run it in a Web Worker (`test_people_room.js` checks the
 modules). The sentences are in `lab/lib/peopleRoomWords.js` (English and Korean). They replace crewWords' "the warehouse
-is not yours" and its trolley sentences, and they come from `ctx.room`, which is data, so the page can word them again.
+is not yours" and its trolley sentences, and they come from `ctx.room`, which is data. `withRoom` puts them in their place,
+for the tools and for the answer worded again (`answerWords.js`, the page's other language), so both say the same.
 
 **What is said, given or assumed.**
 - The room as typed, with readRoom's notes (a width or products per shelf assumed, a length counted as whole bays).
@@ -899,9 +901,10 @@ below), so crewWords never says them. The visitor's own list (`rooms --where`) i
 
 **The slow case.** The recommended crew and one picker more run once more with `companySec` 6 (6 s lost whenever
 somebody else is in the aisle). One sentence is said only when that changes the crew. With 6 s lost, the crew misses
-the deadline, or one more picker saves more than the answer's "little" (`people.js` `slowChanges`). Below it changed
-the crew once: on `single_lines`, with 6 s lost, an eighth picker saves 5.2 min, just over the 5 min of "little", so the
-answer adds that 8 pickers would be needed instead of 7. On `morning_peak` it did not. On `long_orders` the crew is
+the deadline, or one more picker saves more than the answer's "little" (`question.js` `slowChanges`, pure, so the page
+needs no copy). The sentence says what was measured. Below it changed the crew once: on `single_lines`, with 6 s lost, a
+picker more than 7 saves 5.2 min, just over the 5 min of "little", so the answer says 8 pickers rather than 7, with those
+numbers (on 3 tries, so it is near the edge). On `morning_peak` it did not. On `long_orders` the crew is
 already 8, the model's most, so it is not run.
 
 **The shoe warehouse and a room, side by side.** By hand, 2026-12-27, the default seeds 1 to 3. The room is 6 aisles of

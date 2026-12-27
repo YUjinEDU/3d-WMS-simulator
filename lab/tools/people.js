@@ -8,27 +8,17 @@ const { runTrials } = require("../lib/trials");
 const { finish, SEEDS } = require("../lib/experiment");
 const { summarize, nextTrials, decide } = require("../lib/crew");
 const { render, text, words: wordsOf } = require("../lib/crewWords");
-const { open, hhmm, PER_SHOE_BOX } = require("../lib/question");
+const { open, hhmm, PER_SHOE_BOX, slowChanges, COMPANY_SEC } = require("../lib/question");
 const { secondQuestion, headline, joinText, dayWords } = require("../lib/crewDays");
 const store = require("../lib/store");
 const { record } = require("../lib/sayLater");
 const { raceOf } = require("../lib/race");
-const { roomSentences, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWords");
+const { withRoom, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWords");
 const { errorWords: roomErrors } = require("../lib/roomWords");
 const { RoomError } = require("../lib/rooms");
 
 // The visitor's room in words, or a refusal of it in words (the rooms tool's words for what readRoom refuses).
 const roomSaid = (e, lang) => { const out = Error(roomPeopleErrors(e, lang) ?? roomErrors(e, lang)); out.usage = e.usage; return out; };
-// The slow case (layout-study.md section 9): people lose COMPANY_SEC whenever somebody else is in their aisle. Said only when
-// it changes the crew: the crew misses the deadline then, or one more picker then saves more than the answer's "little".
-const COMPANY_SEC = 6;
-function slowChanges(question, decision, slow) {
-  const n = decision.shown, here = slow.filter((t) => t.pickers === n), up = slow.filter((t) => t.pickers === n + 1);
-  if (!here.length || !up.length || here.concat(up).some((t) => !t.summary.finished)) return null;
-  const mean = (xs) => xs.reduce((a, t) => a + t.summary.packedAt, 0) / xs.length, a = mean(here), b = mean(up);
-  const late = question.deadline !== null && a > question.deadline, worth = a - b > (decision.rule?.little ?? Infinity);
-  return late || worth ? { was: n, pickers: n + 1, packedAt: a, packedAtUp: b, late } : null;
-}
 
 // The day of work assumed, as a question the page can ask (the reader's ask shape, docs/design/workday.md): one entry per option assumed.
 const askOf = (wd) => [["start", "when work starts"], ["cutoff", "when the day's orders close"]].filter(([k]) => wd.assumed[k])
@@ -101,8 +91,7 @@ const PEOPLE = {
       const wordsCtx = { ...(day.room && { room: day.room.data }), origin: day.origin, deadline, deadlineImpossible: question.deadlineImpossible, lastArrival: day.lastArrival, seeds: seeds.length, hi, hours: day.hours, packers: decision.packers ?? packers, said: record(fileOf), lead: null, also: q.also(day), ...(day.workday && { workday: day.workday }) };
       const words = render(decision, { ...wordsCtx, file: fileOf }, input.lang);
       if (day.room) { // the room's sentences instead of "the warehouse is not yours" (peopleRoomWords.js); ctx.room keeps them as data
-        const at = words.assumptions.indexOf(wordsOf(input.lang).layout);
-        words.assumptions.splice(at < 0 ? 1 : at, at < 0 ? 0 : 1, ...roomSentences(day.room.data, input.lang));
+        words.assumptions = withRoom(words.assumptions, day.room.data, input.lang, { replace: wordsOf(input.lang).layout }).assumptions;
       }
       const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
         decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, ctx: wordsCtx, ...(day.workday && { workday: day.workday, ask: askOf(day.workday) }), orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },

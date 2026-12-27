@@ -181,4 +181,16 @@ function open(source, input, warehouseIn) {
   };
 }
 
-module.exports = { open, readTimes, clockMin, hhmm, itemSpace, workdayOf, roomOf, PER_SHOE_BOX };
+// The slow case of a room (layout-study.md section 9): people lose COMPANY_SEC whenever somebody else is in their aisle. It
+// changes the crew when the crew then misses the deadline, or one more picker then saves more than the answer's "little".
+// slow: [{ pickers, summary (crew.js summarize) }] of the crew and one picker more, every seed; null when it changes nothing.
+const COMPANY_SEC = 6;
+function slowChanges(question, decision, slow) {
+  const n = decision.shown, here = slow.filter((t) => t.pickers === n), up = slow.filter((t) => t.pickers === n + 1);
+  if (!here.length || !up.length || here.concat(up).some((t) => !t.summary.finished)) return null;
+  const mean = (xs) => xs.reduce((a, t) => a + t.summary.packedAt, 0) / xs.length, a = mean(here), b = mean(up);
+  const late = question.deadline !== null && a > question.deadline, saves = a - b, worth = saves > (decision.rule?.little ?? Infinity);
+  return late || worth ? { was: n, pickers: n + 1, saves: Math.round(saves * 10) / 10, little: decision.rule?.little ?? null, late } : null;
+}
+
+module.exports = { open, readTimes, clockMin, hhmm, itemSpace, workdayOf, roomOf, slowChanges, COMPANY_SEC, PER_SHOE_BOX };
