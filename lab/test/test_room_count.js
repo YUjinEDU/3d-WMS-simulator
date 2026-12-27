@@ -114,6 +114,86 @@ run("relations: equal rooms give exactly 0, for every rule", () => {
   }
 });
 
+run("relations: an aisle's occupied minutes never fall when orders are added, and do not depend on who walks which trip", () => {
+  const listOf = (r) => { const locs = rc.placesOf(r.room, r.geometry).locs, l = {}; for (const [p, k] of r.slotOf) l[p] = locs[Math.floor(k / r.room.productsPerShelf)].id; return l; };
+  const rows = randomFile(11, { orders: 160 });
+  let n = 0, rose = 0, fell = 0;
+  for (const room of [FOUR, NARROW, { aisles: 8, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }]) for (const rule of ["sellers", "scattered"]) {
+    // The products stand where they stand: the map of the whole day, given as a list to every part of the day.
+    const full = rc.countRoom(room, prep(rows), { rule, seed: 3 }), places = { rule: "given", list: listOf(full) };
+    let last = null;
+    for (const cut of [20, 60, 100, 140, 160]) {
+      const part = prep(rows.filter((x) => x[3] !== ANSWER || x[4] < cut)), o = rc.countRoom(room, part, places).occupancy;
+      // Visits, units and the least walking inside each aisle never fall (next fit: orders added later leave the earlier
+      // trips as they were, and a trip given more places needs at least as much inside each aisle); so neither does the busiest.
+      if (last) {
+        o.perAisle.forEach((a, i) => { assert.ok(a.minutes >= last.perAisle[i].minutes - 1e-12, `${rule}, aisle ${a.aisle}: ${a.minutes} after ${last.perAisle[i].minutes} (${cut} orders)`); });
+        assert.ok(o.busiest.minutes >= last.busiest.minutes - 1e-12);
+        if (o.busiest.minutes > last.busiest.minutes) rose++;
+      }
+      assert.ok(o.busiest.minutes <= o.workedMinutes + 1e-12 && o.busiest.share > 0 && o.busiest.share <= 1);
+      last = o; n++;
+    }
+    // Orders added earlier in the day: the time at places never falls (a row is a visit whichever tote it lands in); the
+    // walking can (two rows pushed into one tote: the pencil case), and how often it does is printed.
+    last = null;
+    for (const cut of [140, 100, 60, 20, 0]) {
+      const o = rc.countRoom(room, prep(rows.filter((x) => x[3] !== ANSWER || x[4] >= cut)), places).occupancy;
+      if (last) o.perAisle.forEach((a, i) => {
+        assert.ok(a.atPlacesMin >= last.perAisle[i].atPlacesMin - 1e-12, `${rule}, aisle ${a.aisle}: time at places fell`);
+        if (a.minutes < last.perAisle[i].minutes - 1e-12) fell++;
+      });
+      last = o;
+    }
+    // Who walks which trip, and in what order: the trips handed out differently (here reversed and shuffled) change nothing.
+    // The count takes no number of people at all.
+    const day = prep(rows), o = rc.countRoom(room, day, places).occupancy;
+    // (Equal to 1e-9 min: the same sums taken in another order.)
+    for (const trips of [day.trips.slice().reverse(), shuffle(day.trips, rng(4))]) {
+      const x = rc.countRoom(room, { ...day, trips }, places).occupancy;
+      assert.deepEqual(x.perAisle.map((a) => [a.visits, a.units]), o.perAisle.map((a) => [a.visits, a.units]));
+      x.perAisle.forEach((a, i) => near(a.minutes, o.perAisle[i].minutes, 1e-9, `${rule}, aisle ${a.aisle}, trips in another order`));
+      near(x.workedMinutes, o.workedMinutes, 1e-9, "worked");
+      assert.deepEqual([x.busiest.aisle, x.busiest.products], [o.busiest.aisle, o.busiest.products]);
+    }
+  }
+  assert.ok(rose > 0, "the busiest aisle rose somewhere as orders were added");
+  console.log(`     ${n} parts of days in 3 rooms: no aisle's minutes fell as later orders were added (the busiest rose ${rose} times); with earlier orders added, the time at places never fell and an aisle's minutes fell ${fell} times (they can: the pencil case)`);
+});
+
+run("the seconds at a place are the engine's: the mean of its draws for one visit, and its further unit", () => {
+  const { PARAMETER_SPECS } = require("../../src/core/sim/parameters.js"), { VISIT_UNIT_SEC } = require("../../src/core/sim/visitUnit.js");
+  const v = (k) => PARAMETER_SPECS.find((s) => s.key === k).value, tri = (a, m, b) => (a + m + b) / 3;
+  // samplePickComponents: search triangular(3, searchTime, 15), touch triangular(0.82, 1, 1.22 x touchTimeMid), scan triangular(2, scanConfirmTime, 4).
+  const mean = tri(3, v("searchTime"), 15) + v("touchTimeMid") * tri(0.82, 1, 1.22) + tri(2, v("scanConfirmTime"), 4);
+  near(rc.VISIT_SEC, +mean.toFixed(1), 1e-9, `VISIT_SEC against the engine's mean ${mean.toFixed(3)} s`);
+  assert.equal(rc.UNIT_SEC, VISIT_UNIT_SEC);
+  assert.ok(v("touchTimeLow") > v("touchTimeMid") && v("touchTimeHigh") > v("touchTimeMid"), "waist height is the fastest shelf");
+});
+
+run("relations: the difference in two parts, from the number of places and from the shape", () => {
+  const day = prep(randomFile(5));
+  const rooms = [{ aisles: 8, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 9, aisleLengthM: 7.2, aisleWidthM: 1.5, levels: 3 }, { aisles: 8, aisleLengthM: 8.4, aisleWidthM: 2.0, levels: 3 },
+    { aisles: 7, aisleLengthM: 8.4, aisleWidthM: 1.5, levels: 3 }, { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4 }];
+  let n = 0;
+  for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 2 }, { rule: "scattered", seed: 7 }]) for (const now of rooms) for (const changed of rooms) {
+    const c = rc.compareRooms(now, changed, day, places);
+    // The parts add up to the whole, to 1e-9 m.
+    for (const k of ["metres", "perOrderM", "perTripM", "minutes"]) near(c.parts.places[k] + c.parts.shape[k], c.diff[k], 1e-9, `${places.rule}: parts of ${k}`);
+    // Equal numbers of places: the first part is exactly 0. Equal rooms: both are.
+    if (c.now.fit.places === c.changed.fit.places) assert.equal(c.parts.places.metres, 0, "equal places, places part");
+    if (now === changed) { assert.equal(c.parts.shape.metres, 0); assert.equal(c.diff.metres, 0); }
+    // Exact when the middle room is a real room of whole bays (none of a bay row left empty); always so for equal places.
+    assert.equal(c.parts.exact, c.parts.middle.emptyBack === 0);
+    if (c.now.fit.places === c.changed.fit.places) assert.ok(c.parts.exact);
+    // Best sellers already stand closed up from packing: the close-up gain is 0. (The places part is not 0 under best
+    // sellers: the middle room has shorter aisles than the larger room.)
+    if (places.rule === "sellers" && c.closeUp) assert.equal(c.closeUp.diff.metres, 0);
+    n++;
+  }
+  console.log(`     ${n} pairs of rooms: the parts add up, equal places give 0 for the first part, equal rooms 0 for both`);
+});
+
 run("relations: longer aisles and wider aisles never walk less for the same places", () => {
   const day = prep(randomFile(2));
   for (const base of [{ aisles: 5, aisleLengthM: 3.6, aisleWidthM: 1.2, levels: 6 }, { aisles: 8, aisleLengthM: 4.8, aisleWidthM: 1.5, levels: 5 }]) {
