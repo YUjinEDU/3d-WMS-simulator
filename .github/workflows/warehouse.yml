@@ -243,7 +243,7 @@ jobs:
   # Films of the 3D warehouse for the front page (scripts/e2e/film_3d.js), one job per shot, side by side. Only when the
   # commit message has [film] in it: about 15 minutes, on runners of its own; no other check waits for it.
   film-3d:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:3d]'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # A film over its limits shows in its artifact (film3d.json), not as a red run.
@@ -251,7 +251,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shot: [arrival, picker, wait]
+        shot: [picker, wait, hall, packing, lift, pda]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -284,7 +284,7 @@ jobs:
           retention-days: 14
   film-3d-all:
     needs: film-3d
-    if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    if: always() && github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:3d]'))
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -294,6 +294,35 @@ jobs:
           name: film-3d
           pattern: film-3d-*
           separate-directories: true
+  # The README's still pictures of the 3D page, English and Korean (scripts/e2e/readme_stills.js): floor plan, congestion
+  # map, supervisor office, the 3D view, at the busy minute of the films' run. Run by [film] or [film:3d].
+  readme-stills:
+    if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:3d]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: A Korean font for the Korean pictures
+        run: fc-list | grep -qi "CJK KR" || (sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk)
+      - name: The stills in Chrome
+        run: |
+          export TMPDIR="$(mktemp -d)"
+          export CHROME_PATH="$(which google-chrome)"
+          node scripts/e2e/readme_stills.js scripts/e2e/out/readme-stills
+      - name: Keep the stills
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: readme-stills
+          path: scripts/e2e/out/readme-stills/*.png
+          if-no-files-found: warn
+          retention-days: 14
   # The README's films of the answer page (scripts/e2e/film_page.js): run by [film] or [film:page] in the head commit's
   # message, one job per language and scheme; a film over its limits shows in page.json, not as a red run.
   film-page:
