@@ -53,6 +53,14 @@
   const step = () => script("roomstep.js", () => window.AskRoomStep).then(() => (stepNow = stepNow || window.AskRoomStep({ W, lang: () => lang, state: () => state, request: () => request,
     run, deadline, show: (s) => { state = s; draw(true); }, room: () => room, setRoom: (r) => { room = r; roomLine(); }, open: () => roomOpen, params, at, script, exampleFile: LINKS.exampleFile, exampleName: EXAMPLE_NAME })));
   const FT = 0.3048, len = (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)} ft` : `${+m.toFixed(1)} m`);
+  // The day of work (times.js): given once, kept for every later file and the room, as the deadline is.
+  let times = {};
+  const TW = () => (window.ASK_TIMES_WORDS || {})[lang];
+  function timesBox() {
+    const slot = document.getElementById("ask-times");
+    if (slot) Promise.all([script("times.js", () => window.AskTimes), script(`times.words.${lang}.js`, TW)]).then(() => document.getElementById("ask-times") === slot && AskTimes.mount(slot, state.answer.workday, times, TW(),
+      (t) => { times = t; const { start, cutoff, ...o } = request.options; run({ ...request, options: { ...o, ...t } }); }), () => {});
+  }
   function roomLine() {
     const line = document.getElementById("ask-room-line"), note = document.getElementById("ask-room-note"), button = document.getElementById("ask-room-open"), w = W().roomStep;
     if (!line) return;
@@ -90,6 +98,7 @@
     const whySlot = document.getElementById("ask-why"); // the follow-up belongs to the example only
     whySlot.replaceChildren(...(state.kind === "example" && whyAnswer ? [AskView.why(document, AskContent.whyOf(whyAnswer, W()), W())] : []));
     race();
+    timesBox();
     roomLine();
     if (model.status !== said) { document.getElementById("ask-status").textContent = model.status; said = model.status; }
     const again = had && slot.querySelector(`[data-action="${had}"]`);
@@ -123,7 +132,7 @@
     const due = req.options ? req.options.deadline : deadline();
     if (due === undefined) return;
     // a new file: in the visitor's room once there is one (not in a guess: the form guesses again)
-    request = { ...req, options: { ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
+    request = { ...req, options: { ...times, ...(req.options || (room && !room.guessed && stepNow ? { room: stepNow.people(), unit: room.unit } : {})), deadline: due } };
     if (controller) controller.abort();
     if (raceCtl) raceCtl.abort();
     const mine = (controller = new AbortController()), name = req.name, here = { label: "yours", fileName: name, inRoom: !!request.options.room, exampleOrders: !!req.exampleOrders };

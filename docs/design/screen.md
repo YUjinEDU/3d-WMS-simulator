@@ -19,7 +19,15 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
 1. **Answer** (left column; top on a phone). A label says whose orders these are ("Example: one day of a shoe
    warehouse"). Small, above the headline: "Your file was read as: order number = …, product = …", with a closed
    "Read a column wrongly?" that opens the column form on what was read (order, product, size, quantity, time; a column
-   named there or by a button stays named for the next run). The answer in one sentence, large. One line: this is not your warehouse, so read the differences
+   named there or by a button stays named for the next run; over the example it says "The example's file was read as"). The answer in one sentence, large.
+   A web shop's export (times round the clock, `docs/design/workday.md`): under the answer's sentences about the day of
+   work, `times.js` (loaded with `times.words.<lang>.js` only for an answer that has a day of work) asks what people
+   assumed: "Work starts at" and "Same-day cutoff: orders placed until this time go out that day", filled with what was
+   assumed, and one button "Play it with these times" (`AskEngine.ask(file, { start, cutoff })`, as `people --start
+   --cutoff`). A wrong time is said beside its field and runs nothing; an empty field is left to people again. Given once,
+   the times stay for every later file and the room, as the deadline does. A working day's own times ask nothing; a file
+   without times has no day of work, so nothing either. The cutoff is asked for a file of one day too: people keeps its
+   orders placed after it as last evening's, waiting at the start. One line: this is not your warehouse, so read the differences
    between crew sizes, not the exact times. The sentence on what limits the finish. A dot per crew size 1 to 8: when
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
    dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say

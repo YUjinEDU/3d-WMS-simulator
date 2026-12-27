@@ -302,6 +302,28 @@ else (async () => {
       note: "the runner's time, not a visitor's: CI cores, load and headless Chrome; memory read after the answer, not the peak" };
     fs.writeFileSync(path.join(dir, "engine-timing.json"), JSON.stringify(report, null, 1));
     console.log("ask page engine: " + JSON.stringify(report));
+    // A web shop's export, times round the clock: the answer asks the day of work it assumed under its sentences; the times
+    // written play the day again; emptied, people assumes them again (and later files are played without them).
+    const TIMES = require("../../src/ask/times.words.en.js"), setTimes = (start, cutoff) => ev(`(() => { document.getElementById("ask-start").value = ${JSON.stringify(start)}; document.getElementById("ask-cutoff").value = ${JSON.stringify(cutoff)};
+      [...document.querySelectorAll("#ask-times button")].find((b) => b.textContent === ${JSON.stringify(TIMES.timesRun)}).click(); return true; })()`);
+    await fresh();
+    await choose(path.join(ROOT, "lab/samples/people/webshop.csv"));
+    await waitFor(done, 240000);
+    await waitFor("!!document.getElementById('ask-start')", 20000);
+    const asked = JSON.parse(await ev("JSON.stringify({ start: document.getElementById('ask-start').value, cutoff: document.getElementById('ask-cutoff').value, assumed: window.__answer.workday.assumed })"));
+    assert.ok(asked.start === "08:00" && asked.cutoff === "08:00" && asked.assumed.start && asked.assumed.cutoff, `a web shop's file: the day of work not asked as assumed (${JSON.stringify(asked)})`);
+    await ev("document.getElementById('ask-times').scrollIntoView(), true");
+    await shoot("times-en-1440-light");
+    await fresh();
+    await setTimes("07:00", "14:00");
+    await waitFor(done, 240000);
+    const given = JSON.parse(await ev("JSON.stringify(window.__answer.workday)"));
+    assert.ok(given.start === "07:00" && given.cutoff === "14:00" && !given.assumed.start && !given.assumed.cutoff, `a web shop's file: the times given were not played (${JSON.stringify(given)})`);
+    console.log(`ask page engine: a web shop's day of work asked and played with 07:00 and 14:00: ${await ev("document.getElementById('ask-head').textContent")}`);
+    await fresh();
+    await setTimes("", "");
+    await waitFor(done, 240000);
+    assert.ok(await ev("window.__answer.workday.assumed.start === true"), "a web shop's file: emptied, the start is not assumed again");
     // Three forms of the same rows give one answer in Chrome.
     const small = {};
     for (const name of ["small.csv", "작은.csv", "small.xlsx"]) {
