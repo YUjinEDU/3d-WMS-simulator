@@ -6,7 +6,8 @@
 //   ...-<lang>-swapped-...              the same with the race film and the section after it in the other order, to choose by
 // and weight.json: for each, the bytes of every picture the page downloaded and of those on its first screen.
 // Checks: GitHub renders it, every picture and every film loads (no 404), the pictures together weigh under 6 MB and those
-// of the first screen under 2 MB (light, dark and phone: a <picture> downloads one of its sources), no console error.
+// of the first screen under 2 MB (light and dark: a <picture> downloads one of its sources), no console error. A README's
+// <picture> may switch only by prefers-color-scheme: GitHub ignores other media, so a phone gets the same pictures.
 //   node scripts/e2e/readme.js [outDir]     Env: CHROME_PATH, CDP_PORT (cdp.js), GITHUB_TOKEN (optional, for the rate limit).
 "use strict";
 const fs = require("fs");
@@ -25,7 +26,7 @@ const CSS = `
 :root { color-scheme: light dark; --fg: #1f2328; --bg: #ffffff; --muted: #59636e; --line: #d1d9e0; --link: #0969da; --code: #f6f8fa; }
 @media (prefers-color-scheme: dark) { :root { --fg: #f0f6fc; --bg: #0d1117; --muted: #9198a1; --line: #3d444d; --link: #4493f8; --code: #151b23; } }
 html { background: var(--bg); }
-body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, "Noto Sans KR", sans-serif; }
+body { margin: 0; color: var(--fg); background: var(--bg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "Noto Sans", Helvetica, Arial, "Noto Sans CJK KR", sans-serif; /* system-ui: the runner's Korean, as the page has it */ }
 .box { box-sizing: border-box; max-width: 838px; margin: 24px auto; border: 1px solid var(--line); border-radius: 6px; padding: 32px; }
 @media (max-width: 600px) { .box { margin: 0; border: 0; border-radius: 0; padding: 16px; } }
 a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
@@ -58,7 +59,10 @@ async function render(markdown) {
     const md = fs.readFileSync(path.join(ROOT, file), "utf8");
     for (const [variant, text] of [["", md], ["-swapped", swapped(md)]]) {
       if (text === null) continue;
-      const body = await render(text);
+      // GitHub's sanitiser wraps the <img> of a <picture> in a link, so the browser's own choice of <source> no longer
+      // applies; on github.com its themed-picture script chooses by the colour scheme (the only media GitHub documents for a
+      // README). Unwrapped here, Chrome chooses as that script does, for light and dark.
+      const body = (await render(text)).replace(/(<picture>(?:(?!<\/picture>)[\s\S])*?)<a [^>]*>(<img [^>]*>)<\/a>/g, "$1$2");
       pages[`/readme-${lang}${variant}.html`] = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${file}</title><style>${CSS}</style></head><body><article class="box">${body}</article></body></html>`;
     }
   }

@@ -12,9 +12,6 @@
 
 <!-- Film: npm run film:race, drawn from the engine's own runs of the example day; its numbers are in docs/img/film/race.json. -->
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/film/race-dark-en.png">
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/film/race-phone-dark-en.webp">
-  <source media="(max-width: 600px)" srcset="docs/img/film/race-phone-light-en.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-en.webp">
   <img src="docs/img/film/race-light-en.webp" alt="The same 208 orders played with 2, 3 and 4 pickers side by side. Two finish at 13:41, three at 12:22, four at 12:18: 3 pickers and 2 packers are enough" width="100%">
 </picture>
@@ -80,7 +77,10 @@ products stand in no particular order today, moving the best sellers into the ai
 24 minutes a day instead of 46.
 
 </td><td>
-<img src="docs/img/readme/whatif-light.webp" alt="Your room and the changed room side by side, the same round of the file drawn through both" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark.webp">
+  <img src="docs/img/readme/whatif-light.webp" alt="Your room and the changed room side by side, the same round of the file drawn through both" width="100%">
+</picture>
 </td></tr>
 </table>
 
@@ -89,7 +89,7 @@ products stand in no particular order today, moving the best sellers into the ai
 You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer.
 
 ```bash
-git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
+git clone --depth 1 https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
 node lab/cli.js people orders.csv
 ```
@@ -141,7 +141,6 @@ from above, or speed the day up. It is the shoe warehouse of a public dataset, w
 
 <!-- Film: CI job film-3d (docs/img/film/3d-picker.*). -->
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/film/3d-picker.jpg">
   <img src="docs/img/film/3d-picker.webp" alt="Following a picker with a trolley through the aisles of the simulated shoe warehouse, picking boxes from the shelves" width="100%">
 </picture>
 

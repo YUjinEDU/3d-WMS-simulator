@@ -12,9 +12,6 @@
 
 <!-- Film: npm run film:race, drawn from the engine's own runs of the example day; its numbers are in docs/img/film/race.json. -->
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/film/race-dark-ko.png">
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/img/film/race-phone-dark-ko.webp">
-  <source media="(max-width: 600px)" srcset="docs/img/film/race-phone-light-ko.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/film/race-dark-ko.webp">
   <img src="docs/img/film/race-light-ko.webp" alt="같은 주문 208건을 피커 2명, 3명, 4명이 나란히 처리한다. 2명은 13:41, 3명은 12:22, 4명은 12:18에 끝난다. 피커 3명, 포장 인원 2명이면 충분하다" width="100%">
 </picture>
@@ -77,7 +74,10 @@
 아무렇게나 놓여 있다면, 잘 팔리는 상품을 포장대 옆 통로로 옮기기만 해도 걷는 시간이 하루 46분에서 24분으로 절반쯤 줄어듭니다.
 
 </td><td>
-<img src="docs/img/readme/whatif-light.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/readme/whatif-dark.webp">
+  <img src="docs/img/readme/whatif-light.webp" alt="지금 창고와 바꾼 창고를 나란히 놓고, 같은 피킹 한 바퀴를 양쪽에 그린 그림" width="100%">
+</picture>
 </td></tr>
 </table>
 
@@ -87,7 +87,7 @@
 `cmd`를 입력해 명령 프롬프트를 엽니다.
 
 ```bash
-git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
+git clone --depth 1 https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
 node lab/cli.js people orders.csv
 ```
@@ -137,7 +137,6 @@ npx warehouse-whatif
 
 <!-- 영상: CI 작업 film-3d(docs/img/film/3d-picker.*). -->
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/film/3d-picker.jpg">
   <img src="docs/img/film/3d-picker.webp" alt="신발 창고에서 카트를 끄는 피커를 따라가며, 선반에서 상자를 꺼내는 모습" width="100%">
 </picture>
 
