@@ -71,8 +71,8 @@ So even the smallest room is 10.4 m deep (2.4 m of shelf and 8 m of ends); a bui
 
 ## 2. In the page
 
-Open the answer page of this project (the published page, or `npm start` and http://localhost:3001).
-It opens on a finished example. Under **Try your own orders and warehouse**:
+Open the [simulator](https://yujinedu.github.io/3d-WMS-simulator/) (or `npm start` and http://localhost:3001) and press **My orders** at the top.
+The page opens on a finished example; what you fill in stands beside it, on a phone above it:
 
 1. **Your orders.** Drop your order file on the dashed box (CSV or Excel; it stays on your computer), and, if you have one, type the deadline.
    Without a file you can still describe a room: the page then plays the example's orders in it.
@@ -80,7 +80,7 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
    Fill in 1 to 5 of the table with the **+** and **−** buttons or by typing (metres or feet), then step 2 *People and packing* (6; the lines an hour may stay empty, the packing table is in the middle until you say otherwise) and the
    question about the best sellers (7).
 
-   <img src="img/your-warehouse/form-en.png" alt="The room form of the answer page: the plan of the room at the top, five numbers (aisles, length, width, shelves, products on a shelf), the question about the best sellers, what people carry, and below them the line with the number of places and the button How many people does this room need?" width="480">
+   <img src="img/your-warehouse/form-en.png" alt="The room form of My orders: the plan of the room at the top, five numbers (aisles, length, width, shelves, products on a shelf), the question about the best sellers, what people carry, and below them the line with the number of places and the button How many people does this room need?" width="480">
 
    Check three lines before you go on: **"The floor with packing: X across, Y deep"** is the size of the room the tool built: compare it with your building;
    **"N places. Your file has M products: …"** says whether your products fit; if they do not, it says which one number would make them fit.
@@ -88,7 +88,7 @@ It opens on a finished example. Under **Try your own orders and warehouse**:
 
    <img src="img/your-warehouse/answer-en.png" alt="The answer for a room, as the page was on the morning of 2026-12-27: 3 pickers and 2 packers are enough, the last order is packed at 07:55, the line 'This is your room on a few guesses', and the chart of the crews." width="480">
 
-4. Read **What was assumed** (below the answer) before you trust a number: its first lines, "The room: …" and "People carry …", repeat your room in words. Compare them with your plan.
+4. Open **What it assumes, and its limits** (below the answer) before you trust a number: its first lines, "The room: …" and "People carry …", repeat your room in words. Compare them with your plan.
 5. **What if I change it?** (under the form) fills a second room with one change (one aisle more and each shorter, wider aisles, best sellers next to packing) and counts how far people walk in each.
    Then **How many people would the changed room need?** asks the question of step 3 for the changed room, with your file and your deadline, and puts both crews on one line: "Your room as it is: …. As you would change it: …."
    The button stays dim until the changed room holds your products. On the command line it is the same command with the other room (the shop below: 7 aisles of 6 m instead of 6 of 7.2 m: 2 pickers and 2 packers in both, within 4 h 04 min on the slowest try instead of 4 h 13 min).

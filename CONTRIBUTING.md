@@ -12,7 +12,7 @@ git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
 npm ci
 npm run build        # the page, into dist/
-npm start            # http://localhost:3001/ (the answer page) and http://localhost:3001/3d/ (3D)
+npm start            # http://localhost:3001/ (the simulator) and http://localhost:3001/ask/ (My orders)
 node lab/cli.js people lab/samples/people/webshop.csv   # the lab, on a sample
 ```
 
