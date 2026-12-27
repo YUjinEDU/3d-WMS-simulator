@@ -9,7 +9,7 @@
 // file the lab refuses. Then a control: the CP949 file with one quantity changed must NOT agree, or the check proves nothing.
 //
 //   node scripts/test_ask_engine.js                    after npm run build; about 2 minutes, two processes (this one and the CLI)
-//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-small, room-pace, room-2, room-14, webshop, room-where, room-where-ask, where-no-room, noday)
+//   node scripts/test_ask_engine.js --only=cp949       one case (example, cp949, xlsx, days, refused, room, room-then, room-small, room-pace, room-2, room-14, webshop, room-where, room-where-ask, where-no-room, noday)
 //   node scripts/test_ask_engine.js --timeline         also when each trial finished, to set the page's estimate again
 //   node scripts/test_ask_engine.js --mutate=orders    the bundle gets the files with one number changed: every case must fail
 //   node scripts/test_ask_engine.js --mutate=data      the bundle is served waves.json with one number changed: it must refuse
@@ -104,13 +104,13 @@ function page(mutate) {
 // ---------- the command line ----------
 // One run per file, kept for the control (which asks the same file of the command line); the folders go at the end.
 const asked = new Map(), folders = [];
-function cli(file, day, room, where = null, times = {}) {
-  const key = `${file}|${day || ""}|${room || ""}|${where ? where.file + "|" + (where.parts || "") : ""}|${JSON.stringify(times)}`;
+function cli(file, day, room, where = null, times = {}, then = null) {
+  const key = `${file}|${day || ""}|${room || ""}|${then || ""}|${where ? where.file + "|" + (where.parts || "") : ""}|${JSON.stringify(times)}`;
   if (asked.has(key)) return asked.get(key);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "ask-engine-"));
   folders.push(out);
   const run = new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1", ...(day ? ["--day", day] : []), ...(room ? ["--room", room] : []), ...Object.entries(times).flatMap(([k, v]) => [`--${k}`, v]), ...(where ? ["--where", where.file, ...(where.parts ? ["--parts", where.parts] : [])] : [])], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, windowsHide: true });
+    const child = spawn(process.execPath, [path.join(ROOT, "lab/cli.js"), "people", file, "--json", "--jobs", "1", ...(day ? ["--day", day] : []), ...(room ? ["--room", room] : []), ...(then ? ["--then", then] : []), ...Object.entries(times).flatMap(([k, v]) => [`--${k}`, v]), ...(where ? ["--where", where.file, ...(where.parts ? ["--parts", where.parts] : [])] : [])], { env: { ...process.env, WAREHOUSE_LAB_OUT: out }, windowsHide: true });
     let stdout = "", stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
@@ -205,7 +205,7 @@ function differences(a, b, where = "", out = []) {
 }
 
 async function compare(name, file, bytes, { refused = false, expectDifferent = false, mutate = null, day = null, room = null, where = null, times = {} } = {}) {
-  const began = Date.now(), cliRun = cli(file, day, room && room.text, where, times), { engine, stats } = page(mutate);
+  const began = Date.now(), cliRun = cli(file, day, room && room.text, where, times, room && room.then), { engine, stats } = page(mutate);
   let progress = 0, answer = null, error = null;
   const partials = []; // as the page gets them: { done, partial } as JSON (the engine keeps one object and updates it)
   const t0 = performance.now();
@@ -359,6 +359,8 @@ async function main() {
     refused: { file: REFUSED, refused: true },
     // The visitor's own room, as the page's form gives it (an object, lengths in metres, a cart of 24) and as the command line takes it (text).
     room: { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room: ROOM },
+    // A changed room as the form's "What if" sends it (the changed room with the room now in it, roomNow) and as the command line asks it (--room, --then).
+    "room-then": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), room: { ...ROOM, then: "aisles=7 length=6", object: { ...ROOM.object, aisles: 7, aisleLengthM: 6, roomNow: (({ carry, ...r }) => r)(ROOM.object) } } },
     // A room too small for the file's products: refused as the command line refuses it, and on the page in both languages with the way out.
     "room-small": { file: path.join(dir, "room.csv"), bytes: Buffer.from(csvText(small.head)), refused: true, room: { text: "aisles=4 length=3.6 width=1.5 shelves=1 per-shelf=1", object: { aisles: 4, aisleLengthM: 3.6, aisleWidthM: 1.5, levels: 1, productsPerShelf: 1 } } },
     // A pace the room does not allow (lab/lib/pace.js): refused while the day is read, by the command line and on the page in both languages.
