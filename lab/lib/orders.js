@@ -199,7 +199,7 @@ function readOrders(text, warehouse, options = {}) {
   const byVisit = options.countBy === "visits", count = byVisit ? items.length : total, max = byVisit ? MAX_VISITS : MAX_LINES;
   if (count > max) {
     errors.push(byVisit ? `${items.length} rows (each row is one visit, ${total} units); this tool takes up to ${MAX_VISITS} rows per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`
-      : `${total} pairs in ${items.length} rows (each unit of a quantity counts as one pair); this tool takes up to ${MAX_LINES} per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`);
+      : `${total} units in ${items.length} rows (each unit of a quantity counts as one pick); this tool takes up to ${MAX_LINES} per file, about a busy day. Keep the rows of one day (filter the date column in a spreadsheet, save, and give that file)`);
     return done({ summary: { rows: rows.length, orders: orderCount, pairs: total, skus: new Set(items.map((i) => i.sku)).size, waves: 0, spanMin: 0 }, leftOut, dateOrder: order });
   }
 

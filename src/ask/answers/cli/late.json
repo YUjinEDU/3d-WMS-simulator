@@ -1,25 +1,27 @@
 {
-  "id": "people-20261227012326-b53f0",
+  "id": "people-20261227021916-ce8b8",
   "answer": "No crew of up to 8 pickers has every order packed by 12:00: even 8 pickers and 8 packers finish at 12:02. The best plan is 3 pickers and 2 packers, who finish at 12:24 (12:17 to 12:32 over 3 tries); more people save little after that.",
-  "limit": "49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers and 2 packers finish only 3 min earlier.",
+  "limit": "49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers and 2 packers finish only 3 min earlier, on the one try made with them.",
   "table": {
     "columns": [
       "Pickers",
       "Packers",
       "Last pick",
       "Last order packed",
+      "Hours paid",
       "Range over tries",
       "Saved by the last picker",
       "Waiting in aisles",
       "Tries"
     ],
-    "note": "Times are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.",
+    "note": "Times are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer. Hours paid: pickers and packers together, times the time from the start to the last order packed.",
     "rows": [
       [
         "2",
         "2",
         "13:24",
         "13:33",
+        "23.7 h",
         "–",
         "–",
         "3 %",
@@ -30,6 +32,7 @@
         "2",
         "12:16",
         "12:24",
+        "23.9 h",
         "12:17 to 12:32",
         "–",
         "5 %",
@@ -40,6 +43,7 @@
         "2",
         "12:06",
         "12:19",
+        "28.2 h",
         "12:18 to 12:21",
         "5 min",
         "8 %",
@@ -50,6 +54,7 @@
         "2",
         "12:05",
         "12:18",
+        "32.7 h",
         "–",
         "–",
         "12 %",
@@ -60,6 +65,7 @@
         "2",
         "12:00",
         "12:16",
+        "37.2 h",
         "–",
         "–",
         "13 %",
@@ -70,6 +76,7 @@
         "2",
         "12:01",
         "12:15",
+        "41.7 h",
         "–",
         "–",
         "20 %",
@@ -80,6 +87,7 @@
         "2",
         "11:58",
         "12:15",
+        "46.3 h",
         "–",
         "–",
         "23 %",
@@ -90,6 +98,7 @@
         "8",
         "11:57",
         "12:02",
+        "70.6 h",
         "–",
         "–",
         "23 %",
@@ -102,9 +111,9 @@
     "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
     "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
     "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
-    "Pickers start with the first pick trip, at 07:37; give start (e.g. 08:00) if your shift begins later.",
-    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
-    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller, give perShoeBox, how many fit in a shoe box: a trip takes more of them, and fewer people are needed.",
+    "Pickers start with the first pick trip, at 07:37, as no other start was said.",
+    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).",
+    "Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.",
     "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
     "Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 14 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
     "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
@@ -141,6 +150,7 @@
     },
     "addsUp": null,
     "earliest": null,
+    "fewerPeople": null,
     "fewerPackers": null,
     "nearBelow": null,
     "limit": {
@@ -237,6 +247,7 @@
           "min": 1,
           "max": 1
         },
+        "hoursPaid": 23.7,
         "savedByLast": null,
         "savedOnAllTries": false,
         "meets": false,
@@ -277,6 +288,7 @@
           "min": 0.8,
           "max": 1
         },
+        "hoursPaid": 23.9,
         "savedByLast": {
           "mean": 75.3,
           "min": 75.3,
@@ -325,6 +337,7 @@
           "min": 0.7,
           "max": 0.9
         },
+        "hoursPaid": 28.2,
         "savedByLast": {
           "mean": 4.9,
           "min": -1.2,
@@ -371,6 +384,7 @@
           "min": 0.8,
           "max": 0.8
         },
+        "hoursPaid": 32.7,
         "savedByLast": {
           "mean": 0.8,
           "min": 0.8,
@@ -417,6 +431,7 @@
           "min": 0.8,
           "max": 0.8
         },
+        "hoursPaid": 37.2,
         "savedByLast": {
           "mean": 1.3,
           "min": 1.3,
@@ -463,6 +478,7 @@
           "min": 0.7,
           "max": 0.7
         },
+        "hoursPaid": 41.7,
         "savedByLast": {
           "mean": 1.5,
           "min": 1.5,
@@ -509,6 +525,7 @@
           "min": 0.8,
           "max": 0.8
         },
+        "hoursPaid": 46.3,
         "savedByLast": {
           "mean": 0.2,
           "min": 0.2,
@@ -556,7 +573,8 @@
           "mean": 0.6,
           "min": 0.6,
           "max": 0.6
-        }
+        },
+        "hoursPaid": 70.6
       }
     ],
     "problems": [],
@@ -574,6 +592,8 @@
       "littleShare": 0.05,
       "littleMax": 15,
       "packTailMin": 10,
+      "fewerPeople": 3,
+      "fewerWithinMin": 30,
       "shortMaxPct": 2,
       "little": 14.3,
       "given": null
@@ -637,7 +657,21 @@
         ]
       }
     ],
-    "lead": null
+    "lead": null,
+    "also": [
+      {
+        "option": "start",
+        "example": "08:00"
+      },
+      {
+        "option": "unitSec",
+        "example": "4.3"
+      },
+      {
+        "option": "perShoeBox",
+        "example": "2"
+      }
+    ]
   },
   "orders": {
     "rows": 1574,
@@ -661,95 +695,95 @@
       "pickers": 8,
       "packers": 8,
       "seed": 1,
-      "id": "cb655a2a80a2e7952114",
+      "id": "f3c7b2c52cfb44b5920a",
       "status": "ok"
     },
     {
       "pickers": 8,
       "packers": 2,
       "seed": 1,
-      "id": "a446b5f9b771a0f03dd3",
+      "id": "4d802e74897aa21e1733",
       "status": "ok"
     },
     {
       "pickers": 7,
       "packers": 2,
       "seed": 1,
-      "id": "aed46384e5719709f9ca",
+      "id": "fa002651b01c03743a75",
       "status": "ok"
     },
     {
       "pickers": 6,
       "packers": 2,
       "seed": 1,
-      "id": "60fe139ed9d835634d8a",
+      "id": "1e36606b17ac513a1d2d",
       "status": "ok"
     },
     {
       "pickers": 5,
       "packers": 2,
       "seed": 1,
-      "id": "19351ee15dae9b01ce06",
+      "id": "70d8425bcbd5ad99100b",
       "status": "ok"
     },
     {
       "pickers": 4,
       "packers": 2,
       "seed": 1,
-      "id": "a3c60ad95719f8db1f9d",
+      "id": "48fb68ecce8064b4a84a",
       "status": "ok"
     },
     {
       "pickers": 3,
       "packers": 2,
       "seed": 1,
-      "id": "a2c165993e3c2bf6ef37",
+      "id": "ef55df8461d0f5628259",
       "status": "ok"
     },
     {
       "pickers": 2,
       "packers": 2,
       "seed": 1,
-      "id": "aff61938020485e98655",
+      "id": "fcd60c23250711a98c07",
       "status": "ok"
     },
     {
       "pickers": 3,
       "packers": 2,
       "seed": 2,
-      "id": "a5aef0fd9a9056de2d3d",
+      "id": "2ce71dc604261f00bc2f",
       "status": "ok"
     },
     {
       "pickers": 3,
       "packers": 2,
       "seed": 3,
-      "id": "8c93a25434dfe7ca94d6",
+      "id": "0b6521c6225f2652605c",
       "status": "ok"
     },
     {
       "pickers": 4,
       "packers": 2,
       "seed": 2,
-      "id": "edbcf94b2d89cb8fb67a",
+      "id": "50b2188dbda99b88a3fd",
       "status": "ok"
     },
     {
       "pickers": 4,
       "packers": 2,
       "seed": 3,
-      "id": "b64a0623e98a28360b5a",
+      "id": "a14d1f9379d46097c0e3",
       "status": "ok"
     }
   ],
   "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".",
   "reused": 12,
   "ran": 0,
-  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\nNo crew of up to 8 pickers has every order packed by 12:00: even 8 pickers and 8 packers finish at 12:02. The best plan is 3 pickers and 2 packers, who finish at 12:24 (12:17 to 12:32 over 3 tries); more people save little after that.\n\n49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers and 2 packers finish only 3 min earlier.\n\nPickers  Packers  Last pick  Last order packed  Range over tries  Saved by the last picker  Waiting in aisles  Tries\n2        2        13:24      13:33              –                 –                         3 %                1 (finding the way)\n3        2        12:16      12:24              12:17 to 12:32    –                         5 %                3 ok\n4        2        12:06      12:19              12:18 to 12:21    5 min                     8 %                3 ok\n5        2        12:05      12:18              –                 –                         12 %               1 (finding the way)\n6        2        12:00      12:16              –                 –                         13 %               1 (finding the way)\n7        2        12:01      12:15              –                 –                         20 %               1 (finding the way)\n8        2        11:58      12:15              –                 –                         23 %               1 (finding the way)\n8        8        11:57      12:02              –                 –                         23 %               1 (finding the way)\nTimes are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.\n\nAssumed:\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- Pickers start with the first pick trip, at 07:37; give start (e.g. 08:00) if your shift begins later.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).\n- Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller, give perShoeBox, how many fit in a shoe box: a trip takes more of them, and fewer people are needed.\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 14 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.\n- With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.\n- Every order of the file is packed on every try; the finish is the last one.\n- Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.\n- \"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.\n- Crew sizes that clearly could not be the answer were not simulated.\n",
+  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\nNo crew of up to 8 pickers has every order packed by 12:00: even 8 pickers and 8 packers finish at 12:02. The best plan is 3 pickers and 2 packers, who finish at 12:24 (12:17 to 12:32 over 3 tries); more people save little after that.\n\n49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers and 2 packers finish only 3 min earlier, on the one try made with them.\n\nPickers  Packers  Last pick  Last order packed  Hours paid  Range over tries  Saved by the last picker  Waiting in aisles  Tries\n2        2        13:24      13:33              23.7 h      –                 –                         3 %                1 (finding the way)\n3        2        12:16      12:24              23.9 h      12:17 to 12:32    –                         5 %                3 ok\n4        2        12:06      12:19              28.2 h      12:18 to 12:21    5 min                     8 %                3 ok\n5        2        12:05      12:18              32.7 h      –                 –                         12 %               1 (finding the way)\n6        2        12:00      12:16              37.2 h      –                 –                         13 %               1 (finding the way)\n7        2        12:01      12:15              41.7 h      –                 –                         20 %               1 (finding the way)\n8        2        11:58      12:15              46.3 h      –                 –                         23 %               1 (finding the way)\n8        8        11:57      12:02              70.6 h      –                 –                         23 %               1 (finding the way)\nTimes are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer. Hours paid: pickers and packers together, times the time from the start to the last order packed.\n\nAssumed:\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- Pickers start with the first pick trip, at 07:37, as no other start was said.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s).\n- Each item takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as nothing else was said. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed.\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- Packers: the fewest found that keep up, 2 here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish 14 min or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.\n- With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.\n- Every order of the file is packed on every try; the finish is the last one.\n- Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.\n- \"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.\n- Crew sizes that clearly could not be the answer were not simulated.\n\nYou can also say: --start 08:00 (when work starts), --unitSec 4.3 (seconds each further unit of a row adds), --perShoeBox 2 (how many items fit in a shoe box).\n",
   "versions": {
     "package": "0.0.1",
     "model": "2410ce91f7ffb9b38b2a319af41732340b54c10738aca7870d0e8bda250be9b2",
     "data": "a777dc44514669d46b0eea88394d315d6242aae88a2b181e38b4fcf6728bf730",
-    "lab": "f525b8f519b2deae4579e3c95c71332534fa9d7bd7db16e58aeccfffb023d30a"
+    "lab": "82706c0e6dc8d870d07bddd696790a6c6a6a8017fc1bff50ad2830480fdb6c4f"
   }
 }

@@ -169,7 +169,7 @@ test("orders: 50,000 rows read in under a few seconds, and a bigger file is refu
   const parseMs = Number(t1 - t0) / 1e6, readMs = Number(t2 - t1) / 1e6;
   assert.ok(parseMs < 3000 && readMs < 5000, `parse ${parseMs.toFixed(0)} ms, readOrders ${readMs.toFixed(0)} ms`);
   const big = readOrders(text + line(50000), stub);
-  assert.deepEqual([big.ok, big.waves.length, /50001 pairs.*up to 50000 per file.*Keep the rows of one day/.test(big.errors[0])], [false, 0, true]);
+  assert.deepEqual([big.ok, big.waves.length, /50001 units.*up to 50000 per file.*Keep the rows of one day/.test(big.errors[0])], [false, 0, true]);
 });
 
 // A workbook in a few lines: a zip with the parts the reader needs (the reader does not check CRCs, so they are left 0).
@@ -291,6 +291,44 @@ test("orderDay: a month with one busy day gives the day, the normal day and what
   const missing = splitDays(text, { day: "2027-04-01" });
   assert.deepEqual([missing.ok, /the file has no orders on 2027-04-01; its days are 2027-03-01, 2027-03-02/.test(missing.errors[0])], [false, true]);
   assert.throws(() => splitDays(text, { which: "tomorrow" }), /which must be/);
+});
+
+test("orderDay: the day of work: times round the clock wait at the start, a cutoff moves orders to the next day, none lost or doubled", () => {
+  const { splitDays } = require("../lib/orderDay");
+  const lines = (t) => t.replace(/\r/g, "").replace(/(\d\d:\d\d):00\b/g, "$1").trim().split("\n"); // 08:00 and 08:00:00 are read as the same minute
+  const ex = fs.readFileSync(path.join(__dirname, "../../src/ask/examples/footwear-2023-01-12.csv"), "utf8");
+  // The bundled example looks like a working day (07:36 to 11:30): nothing changes, not a byte.
+  const plain = splitDays(ex);
+  assert.deepEqual([plain.changed, plain.text === ex, plain.origin, plain.workday.roundTheClock, plain.workday.start, plain.workday.cutoff], [false, true, 456, false, null, null]);
+  // The same orders placed round the clock (as webshop.csv: 07:36 -> 00:10, 11:30 -> 23:40) give the engine the rows it gets when all of them wait at 08:00.
+  const round = splitDays(ex.replace(/ 07:3\d/g, " 00:10").replace(/ 11:(29|30)/g, " 23:40")), waiting = ex.replace(/ (07:3\d|11:29|11:30)/g, " 08:00");
+  assert.deepEqual([round.workday.roundTheClock, round.workday.assumed, round.workday.start, round.workday.cutoff, round.workday.carried, round.origin], [true, { start: true, cutoff: true }, 480, 480, 59, 480]);
+  assert.deepEqual(lines(round.text), lines(waiting));
+  // Moving every order placed before the start to any earlier time changes nothing.
+  for (const early of ["06:30", "03:00", "00:01"]) {
+    const moved = splitDays(ex.replace(/ 07:3\d/g, ` ${early}`), { start: 480 });
+    assert.deepEqual([lines(moved.text), moved.origin, moved.workday.roundTheClock], [lines(splitDays(ex, { start: 480 }).text), 480, false], early);
+  }
+  // A file cut by calendar day: five days, orders at 09:00, 14:00 and 16:30.
+  let week = "order,sku,qty,time\n", n = 0;
+  for (let d = 1; d <= 5; d++) for (const t of ["09:00", "14:00", "16:30"]) { n++; week += `N${n},A,1,2027-03-0${d} ${t}\nN${n},B,2,2027-03-0${d} ${t}\n`; }
+  const days = (r) => r.days.map((d) => [d.day, d.orders, d.units]);
+  // A cutoff at midnight changes nothing.
+  const cal = splitDays(week), midnight = splitDays(week, { cutoff: 0 });
+  assert.deepEqual(days(midnight), days(cal));
+  for (const d of cal.days) assert.equal(splitDays(week, { day: d.day, cutoff: 1440 }).text, splitDays(week, { day: d.day }).text, d.day);
+  // A cutoff at 15:00: the 16:30 orders go out the next day (the last one's makes a day of its own), every order once.
+  const cut = splitDays(week, { cutoff: 900 });
+  assert.deepEqual(days(cut), [["2027-03-01", 2, 6], ["2027-03-02", 3, 9], ["2027-03-03", 3, 9], ["2027-03-04", 3, 9], ["2027-03-05", 3, 9], ["2027-03-06", 1, 3]]);
+  assert.equal(cut.days.reduce((s, d) => s + d.orders, 0), 15);
+  const tue = splitDays(week, { cutoff: 900, day: "2027-03-02" });
+  assert.deepEqual([tue.origin, tue.workday.carried, lines(tue.text).slice(1).map((l) => l.split(",")[3])], [540, 1, ["2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 09:00", "2027-03-02 14:00", "2027-03-02 14:00"]]);
+  // One day with a cutoff: the late orders stand for last evening's and wait at the start; the day keeps every order.
+  const one = splitDays("order,sku,qty,time\n1,A,1,2027-03-01 09:00\n2,A,1,2027-03-01 16:30\n", { cutoff: 900, start: 480 });
+  assert.deepEqual([one.days.map((d) => d.orders), one.workday.carried, one.origin, lines(one.text).slice(1)], [[2], 1, 480, ["1,A,1,2027-03-01 09:00", "2,A,1,2027-03-01 08:00"]]);
+  // The line: more than 5 % of the orders between 22:00 and 06:00. One of 20 at night is a working day; two of 20 are round the clock.
+  const share = (k) => splitDays("order,sku,qty,time\n" + Array.from({ length: 20 }, (_, i) => `${i},A,1,2027-03-01 ${i < k ? "23:00" : "10:00"}`).join("\n") + "\n").workday;
+  assert.deepEqual([share(1).roundTheClock, share(1).nightPct, share(2).roundTheClock, share(2).nightPct], [false, 5, true, 10]);
 });
 
 test("orderDay: month-first dates over two days, an order over midnight, a first day half there, times before the start", () => {
@@ -1199,6 +1237,31 @@ test("people: without packers the answer finds both numbers, fewest people first
   assert.ok(tail.seen.length <= 22, `${tail.seen.length} trials`);
 });
 
+test("people: hours paid in every row, a crew with 3 people fewer within 30 min named, the two-day headline with packers", () => {
+  const { decision, words } = ask(Q(), byPickers);
+  // Hours paid: (pickers + packers) x the time from the start to the last order packed, as data and as a column.
+  for (const r of decision.rows) if (r.packed) assert.equal(r.hoursPaid, Math.round((r.pickers + 4) * r.packed.mean / 60 * 10) / 10);
+  const col = words.table.columns.indexOf("Hours paid");
+  assert.equal(col, 4);
+  assert.ok(words.table.rows.every((r) => r[col] === "–" || /^\d+\.\d h$/.test(r[col])), words.table.rows.map((r) => r[col]).join(" "));
+  assert.match(words.table.note, /Hours paid: pickers and packers together, times the time from the start to the last order packed\./);
+  // The crew named: the fewest people of those tried with 3 or more fewer and within 30 min, then the earliest; none otherwise.
+  const crewRow = (pickers, packers, mean, tried = 3) => ({ ok: true, pickers, packers, packed: { mean }, tried });
+  const answer = { packed: { mean: 300 } };
+  assert.deepEqual(crew.fewerPeopleOf(7, 6, answer, [crewRow(7, 6, 300), crewRow(6, 6, 305), crewRow(5, 4, 322, 1), crewRow(6, 4, 310), crewRow(4, 4, 340)]),
+    { pickers: 5, packers: 4, fewer: 4, later: 22, packed: { mean: 322 }, tries: 1 });
+  assert.equal(crew.fewerPeopleOf(7, 6, answer, [crewRow(6, 5, 301), crewRow(4, 4, 331)]), null); // 2 fewer is not enough; 31 min is not within 30
+  const said = render({ ...decision, fewerPeople: { pickers: 5, packers: 4, fewer: 4, later: 22, packed: { mean: 322 }, tries: 1 } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, file: [] });
+  assert.match(said.answer, / With 5 pickers and 4 packers, 4 people fewer, the last order is packed 22 min later \(one try\)\./);
+  assert.match(render({ ...decision, fewerPeople: { pickers: 5, packers: 4, fewer: 4, later: 22, tries: 3 } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, file: [] }, "ko").answer, /피커 5명과 포장 인원 4명이면 4명 적고, 마지막 주문은 22분 늦게 포장됩니다\./);
+  // The headline over two days names the packers the tool found, in both languages; the user's own packers are not repeated.
+  const { headline } = require("../lib/crewDays"), part = (role, day, units, pickers, packers, found) => ({ role, day, units, decision: { recommended: pickers, packers, packersFound: found, mode: "knee", limit: { kind: "pickers" } } });
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 1, true), part("busiest", "2027-11-27", 46338, 6, 3, true)], { hi: 8 }), "On a normal day (12 March, 3,412 units) 2 pickers and 1 packer are enough; on your busiest day (27 November, 46,338 units) you need 6 pickers and 3 packers.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 1, true), part("busiest", "2027-11-27", 46338, 6, 3, true)], { hi: 8 }, "ko"), "평소 하루(3월 12일, 3,412개)에는 피커 2명과 포장 인원 1명이면 충분합니다. 가장 바쁜 날(11월 27일, 46,338개)에는 피커 6명과 포장 인원 3명이 필요합니다.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 3, 2, true), part("busiest", "2027-11-27", 9000, 3, 2, true)], { hi: 8 }), "3 pickers and 2 packers are enough on a normal day (12 March, 3,412 units) and on your busiest day (27 November, 9,000 units) alike.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 4, false), part("busiest", "2027-11-27", 46338, 6, 4, false)], { hi: 8 }), "On a normal day (12 March, 3,412 units) 2 pickers are enough; on your busiest day (27 November, 46,338 units) you need 6.");
+});
+
 test("people: one person is enough when nobody saves anything, and a stuck run is reported, not averaged", () => {
   const model = (p, k, seed) => ({ lastArrival: 40, waitingAtLastArrival: 0, pickedAt: 46 + seed, packedAt: 50 + seed, ...(p === 7 && seed === 1 && { status: "stuck" }) });
   const { decision, words } = ask(Q(), model);
@@ -1305,7 +1368,7 @@ test("people: how many fit in a shoe box sets the trolley's space and the carton
   assert.throws(() => validate({ file: "x.csv", itemSize: "hand" }, schema), /itemSize/); // no alias: nobody used it
   const { decision } = ask(Q(), byPickers), ctx = { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
   const said = (e) => render(decision, { ...ctx, file: (w) => [w.space(e.perShoeBox ?? null, e.unitsPerBox ?? 1), w.waves(e.linesPerWave ?? 24, 30, e.unitsPerBox ?? 1)] }).assumptions.join("\n"); // the file's sentences come from question.js
-  assert.match(said({}), /Each item takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\), as nothing else was said\. If yours are smaller, give perShoeBox, how many fit in a shoe box: a trip takes more of them, and fewer people are needed\./);
+  assert.match(said({}), /Each item takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\), as nothing else was said\. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed\./);
   assert.match(said({}), /A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full \(27 pieces in 27 shoe-box places, 8 orders\), whichever is first/);
   const four = said({ perShoeBox: 4, unitsPerBox: 4, linesPerWave: 96 });
   assert.match(four, /4 items fit where one shoe box \(33 x 20 x 12 cm\) goes on the trolley, as you said; a parcel or carton holds 4 times as many too\./);
@@ -1335,7 +1398,7 @@ test("people: the orders that end the day, from the order clock: how many came i
   const words = render(decision, { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 });
   // One time (the arrival), and of the last order's time only the part that is more than half of it (45 of 75 min).
   // 8 pickers (one try) finish 7 min before 3 on the same try: said as a number, not as "no earlier".
-  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish only 7 min earlier\.$/);
+  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish only 7 min earlier, on the one try made with them\.$/);
   const ko = { ...require("../lib/crewWords").words("en"), ...require("../lib/crewWords.ko.js") };
   assert.deepEqual([ko.evenTop(ko, 8, 7.2), ko.evenTop(ko, 8, 0.4)], ["피커 8명도 7분 일찍 끝날 뿐입니다.", "피커 8명도 더 일찍 끝나지 않습니다."]);
   assert.doesNotMatch(words.limit, /already being picked|set by the orders themselves|12:2/);

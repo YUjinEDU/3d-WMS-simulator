@@ -12,6 +12,7 @@ const RULE = Object.freeze({
   // is more, but never more than 15 min. question.little (minutes) replaces the rule.
   littleMin: 5, littleShare: 0.05, littleMax: 15,
   packTailMin: 10, // packing goes on this long after the last pick: packing may be what limits
+  fewerPeople: 3, fewerWithinMin: 30, // a crew tried with this many people fewer that finishes within this long of the answer is named
   shortMaxPct: 2,  // more picks short than this on any try, and the times cannot be trusted
 });
 
@@ -255,7 +256,7 @@ function decide(asked, seen) {
   const tried = [...new Set(own.map((r) => r.pickers))].sort((a, b) => a - b);
   const rows = tried.map((n) => {
     const c = crew(n), below = tried.includes(n - 1) ? crew(n - 1) : null, prev = below ? saving(below, c) : null;
-    return { ...c, bySeed: undefined, savedByLast: prev, savedOnAllTries: Boolean(prev && below.complete && c.complete), meets: question.deadline === null ? null : meets(c, question.deadline) && c.complete,
+    return { ...c, bySeed: undefined, hoursPaid: hoursPaid(n, question.packers, c), savedByLast: prev, savedOnAllTries: Boolean(prev && below.complete && c.complete), meets: question.deadline === null ? null : meets(c, question.deadline) && c.complete,
       late: question.deadline === null ? null : [...c.bySeed.values()].filter((s) => !usable(s) || s.packedAt > question.deadline).length };
   });
   const at = step.pick ?? null, top = crew(question.hi), found = asked.packers === null || asked.packers === undefined;
@@ -264,7 +265,7 @@ function decide(asked, seen) {
   const c = at === null ? null : crewOf(question, seen, at, packers);
   const limit = c && c.ok ? taken(limitOf(question, seen, at, rows, step.mode), packers) : null;
   const others = [...new Set(seen.filter((r) => r.packers !== question.packers).map((r) => `${r.pickers}/${r.packers}`))]
-    .map((key) => key.split("/").map(Number)).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([p, k]) => ({ ...crewOf(question, seen, p, k), bySeed: undefined }));
+    .map((key) => key.split("/").map(Number)).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([p, k]) => { const o = crewOf(question, seen, p, k); return { ...o, bySeed: undefined, hoursPaid: hoursPaid(p, k, o) }; });
   const problems = seen.filter((r) => r.summary.status !== "ok" || !r.summary.finished).map((r) => ({ pickers: r.pickers, packers: r.packers, seed: r.seed, status: r.summary.status, finished: r.summary.finished, error: r.summary.error, unpacked: r.summary.unpacked ?? null, unpackedWhy: r.summary.unpackedWhy ?? [] }));
   // Safety net: with many short picks the times are too early, so no time is given at all.
   const shortest = Math.max(0, ...seen.filter((r) => usable(r.summary)).map((r) => r.summary.shortPct ?? 0));
@@ -275,8 +276,19 @@ function decide(asked, seen) {
   return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, packers, packersFound: found, chartPackers: question.packers,
     crew: c && c.ok ? { pickers: at, packers, picked: c.picked, packed: c.packed, complete: c.complete } : null, addsUp: c && c.ok && step.mode === "knee" ? addsUp(question, seen, c) : null,
     earliest: c && c.ok && step.mode === "knee" ? earliestOf(question, seen, c) : null,
+    fewerPeople: c && c.ok && step.mode !== "none" ? fewerPeopleOf(at, packers, c, [...rows, ...others]) : null,
     fewerPackers: c && c.ok && found && packers === settled ? fewerPackersSaid(question, seen, c) : null, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
     limit, rows, others, problems, top: bestOf(found, top, crewOf(question, seen, question.hi, PACKERS_MAX)), rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
+}
+
+// What a crew costs: (pickers + packers) x the time from the start to the last order packed (the mean over its tries), in hours.
+const hoursPaid = (pickers, packers, c) => (c.packed ? round((pickers + packers) * c.packed.mean / 60, 1) : null);
+// A crew tried anyway with at least RULE.fewerPeople people fewer than the answer that finishes within RULE.fewerWithinMin of it:
+// the fewest people, then the earliest finish. What the last people buy, for a manager who reads "7 pickers and 6 packers".
+function fewerPeopleOf(pickers, packers, c, crews) {
+  const ok = crews.filter((r) => r.ok && r.packed && r.pickers + r.packers <= pickers + packers - RULE.fewerPeople && r.packed.mean - c.packed.mean <= RULE.fewerWithinMin);
+  const best = ok.sort((a, b) => a.pickers + a.packers - (b.pickers + b.packers) || a.packed.mean - b.packed.mean)[0];
+  return best ? { pickers: best.pickers, packers: best.packers, fewer: pickers + packers - best.pickers - best.packers, later: round(best.packed.mean - c.packed.mean, 1), packed: best.packed, tries: best.tried } : null;
 }
 
 // Small steps add up: of the crews tried with two or more pickers more at the same packers (one more has its own
@@ -365,4 +377,4 @@ function limitOf(question, seen, at, rows, mode) {
     : up.waitPct.mean - c.waitPct.mean >= 3 ? "aisles" : up.leastWorkShare && up.leastWorkShare.mean < 0.5 ? "work" : "unclear";
   return { kind: "pickers", nextSaves: next, beyond, lastHelped, here: facts(c), up: up?.ok ? { ...facts(up), leastWorkShare: up.leastWorkShare } : null, ...extra };
 }
-module.exports = { RULE, summarize, nextTrials, decide, crewOf, saving };
+module.exports = { RULE, summarize, nextTrials, decide, crewOf, saving, fewerPeopleOf };
