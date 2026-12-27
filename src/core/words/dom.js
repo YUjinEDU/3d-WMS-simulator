@@ -1,7 +1,7 @@
 "use strict";
 // The words on the page itself (what the browser holds, not what a module builds): the static text of index.html, <html lang>, the
 // title, and the switch of language. The only words file that touches the DOM.
-const { t, getLang, LANGS } = require("./index");
+const { t, getLang, LANGS, tables } = require("./index");
 
 const ATTRS = ["placeholder", "alt", "title", "aria-label"];
 
@@ -37,4 +37,16 @@ function switchButton({ confirmText } = {}) {
   return b;
 }
 
-module.exports = { applyStatic, applyDocument, switchButton };
+/**
+ * The page's font for the words painted on the signs of the scene, loaded before they are painted. A canvas does not wait for a web font: what was painted before
+ * it came is in the computer's own, and Korean letters in it are boxes on a computer with no Korean font (the Chrome of CI), a sign that never repaints.
+ * Resolves when the font is there, or after `ms` (the signs then use what the computer has, as before), and never fails.
+ */
+function signFonts(ms = 4000) {
+  if (typeof document === "undefined" || !document.fonts || !document.fonts.load) return Promise.resolve();
+  const text = Object.keys(tables[getLang()] || {}).filter((k) => k.startsWith("sign.")).map((k) => t(k)).join(" ");
+  const load = Promise.all([document.fonts.load('bold 76px "Pretendard"', text), document.fonts.load('700 20px "Pretendard"', text)]).catch(() => {});
+  return Promise.race([load, new Promise((resolve) => setTimeout(resolve, ms))]);
+}
+
+module.exports = { applyStatic, applyDocument, switchButton, signFonts };

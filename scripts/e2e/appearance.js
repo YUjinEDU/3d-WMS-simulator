@@ -137,23 +137,33 @@ async function inUse(b, url, tag, width, shot, clipped, failed) {
         const mats = m.isMesh ? [].concat(m.material) : [];
         for (const mat of mats) { const map = mat && mat.map; if (!map || !map.isCanvasTexture || !map.image) continue;
           if (!canvases.has(map.image)) canvases.set(map.image, canvases.size);
-          m.geometry.computeBoundingBox(); const s = m.geometry.boundingBox.getSize(new V()); m.updateWorldMatrix(true, false);
-          const k = m.getWorldScale(new V()); meshes.push({ m, w: Math.max(s.x * k.x, s.y * k.y, s.z * k.z), canvas: canvases.get(map.image) }); }
+          m.geometry.computeBoundingBox(); m.updateWorldMatrix(true, false);
+          const box = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld), size = box.getSize(new V()), at = box.getCenter(new V());
+          meshes.push({ m, size, at, wide: map.image.width / map.image.height, canvas: canvases.get(map.image) }); }
       });
-      const chosen = [];
-      for (const c of meshes.sort((a, b) => b.w - a.w)) {
-        const p = c.m.getWorldPosition(new V());
-        if (chosen.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > 6)) chosen.push({ x: p.x, y: p.y, z: p.z, size: c.w, canvas: c.canvas, n: c.m.getWorldDirection(new V()) });
+      // a sign is wide and of a size a person reads: not the ground, not the whole facade; the five largest of those, apart from each other, seen from the side the overview camera is on
+      const eye = w.camera.position.clone(), chosen = [], tan = Math.tan(w.camera.fov * Math.PI / 360);
+      for (const c of meshes.filter((x) => x.wide >= 1.8 && Math.max(x.size.x, x.size.z) > 1.5 && Math.max(x.size.x, x.size.z) < 40 && x.size.y < 20).sort((a, b) => Math.max(b.size.x, b.size.z) - Math.max(a.size.x, a.size.z))) {
+        if (!chosen.every((o) => Math.hypot(o.x - c.at.x, o.z - c.at.z) > 6)) continue;
+        let n = c.m.getWorldDirection(new V()); n.y = 0; n.normalize();
+        if (n.dot(eye.clone().sub(c.at)) < 0) n.negate();
+        const width = Math.max(c.size.x, c.size.z), d = Math.max((c.size.y / 2) / tan, (width / 2) / (tan * w.camera.aspect)) * 1.3 + 1.5;
+        chosen.push({ x: c.at.x, y: c.at.y, z: c.at.z, d, n, size: width });
         if (chosen.length >= 5) break;
       }
       window.__signs = chosen;
-      return JSON.stringify({ images: [...canvases.keys()].map((c) => c.toDataURL("image/png")), places: chosen.map((c) => ({ x: c.x, y: c.y, z: c.z, size: c.size })) });
+      // every picture painted on a canvas, on one sheet (grey behind, so a transparent sign shows), 5 across
+      const list = [...canvases.keys()], cell = 330, sheet = document.createElement("canvas"), g = sheet.getContext("2d");
+      sheet.width = 5 * cell; sheet.height = Math.ceil(list.length / 5) * cell;
+      g.fillStyle = "#777"; g.fillRect(0, 0, sheet.width, sheet.height);
+      list.forEach((c, i) => { const k = Math.min((cell - 10) / c.width, (cell - 24) / c.height), x = (i % 5) * cell + 5, y = Math.floor(i / 5) * cell + 20; g.drawImage(c, x, y, c.width * k, c.height * k); g.fillStyle = "#fff"; g.font = "13px sans-serif"; g.fillText(i + " " + c.width + "x" + c.height, x, y - 6); });
+      return JSON.stringify({ images: [sheet.toDataURL("image/png")], places: chosen.map((c) => ({ x: c.x, y: c.y, z: c.z, size: c.size })) });
     })()`));
     const dir = path.join(out, "words");
-    found.images.forEach((d, i) => fs.writeFileSync(path.join(dir, tag + "-sign-texture-" + i + ".png"), Buffer.from(d.split(",")[1], "base64")));
+    found.images.forEach((d) => fs.writeFileSync(path.join(dir, tag + "-sign-textures.png"), Buffer.from(d.split(",")[1], "base64")));
     for (let i = 0; i < found.places.length; i++) {
-      await ev(`(() => { const w = __wms, c = window.__signs[${i}], V = w.camera.position.constructor, d = Math.max(4, c.size * 1.4);
-        const target = new V(c.x, c.y, c.z), pos = target.clone().add(new V(c.n.x, 0, c.n.z).normalize().multiplyScalar(d)); pos.y = Math.max(1.6, c.y);
+      await ev(`(() => { const w = __wms, c = window.__signs[${i}], V = w.camera.position.constructor, d = c.d;
+        const target = new V(c.x, c.y, c.z), pos = target.clone().add(c.n.clone().multiplyScalar(d)); pos.y = Math.max(1.6, c.y);
         w.nav.goTo(pos, target); w.hoverDirty = true; })()`);
       await sleep(900);
       await take("sign-" + i);
