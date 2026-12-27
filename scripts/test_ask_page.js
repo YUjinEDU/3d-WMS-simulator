@@ -109,7 +109,8 @@ for (const W of [EN, KO]) {
 // The chart counts pickers; its caption says with how many packers (the answer's, decision.chartPackers), each day too.
 for (const W of [EN, KO]) for (const name of ["example", "week"]) {
   const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
-  ok(charts.length > 0 && charts.every((c) => c.packers === W.chartPackers(2)), `${W.lang} ${name}: the chart says with how many packers`);
+  const want = (SAVED[name].decision ? [SAVED[name].decision] : SAVED[name].parts.map((p) => p.decision)).filter(Boolean).map((d) => W.chartPackers(d.chartPackers));
+  ok(charts.length > 0 && charts.length === want.length && charts.every((c, i) => c.packers === want[i]), `${W.lang} ${name}: the chart says with how many packers`);
 }
 // The day played through (race.js over answers/race.json): the trace reads back, the rooms end at the answer's finishes, and the
 // words around the picture are whole in both languages.
@@ -167,11 +168,11 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
 {
   const ex = models["en:example"];
   ok(ex.headline === EXAMPLE_HEAD, `example headline: ${ex.headline}`);
-  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 5 && ex.chart.rows.find((r) => r.chosen).pickers === 3, "example chart: 8 rows, 5 with one try, 3 chosen");
-  // The search stops once 2 pickers are far slower than 3 (13:33 against 12:24): 1 picker is not simulated, and every drawn crew fits the scale.
+  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 4 && ex.chart.rows.find((r) => r.chosen).pickers === 3, "example chart: 8 rows, 4 with one try, 3 chosen");
+  // The chart is at 3 packers (decision.chartPackers): 2 pickers are far slower than 3 (13:24 against 12:16), 1 picker is not simulated, and every drawn crew fits the scale.
   ok(ex.chart.rows.find((r) => r.pickers === 1).kind === "not" && ex.chart.rows.filter((r) => r.kind !== "not").every((r) => !r.beyond), "example chart: 1 picker not simulated, every crew drawn inside the scale");
-  // 9 crews: the 8 of the search and 4+3, one more of both together tried once and not taken (crew.js diagonalOf).
-  ok(ex.table.rows.length === 9 && ex.table.rows.some((r) => r[0] === "4" && r[1] === "3") && ex.actions.length === 0 && ex.tone === "ok", "example: table of 9 crews, no actions");
+  // 10 crews: 2 to 8 pickers at the chart's 3 packers, 8+2, 8+8 (the most packers) and the answer, 3+2 (crew.js chartPackers).
+  ok(ex.table.rows.length === 10 && ex.table.rows.some((r) => r[0] === "3" && r[1] === "2") && ex.actions.length === 0 && ex.tone === "ok", "example: table of 10 crews, no actions");
   ok(models["ko:example"].headline.startsWith("피커 3명과 포장 인원 2명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
   ok(models["en:late"].tone === "warn" && models["en:late"].chart.deadline.text === "Deadline 12:00", "late: warn, deadline line at 12:00");
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
@@ -186,7 +187,7 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   }
   ok(models["en:example"].chart.rows.every((r) => r.note !== EN.notYet), "a final answer says not simulated, never not yet");
   ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", answer: SAVED.atmost }, EN).notice === EN.soFar, "a sentence that arrives before the end is marked as not final");
-  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 3.", "running with rows: chart, no sentence");
+  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 8.", "running with rows: chart, no sentence (after 10 of 22 tries only 8 pickers is complete)");
   ok(models["en:days"].days.options.length === 3 && models["en:days"].days.options.find((o) => o.selected).value === "2023-01-12", "days: three to choose, busiest chosen");
   const refused = models["en:refused"];
   ok(refused.refusal.head === EN.refusedHead && refused.refusal.reasons.length === 3 && refused.refusal.reasons[0] === 'line 3: quantity "<img src=x onerror=alert(2)>" must be a whole number from 1 to 1000', "refused: the reasons of orders.js");
