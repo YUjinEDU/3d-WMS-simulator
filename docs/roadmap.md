@@ -1,4 +1,7 @@
-# Roadmap
+# Roadmap (research era)
+
+> This is the roadmap of the research simulator, last brought up to date on 2026-12-15 (later lines in the table say their
+> date). Since 2026-12-27 the project is a product: its goal, plan and state are in [`product.md`](product.md).
 
 The [local research tools](../lab/README.md) implement the first usable scope of phases 17–28. Start with [Korean examples](../lab/recipes/ko.md) or the [four-condition picking example](../lab/samples/picking.json). See the lab guide for limits on layouts, calibration and external WMS integration.
 

@@ -8,11 +8,14 @@
 도구입니다. 쇼핑몰이나 WMS에서 내려받은 주문 파일(CSV, 엑셀)을 넣으면 피커가 몇 명 필요한지, 주문이 왜 늦어지는지
 알려 줍니다. 파일은 내 컴퓨터 밖으로 나가지 않습니다. 계산은 브라우저나 Node 안에서 끝나고 어디에도 올리지 않습니다.
 
-<!-- 그림: YUjinEDU/selkie 브랜치 CI의 ask-page-screenshots 아티팩트(gh run download <id> -n ask-page-screenshots)에서
+<!-- 그림: CI(Warehouse checks 워크플로)의 ask-page-screenshots 아티팩트(gh run download <id> -n ask-page-screenshots)에서
      example-ko-1440-light.png를 Pillow로 (120, 0, 1310, 645) 영역만 잘라 PNG로 저장. -->
 <img src="docs/img/ask/answer-ko.png" alt="답 화면: 하루치 주문에 피커가 몇 명 필요한지, 피커 1명부터 8명까지 점 하나씩, 옆에는 가정한 것" width="100%">
 
 <sub>내장 예시는 실제 신발 창고의 하루(2023년 1월 12일, 주문 208건)입니다. 답은 <b>피커 3명이면 충분하고, 마지막 주문은 12:20에 포장되며(세 번 돌려 12:13~12:29), 네 번째 피커를 더 두어도 7분 앞당겨질 뿐</b>입니다(<code>src/ask/answers/example.json</code>).</sub>
+
+<!-- 영상: 답 화면과 사이트가 병합된 뒤 CI 아티팩트 ask-film(npm run test:ask:film)의 ask-ko.gif를 docs/img/ask/film-ko.gif로
+     그림 아래에 두고, film.json의 "readme" 문장("Shortened: ...")을 한국어로 옮겨 그 아래에 적는다. -->
 
 ## 내 파일로 해 보기
 
