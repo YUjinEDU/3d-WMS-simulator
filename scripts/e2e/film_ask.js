@@ -19,10 +19,11 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
+const { PATHS } = require("./addresses");
 const ROOT = path.resolve(__dirname, "../..");
 // Everything the film relies on in the page. When the page changes, change it here.
 const PAGE = {
-  path: "/",                                             // the answer page under dist/: the home page since the front door (the old /ask/ forwards)
+  path: PATHS.people,                                    // the people page under dist/ ("My orders"; the simulator is the root)
   query: (lang) => `?lang=${lang}`,
   ready: "!!document.querySelector('[data-ready]')",     // page.js sets data-ready once the state the address asks for is drawn
   drop: "#ask-drop",                                     // the drop zone: dragenter/dragover/drop with a DataTransfer

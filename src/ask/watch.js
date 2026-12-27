@@ -4,6 +4,7 @@
 (function () {
   "use strict";
   const DAY_KEY = "warehouse-day"; // src/core/session/yourDay.js KEY (scripts/test_watch_day.js compares)
+  const ANSWER_KEY = "warehouse-answer"; // src/core/people.js ANSWER_KEY: this page's address (the room is behind the #), for the 3D page's "Back to the answer"
   window.AskWatch = {
     async go({ button, note, W, lang, at, engine, kind, here, still, threeD }) {
       const say = (text) => { note.textContent = text; note.hidden = !text; };
@@ -16,6 +17,7 @@
         if (!still()) return; // another answer came while the day was made: this one is not on the page any more
         try { localStorage.setItem(DAY_KEY, text); } catch (e) { say(W.watchBlocked); return; } // refused or full: the answer stays
         say("");
+        try { sessionStorage.setItem(ANSWER_KEY, location.href); } catch (e) { /* the 3D page then goes back to the plain page */ }
         location.assign(`${threeD}?lang=${lang}`); // the language of this page goes with the visitor
       } catch (e) { if (still()) say(W.watchFailed(e.message)); } finally { button.disabled = false; }
     },

@@ -4,6 +4,7 @@
 // `node scripts/e2e/appearance_diff.js <before> <after>` says what differs between two runs, so a change of the
 // stylesheets can be shown to leave the page as it was.   Env: BASE_URL, APPEARANCE_OUT (default scripts/e2e/out/appearance)
 const fs = require("node:fs");
+const { simulator } = require("./addresses");
 const path = require("node:path");
 const { launch } = require("./cdp");
 
@@ -249,7 +250,7 @@ async function words(b, base) {
 }
 
 async function run() {
-  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
+  const url = simulator("http://localhost:3001/");
   url.searchParams.set("debug", "1");
   url.searchParams.set("list", "1");
   fs.mkdirSync(out, { recursive: true });
@@ -284,7 +285,7 @@ async function run() {
     await size(390, 800); await sleep(1500);
     await shot("scene-390"); await keep("scene-390");
     fs.writeFileSync(path.join(out, "styles.json"), JSON.stringify(styles));
-    await words(b, new URL("3d/", process.env.BASE_URL || "http://localhost:3001/").href);
+    await words(b, simulator("http://localhost:3001/").href);
     console.log("appearance:", Object.entries(styles).map(([k, v]) => k + " " + Object.keys(v).length + " elements").join(", "), "->", out);
   } finally { await b.close(); }
 }

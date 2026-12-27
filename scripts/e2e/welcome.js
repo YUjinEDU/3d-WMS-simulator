@@ -1,16 +1,18 @@
 "use strict";
-// What somebody who has never seen the 3D page meets (CI; docs/design/static-site.md, "First sight of the 3D page").
-//   3d/            the day starts by itself, the camera looks at the packing benches, one card says what is shown and offers two ways on
-//   3d/?depot=X    that warehouse standing still at the start, no card (experts, the other browser checks)
-//   3d/?list       the list of warehouses; an unknown name shows it too
+// What somebody who has never seen the simulator meets (CI; docs/design/static-site.md, "First sight of the simulator").
+//   /              the day starts by itself, the camera looks at the packing benches, one card says what is shown and offers two ways on; the header has "My orders"
+//   /?depot=X      that warehouse standing still at the start, no card (experts, the other browser checks)
+//   /?list         the list of warehouses; an unknown name shows it too
+//   3d/?depot=X    the old address: forwards to /?depot=X
 //   reduced motion the same minute of the day standing still under a large Play
-// Run: node scripts/e2e/welcome.js   Env: BASE_URL (default http://localhost:3001/; the 3D page is its 3d/), CHROME_PATH
+//   no WebGL       one sentence and the link to ask/
+// Run: node scripts/e2e/welcome.js   Env: BASE_URL (default http://localhost:3001/, the simulator), CHROME_PATH
 const assert = require("node:assert/strict");
 const { launch } = require("./cdp");
+const { simulator, oldThreeD } = require("./addresses");
 
 async function run() {
-  const front = process.env.BASE_URL || "http://localhost:3001/";
-  const base = new URL("3d/", front.endsWith("/") ? front : front + "/");
+  const base = simulator("http://localhost:3001/");
   const errors = [];
   const b = await launch({ bundleOrigin: base.origin, windowSize: "1366,900",
     onEvent: (m) => { if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); } });
@@ -47,8 +49,11 @@ async function run() {
     await ev("document.querySelector('.fw_welcome [data-follow]').click()");
     await sleep(600);
     assert.ok(await ev("!!__wms.nav.followAgent"), "Follow a picker follows nobody");
-    // the way to the answer page
-    assert.equal(await ev("new URL(document.querySelector('.fw_welcome a').href).pathname.endsWith('/3d/')"), false, "the ask link must leave the 3D page");
+    // the way to the people page: the card's link and the header's entry, both ask/ in the language of the page
+    for (const [where, sel] of [["the card", ".fw_welcome a"], ["the header", ".wm_header [data-orders]"]]) {
+      assert.equal(await ev(`(() => { const u = new URL(document.querySelector(${JSON.stringify(sel)}).href); return u.pathname.endsWith('/ask/') && u.searchParams.get('lang') === 'en'; })()`), true, `${where} must open ask/ in English`);
+    }
+    assert.equal(await ev("document.querySelector('.wm_header [data-orders]').textContent"), "My orders", "the header's entry is called My orders");
 
     // 3. the storage choice: it names ways in words and moves to that warehouse's address
     const options = JSON.parse(await ev("JSON.stringify([...document.querySelector('[data-storage]').options].map((o) => [o.value, o.textContent]))"));
@@ -87,8 +92,24 @@ async function run() {
     await waitFor(`__wms.sim.tickCount > ${still}`, 10000).catch(async () => assert.fail("Play must start the day: " + await ev("JSON.stringify({ tick: __wms.sim.tickCount, paused: __wms.timeline.paused, running: __wms.timeline.running, big: !!document.querySelector('.fw_bigplay'), hidden: document.hidden })")));
     await media(false);
 
+    // 7. the old address forwards, with the query and the hash kept
+    await go(new URL("?depot=RANDOM&lang=en#x", oldThreeD("http://localhost:3001/")).href);
+    await waitFor("!!window.__wms?.timeline");
+    assert.equal(await ev("location.pathname + location.search + location.hash"), base.pathname + "?depot=RANDOM&lang=en#x", "3d/ forwards to the root with the query and the hash");
+
+    // 8. a device with no WebGL: one sentence and the link to ask/, and no warehouse
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "HTMLCanvasElement.prototype.getContext = function () { return null; };" });
+    for (const lang of ["en", "ko"]) {
+      await go(at({ lang }));
+      await waitFor("!!document.getElementById('NoWebGL')");
+      const seen = JSON.parse(await ev("JSON.stringify({ text: document.getElementById('NoWebGL').textContent, ask: new URL(document.querySelector('#NoWebGL a').href).pathname, lang: new URL(document.querySelector('#NoWebGL a').href).searchParams.get('lang'), scene: !!document.getElementById('SceneSimulation') })"));
+      assert.ok(seen.ask.endsWith("/ask/") && seen.lang === lang && !seen.scene && seen.text.length > 20 && seen.text.length < 200, `no WebGL (${lang}): ${JSON.stringify(seen)}`);
+      assert.equal(/[가-힣]/.test(seen.text), lang === "ko", `no WebGL (${lang}): the sentence is in the language of the page: ${seen.text}`);
+    }
+    await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+
     for (const e of errors) assert.fail("exception: " + String(e).split("\n")[0]);
-    console.log("welcome: the day starts by itself, a named warehouse stands still, the list is behind ?list, reduced motion waits for Play");
+    console.log("welcome: the day starts by itself, My orders is in the header and on the card, a named warehouse stands still, the list is behind ?list, reduced motion waits for Play, 3d/ forwards, no WebGL says one sentence");
   } finally { await b.close(); }
 }
 run().catch((e) => { console.error(e); process.exit(1); });
