@@ -32,6 +32,9 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
    dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say
    "not yet", and tries already in are "first results, each from one try".
+   **A day that climbs** (no deadline: people names up to three crews): a row per crew, "2 pickers, 1 packer", fewest
+   people first, in a chart with a wider label column (`.crews`: two lines on a phone, one from 600 px); the crews named are
+   marked, each beside its own time. While their day is played through again for the race, it says so without naming which crews.
    **A file of several days** (`people` answers a normal day and the busiest one, `parts`): one headline over both, then
    each day under its title ("A normal day, 10 January") with its first sentence and its chart. Both charts are on one
    scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What both days assume is said

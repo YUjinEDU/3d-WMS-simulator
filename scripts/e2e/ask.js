@@ -43,7 +43,7 @@ const server = http.createServer((req, res) => {
 });
 
 const WIDTHS = [360, 768, 1440], SCHEMES = ["light", "dark"];
-const EVERYWHERE = ["example", "late", "partial", "refused", "columns", "days", "week", "ask", "atmost", "error"];
+const EVERYWHERE = ["example", "late", "partial", "refused", "columns", "days", "week", "ask", "atmost", "error", "climb"];
 const NARROW_ONLY = ["twodays", "skipped", "deadline", "impossible", "unfinished", "untrusted", "stuck", "reading", "running", "unavailable", "cancelled"];
 
 if (SERVE) server.listen(Number(process.env.PORT || 3042), "127.0.0.1", () => console.log(`http://localhost:${server.address().port}/ask/`));
@@ -356,6 +356,7 @@ else (async () => {
     await setTimes("", "");
     await waitFor(done, 240000);
     assert.ok(await ev("window.__answer.workday.assumed.start === true"), "a web shop's file: emptied, the start is not assumed again");
+    await printed("print-webshop-en"); // a day that climbs (no deadline): the crews named, copied and printed
     // Three forms of the same rows give one answer in Chrome.
     const small = {};
     for (const name of ["small.csv", "작은.csv", "small.xlsx"]) {

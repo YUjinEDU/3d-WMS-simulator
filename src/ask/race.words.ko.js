@@ -5,7 +5,7 @@
 })(this, {
   raceHead: "같은 주문, 같은 시계",
   raceTime: "하루 중 시각",
-  racePreparing: "같은 날을 피커 한 명 적게, 한 명 많게 돌려 이 그림을 만드는 중입니다. 곧 여기에 나옵니다.",
+  racePreparing: "같은 날을 인원별로 나란히 다시 돌려 이 그림을 만드는 중입니다. 곧 여기에 나옵니다.",
   racePlay: "재생", racePause: "멈춤", raceAgain: "다시",
   raceKey: { trip: "피킹 중", wait: "기다림", idle: "할 일 없음", packedKey: "포장된 주문", cameKey: "주문됨, 아직 포장 안 됨" },
   racePacked: (k, total) => `${k}/${total}`,

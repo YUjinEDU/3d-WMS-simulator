@@ -61,6 +61,18 @@ and plays on at 5 times life (`Page.MOMENT_SPEED`; 20 for a day from its first m
 one, and the measures: `docs/design/why-late.md`, "The 3D view of the answer". The hand-over code is `src/ask/watch.js` (loaded at the first press, so the first download of the
 answer page does not carry it); `src/ask/make/whyday.js` makes `days/why.json` for the example.
 
+### What a stranger sees first: full shelves, a picker in the picture (2026-12-27)
+
+Two things everybody who presses the button meets. **The shelves.** A day of one's own has stockRule `enough`: only the day's ordered products stand on their first pick place, every
+other place is empty, which is right for the calculation and looks like a broken simulator. `StockRacks.reset` therefore draws the places no order uses (`cell.initial === 0`) with the
+boxes the welcome has there (the same synthetic fill, seed 9173): scenery that the render reads from its own inventory, never from the sim's (no tick, no golden, no end tick moves). A
+place an order uses is drawn from its real record and empties when picked. A click on a scenery box says "not in this day's orders" (`tip.notOrdered`, `StockRacks.isScenery`).
+**The camera.** The day from its first minute, and a moment at the start (pickers are waited for), open behind a picker that is out (`FootwearSimulator.followFirstPicker`, style
+"behind"): somebody pushing a trolley is always in the picture, where the overview is mostly bare floor. The card says so ("press 1 for the whole floor", `day.camera`); with
+reduced motion the camera stays where it was. The packing moment looks at the benches the day has (`goBenches`, from `sim.anchors.packTables`: their number moves them), the aisle
+moment from the aisle's end. The tiles "Stock accuracy" and "Short pick lines" are gone on a visitor's day (`OwnDay.GONE`): both say 100 % and 0 whatever happens.
+`yourday.js` takes the pictures `cam-follow-*` and `cam-overview-*` (start, 5 minutes, one hour) to compare the two cameras.
+
 ## Notes
 
 **What the 3D page needs.** The day's waves as `lab/lib/orders.js` makes them (`engineWaves`: SKUs, and per wave its orders and lines) with each wave's arrival minute, which the lab hands to the sim at that minute and not before (`arrive`). And the job's own rules, verbatim (`base()` in `lab/lib/question.js`: `stockRule enough`, `lineRule visit`, `breakRule due`, `cartonRule space`, `unitsPerBox` and `unitSec` when given), no reach trucks, `autoRelease` on, the recommended pickers and packers, and the seed and stock seed of the one trial shown. The scenario contract (`session/scenario.js`, `Replay.loadScenario`) carries all of this but the orders.
@@ -73,6 +85,6 @@ answer page does not carry it); `src/ask/make/whyday.js` makes `days/why.json` f
 
 **Smallest first version, three to four days.** The answer page stores `{ day, scenario, seed, minute, digest }`; the 3D page, finding it, replaces `meta.replay` with an object built from the day and the dataset's own demand, calls `loadScenario`, plays from tick 0 with the new wave command, hides the three experiment windows and says "your day, 3 pickers and 2 packers, last order packed 12:22, as in the answer". The answer's 12:24 is a mean over its tries; the 3D page plays one try (the one nearest the mean, as the README film), which ends at its own minute. Days: payload and test; the command and the model version; `Page.js` and the swap with the stock seed; the end-minute test and the browser check. Not in it: stock of your own (it stays synthetic), the other answers' crews, your own layout.
 
-## The visitor's own room in 3D (not now)
+## The visitor's own room in 3D
 
-The engine has the room since today: `src/core/sim/blockLayout.js` turns a shop owner's block (aisles, bays, shelves, tables) into the sim's layout, people walk it with a tote (`carrier tote`, `movement/toteGrid.js`), and `makeDay` refuses such a try. The 3D scene does not have it: `FootwearSimulator.js` builds everything from the CAD warehouse (`createTransform` over the CAD support points, the building, bays and doors from `cad_layout.json`, pallet racks of four levels with reach trucks), and draws pickers with a trolley on `TrafficGrid`, not with a tote on the tote grid. It would take a scene of its own for a block: a floor and walls from `floorPlan.js buildBlockFloor`, shop shelving of `SHELF_Y` shelves from the block's `locs`, its tables, and the tote carrier for the people, beside the CAD scene, not inside it. Then the payload carries the block (`job.layout`) and the 3D page builds that scene instead of the hall; the run itself would play as above. A spike follows: what the scene assumes of the CAD warehouse, and what a block scene costs.
+Built: `room-in-3d.md`. A try in the visitor's room carries its room in the payload (`floor`: the form's numbers and each product's shelf), `makeDay` takes it with the frozen job's `inputs`, and the 3D page opens the room in a scene and player of its own (`src/core/room/`), not in the hall's.

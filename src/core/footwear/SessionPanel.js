@@ -197,7 +197,11 @@ export function bindSession(panel,tl) {
     if (!blob) return;
     el.value = "";
     if (blob.size > 8*1024*1024) throw Error(t("ses.err.size"));
-    const json = JSON.parse(await blob.text()), input = validate(json.format === FORMAT ? json.run : json,window.__BUILD__);
+    const json = JSON.parse(await blob.text()), run = json.format === FORMAT ? json.run : json;
+    // A run of another engine version is refused by validate as it always was (recording.js); said here in plain words. Saved runs come from this
+    // page, so one of another version is from before the engine last changed: an older version.
+    if (run && run.format === "warehouse-run/1" && window.__BUILD__ && (run.model !== window.__BUILD__.model || run.data !== window.__BUILD__.data)) throw Error(t("ses.err.older"));
+    const input = validate(run,window.__BUILD__);
     if (input.initial.strategy !== tl.w.meta.strategy) throw Error(t("ses.err.strategy", { strategy: input.initial.strategy }));
     select(input,t("ses.file", { name: blob.name, pickers: input.initial.pickers, seed: input.initial.seed }));
     note(t("ses.file.ok"));
