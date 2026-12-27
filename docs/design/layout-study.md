@@ -819,7 +819,140 @@ With free passing, aisle width changes how far people walk and nothing else.
 
 ### Results
 
-{RESULTS}
+Run 2026-12-27 at the code of `1ed801f`: `node scripts/crowd_answer.js --dir=<folder> --jobs=2` (768 runs, about 15 min
+wall with 2 jobs), then the reading with `--read`. Every try finished with no stuck try in any arm (the lab engine's
+watch: gridlock and stalls of 600 s). In every cell the last pick comes about 2 min before the last order is packed:
+the pickers set the finish, not the four packers. Crews of 5 or more on the bigger day finish when the last order
+arrives (236 min) plus about 4 min, whatever the arm.
+
+**The answer the owner gets.** Minutes from the first order until every order is packed, mean of seeds 11001–11003:
+
+| Cell | Arm | crew 2 | 3 | 4 | 5 | 6 | 8 | knee | wait % (crew 4 / 8) |
+|---|---|---|---|---|---|---|---|---|---|
+| example, 4 × 6, 1.2 m | free 0 | 98 | 86 | 80 | 74 | 72 | 72 | 5 | 0 / 0 |
+| | free +2 | 98 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | free +6 | 100 | 86 | 80 | 73 | 72 | 72 | 5 | |
+| | single file | 103 | 87 | 85 | 76 | 77 | 75 | 5 | 27 / 49 |
+| example, 4 × 6, 1.8 m | free 0 | 97 | 86 | 80 | 73 | 72 | 72 | 5 | 0 / 0 |
+| | free +2 | 97 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | free +6 | 100 | 86 | 80 | 73 | 72 | 72 | 5 | |
+| | single file | 108 | 89 | 91 | 79 | 76 | 84 | 5 | 32 / 60 |
+| example, 8 × 6, 1.2 m | free 0 | 98 | 86 | 80 | 74 | 72 | 72 | 5 | 0 / 0 |
+| | free +2 | 99 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | free +6 | 100 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | single file | 104 | 87 | 85 | 76 | 75 | 76 | 5 | 27 / 46 |
+| example, 8 × 6, 1.8 m | free 0 | 98 | 86 | 80 | 73 | 72 | 72 | 5 | 0 / 0 |
+| | free +2 | 98 | 86 | 80 | 74 | 72 | 72 | 5 | |
+| | free +6 | 100 | 86 | 80 | 73 | 72 | 72 | 5 | |
+| | single file | 106 | 88 | 88 | 80 | 82 | 81 | 5 | 32 / 57 |
+| peak, 4 × 6, 1.2 m | free 0 | 461 | 303 | 253 | 240 | 240 | 240 | 5 | 0 / 0 |
+| | free +2 | 465 | 309 | 256 | 240 | 240 | 240 | 5 | |
+| | free +6 | 474 | 321 | 267 | 240 | 240 | 240 | 5 | |
+| | single file | 496 | 369 | 349 | 294 | 283 | 291 | 5 | 24 / 52 |
+| peak, 4 × 6, 1.8 m | free 0 | 461 | 301 | 252 | 240 | 240 | 241 | 4 (5 with 8 seeds) | 0 / 0 |
+| | free +2 | 465 | 306 | 257 | 240 | 240 | 241 | 5 | |
+| | free +6 | 475 | 331 | 267 | 240 | 240 | 241 | 5 | |
+| | single file | 505 | 381 | 363 | 344 | 321 | 331 | 6 | 28 / 57 |
+| peak, 8 × 6, 1.2 m | free 0 | 461 | 302 | 252 | 240 | 240 | 240 | 4 (5 with 8 seeds) | 0 / 0 |
+| | free +2 | 464 | 304 | 257 | 240 | 240 | 240 | 5 | |
+| | free +6 | 471 | 320 | 262 | 240 | 240 | 240 | 5 | |
+| | single file | 496 | 364 | 344 | 314 | 288 | 285 | 6 | 23 / 51 |
+| peak, 8 × 6, 1.8 m | free 0 | 463 | 299 | 254 | 240 | 240 | 241 | 5 | 0 / 0 |
+| | free +2 | 467 | 305 | 259 | 240 | 240 | 240 | 5 | |
+| | free +6 | 472 | 327 | 270 | 240 | 240 | 240 | 5 | |
+| | single file | 503 | 384 | 373 | 353 | 334 | 331 | 7 | 29 / 58 |
+
+Crew 1 finishes the example day at 180–181 min in every arm and does not finish the bigger day within its hours in any
+arm. Crew 7 is left out of the table.
+
+**The smallest crew that meets a deadline.** The deadlines fall halfway between crews (free 0):
+- example day: about 139, 92, 83 and 77 min after the first order, between crews 1/2, 2/3, 3/4 and 4/5;
+- bigger day: about 382, 277 and 246 min, between crews 2/3, 3/4 and 4/5.
+
+The three free arms give the same crew at every deadline. Single file gives the same crew at 8 of the 28 deadlines. At 7
+it needs one to three more people (4 or 5 for 3, 5 for 4, 8 for 5). At 13 no crew of up to 8 meets the deadline, among
+them every deadline between crews 3/4 and 4/5 on the bigger day.
+
+**What the rule says** (3 seeds, 36 cases, 28 of them with a deadline, none dropped):
+
+| | same crew as free 0 | share | rule |
+|---|---|---|---|
+| free +2 | 34 of 36 | 94 % | at least 90 %: **the charge is 0** |
+| all three free arms | 34 of 36 | 94 % | at least 90 %: **crowding up to 6 s per pick with company does not change the answer** |
+| single file | 13 of 36 | 36 % | above 10 % different: **single file differs** |
+
+**Closer look (rule item 6).** The two cases that differ are both knees on the bigger day (4 × 6 at 1.8 m, 8 × 6 at
+1.2 m). There free 0 says 4 and the charged arms say 5, because crew 5 saves about 12 min against a "little" of about
+12 min. With seeds 11001–11008 in the three free arms:
+- In both cells all three arms say 5.
+- Free +2 gives free 0's crew in all 8 cases.
+- Free +6 differs once: a deadline of 283 min on 4 × 6 at 1.8 m, where it needs 5 people instead of 4. Its crew 4
+  packs at 271 min on the mean against 256 min, and some tries miss 283 min.
+
+So +2 s never changed the answer, and +6 s changed it once, where a deadline lay within the spread of one crew's
+finishes.
+
+**Reading.**
+- How much people get in each other's way changes the answer only through single file. It does so a lot, and in the
+  direction of more people.
+- The free arms, with 0, 2 or 6 s charged per pick with company, give the owner the same answer within one try's
+  spread. So the simplest model, free with 0 s, is what `people` can say, with this sentence on the answer page:
+  "Pickers here never wait for each other; the width of the aisles only changes how far they walk."
+- Single file's answer comes from waiting: 23–32 % of the time with 4 pickers and 46–60 % with 8, more at 1.8 m than
+  at 1.2 m.
+- Section 8 measured single file's cost of going into an occupied aisle at +22 to +53 s a step, against about 0 in the
+  real log. Its answer rests on that cost, which nothing measured supports.
+
+**Gates for the free mode** (all at the code of `1ed801f`):
+- **No stuck runs.** Both `sweep_tote.js --one … 11037 1 2` runs finish (166 and 162 trips). The four full sweeps
+  (`sweep_tote.js --free --shift=0, 17, 29, 7`) give 0 failed of 120 each, 480 runs, with the strict watch and its
+  check C off by name. The sweeps ran before the last change (company read on the tick's starting positions), which only
+  matters when `companySec` is above 0; the sweeps use 0.
+- **`scripts/test_tote_free.js`** (9 checks, about 8 s, in `check` and `test:gates`), counted from outside with the
+  floor's own geometry:
+  - one picker gives the same KPIs and place as single file, 2113 walking ticks each;
+  - six pickers, 0 s: no walking tick short except where one reaches a waypoint. Walking 3876 s against distance /
+    speed 3653 s, within one part tick per arrival (at most 397.5 s). Picking 8916.5 s against drawn pick times of
+    8879.8 s over 489 picks;
+  - the charge at +2 s: 402 s added = 201 picks with company counted by the test × 2 s, 0 picks differ, 41 % of picks
+    charged. A first version judged company on positions that change during the tick (who walked first) and differed
+    on 1 pick of 498; it now reads the tick's starting positions;
+  - the aisle record dispatch and picking read is empty on every tick, and nobody is resequenced;
+  - the strict watch with check C off (printed: `off: C`) finds nothing else;
+  - controls that must fail: the watch with C on finds overlaps on 4459 ticks; single file with the same six has
+    16384 walking ticks short or standing.
+- **Company against chance** (`tote_runs.js --free`, `tote_crowding.py`: 6 aisles of 8 bays, 4 h, the null crew of
+  eight 1-picker runs as chance). With 8 pickers the share of steps with company is 26.5 % against 24.4 % at 1.2 m
+  (1.09 of chance) and 33.7 % against 32.1 % at 1.8 m (1.05). The log gives 1.08 and the trolley model 0.34. Smaller crews
+  are not compared with a null crew of their own size.
+- **Going into an occupied aisle** costs nothing beyond the estimator's own spread at crew 8: +2.6 s (+0.5 to +4.4) at
+  1.2 m against the null crew's −4.8 to +5.3, and −3.5 s at 1.8 m against −7.5 to −2.5.
+  - **Not met as written for crew 4 at 1.8 m:** +7.9 s (+4.2 to +13.7), above the null crew's interval. The engine's
+    own wait for other pickers is exactly 0 s there, so this is the estimator, not the model.
+  - The same-aisle estimate wanders in the same way (+0.7 to +3.6 s with nobody waiting). That is why the charge is
+    checked by counting, not with this estimator.
+
+**Lines of code.** `aislePassing: "free"` is 59 lines added in `src/core` (43 of them code; `toteGrid.js` 46, the rest
+setting, reset, dispatch and picking) and 8 in the watch. There is no per-pair logic. The single-file and lanes rules
+fill ToteGrid's 658 lines.
+
+**What is weak.**
+- **Order days.** There are two, both synthetic (`lab/samples`). The bundled example is short and bound by its arrivals
+  from crew 5 on.
+- **Deadline cases.** They come from the free 0 arm, so they test whether the others agree with it.
+- **Single file also differs in dispatch.** It keeps dispatch's busy-aisle batch choice and departure stagger, which
+  the free mode turns off. Part of its slower finish can come from there; its 23–60 % waiting suggests most does not.
+  Not separated.
+- **Stuck tries.** Single file shows none here because the lab engine's watch is lighter than the strict watch of the
+  sweeps (no silent-stop check), and these floors are 6 bays long.
+- **Seeds.** 3 per cell, 8 in the two cells where arms were close. +6 s differed once at 8 seeds, so the agreement is
+  within one try's spread, not exact.
+- **The log.** It is from a much larger case-picking site whose aisle width nobody knows: a hint at size, no evidence
+  for a small shop's 1.2 m aisle. The free mode does not "match the measured data".
+- **Double counting.** The long tail of pick times was itself fitted to real logs, so a charge may count some waiting
+  twice.
+- **What `people` gets.** `people` does not take a layout yet (another worker), so the owner does not get this answer
+  yet.
 
 ## Appendix A. Candidate mechanisms read but not tested
 
