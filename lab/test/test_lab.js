@@ -1100,7 +1100,7 @@ test("layout: a block of shop shelving as a shop owner writes it, built, run, an
   const r = await use("run", { trial: { hours: 0.5, pickers: 3, packers: 2, layout: block }, seeds: [1] });
   assert.equal(r.settings[0].trials[0].status, "ok");
   assert.ok(r.settings[0].metrics.pickedLines.mean > 0);
-  for (const [layout, why] of [[{ aisles: 3 }, /aisles is 3; it must be how many picking aisles, whole number 4 to 12/], [{ aisles: 6, aisleLengthM: 7 }, /say 6\.0 or 7\.2 m/],
+  for (const [layout, why] of [[{ aisles: 21 }, /aisles is 21; it must be how many picking aisles, whole number 1 to 20/], [{ aisles: 6, aisleLengthM: 7 }, /say 6\.0 or 7\.2 m/],
     [{ aisles: 6, packing: "back" }, /"front-middle"/], [{ aisles: 6, westBays: 3 }, /westBays is not a block layout key \(it belongs to the CAD warehouse/]]) await refuses(use("layout", { layout }), why);
   await refuses(use("run", { trial: { forklifts: 1, layout: block }, seeds: [1] }), /no reach truck/);
   await refuses(use("run", { trial: { layout: block, rules: { carrier: "trolley" } }, seeds: [1] }), /trolleys are not built for this floor/);
