@@ -50,7 +50,7 @@ says. Hours with no orders are left out; the shares are of the file's orders wit
 | `webshop.csv` (the example placed 00:10 to 23:40) | 208 | 100 % | 00: 72 %, 23: 28 % | round the clock |
 | UCI Online Retail II (wholesale invoices) | 41,944 | 0 % | 08 to 19, most 10 to 15 (12 to 16 % an hour) | working day |
 | UCI Online Retail | 20,728 | 0 % | the same | working day |
-| Pet Company X (Shopify export, "Created at") | 1,265 | 6.7 % | every hour; 10: 35 %, otherwise 1 to 6 % an hour | round the clock |
+| Pet Company X (Shopify export, "Created at") | 1,265 | 6.7 % | 04 to 23 (none 00 to 04); 10: 35 %, otherwise 1 to 6 % an hour | round the clock |
 | Fabric warehouse lines (figshare 35347872) | 6,038 | 0 % | 10 to 20; 15 and 16: 27 % each | working day |
 | Bakery sales (Zenodo 24014716) | 6,576 | 0 % | 07 to 21, most 08 to 18 | working day |
 | Seattle library checkouts, July 2026 (one checkout = one order) | 252,922 | 0 % (under 0.05) | 10 to 19 | working day |
@@ -59,7 +59,7 @@ says. Hours with no orders are left out; the shares are of the file's orders wit
 
 Pet Company X is the one real web shop among them, and it is near the line: 6.7 % at night, against 0 % for every
 file of a shop's or warehouse's own times. A web shop with fewer night orders than 5 % is read as a working day and
-answered as before; its answer then says that pickers start with the first order, and start and cutoff change it.
+answered as before; its answer then says that pickers start with the first order, and the command line names start and cutoff.
 
 ## Not now: several releases a day
 

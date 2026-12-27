@@ -34,7 +34,7 @@ const WHY = {
     let file = input.file, baseDir = ctx.baseDir;
     if (day.changed) { file = store.save(store.at("inputs", sha(day.text)), day.text); baseDir = process.cwd(); }
     const { read } = day, base = q.base(file, day, { packers, pickers }); // as the people tool: a row is one visit
-    const question = { seeds, pickers, packers, deadlineMin, linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin, namedWaves: read.columns.wave !== undefined };
+    const question = { seeds, pickers, packers, assumed: { pickers: input.pickers === undefined, packers: input.packers === undefined }, deadlineMin, linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin, namedWaves: read.columns.wave !== undefined };
 
     const seen = [], records = [];
     let version = null;

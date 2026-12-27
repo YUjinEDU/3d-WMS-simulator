@@ -123,6 +123,14 @@ function open(source, input, warehouse) {
       return { orders: { file, ...options, ...(day.mapping && { skuMapping: "by-demand" }) }, release: { mode: day.timeColumn ? "arrivals" : "asap" }, packers, hours: day.hours, forklifts: 0,
         ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
     },
+    /** The options the answer's sentences are about and the user did not give, as data: [{ option, example }]. The command line prints them as
+     *  its last line ("You can also say: --start 08:00 ..."); the page has its own fields. In the order the sentences come. */
+    also(day) {
+      const clock = day.timeColumn && day.origin !== null && !day.dateOnly, other = day.day && day.day.all.find((x) => x.day !== day.day.used);
+      return [...(other && input.day === undefined ? [{ option: "day", example: other.day }] : []), ...(clock && input.start === undefined ? [{ option: "start", example: "08:00" }] : []),
+        ...(clock && input.cutoff === undefined && day.workday ? [{ option: "cutoff", example: "15:00" }] : []),
+        ...(day.read.columns.qty !== undefined && input.unitSec === undefined ? [{ option: "unitSec", example: "4.3" }] : []), ...(size.perShoeBox === null ? [{ option: "perShoeBox", example: "2" }] : [])];
+    },
     /** What the answer says about the file (after the stock and layout sentences): the sheet, the day, the clock, the start, the SKUs, the encoding, the reader's warnings, units, waves. */
     fileSentences(w, day, { noStart = false, at } = {}) {
       const k = day.origin !== null, clock = at ?? ((min) => (k ? w.clock(day.origin + min) : w.duration(min)));

@@ -1146,6 +1146,31 @@ test("people: without packers the answer finds both numbers, fewest people first
   assert.ok(tail.seen.length <= 22, `${tail.seen.length} trials`);
 });
 
+test("people: hours paid in every row, a crew with 3 people fewer within 30 min named, the two-day headline with packers", () => {
+  const { decision, words } = ask(Q(), byPickers);
+  // Hours paid: (pickers + packers) x the time from the start to the last order packed, as data and as a column.
+  for (const r of decision.rows) if (r.packed) assert.equal(r.hoursPaid, Math.round((r.pickers + 4) * r.packed.mean / 60 * 10) / 10);
+  const col = words.table.columns.indexOf("Hours paid");
+  assert.equal(col, 4);
+  assert.ok(words.table.rows.every((r) => r[col] === "–" || /^\d+\.\d h$/.test(r[col])), words.table.rows.map((r) => r[col]).join(" "));
+  assert.match(words.table.note, /Hours paid: pickers and packers together, times the time from the start to the last order packed\./);
+  // The crew named: the fewest people of those tried with 3 or more fewer and within 30 min, then the earliest; none otherwise.
+  const crewRow = (pickers, packers, mean, tried = 3) => ({ ok: true, pickers, packers, packed: { mean }, tried });
+  const answer = { packed: { mean: 300 } };
+  assert.deepEqual(crew.fewerPeopleOf(7, 6, answer, [crewRow(7, 6, 300), crewRow(6, 6, 305), crewRow(5, 4, 322, 1), crewRow(6, 4, 310), crewRow(4, 4, 340)]),
+    { pickers: 5, packers: 4, fewer: 4, later: 22, packed: { mean: 322 }, tries: 1 });
+  assert.equal(crew.fewerPeopleOf(7, 6, answer, [crewRow(6, 5, 301), crewRow(4, 4, 331)]), null); // 2 fewer is not enough; 31 min is not within 30
+  const said = render({ ...decision, fewerPeople: { pickers: 5, packers: 4, fewer: 4, later: 22, packed: { mean: 322 }, tries: 1 } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, file: [] });
+  assert.match(said.answer, / With 5 pickers and 4 packers, 4 people fewer, the last order is packed 22 min later \(one try\)\./);
+  assert.match(render({ ...decision, fewerPeople: { pickers: 5, packers: 4, fewer: 4, later: 22, tries: 3 } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, file: [] }, "ko").answer, /피커 5명과 포장 인원 4명이면 4명 적고, 마지막 주문은 22분 늦게 포장됩니다\./);
+  // The headline over two days names the packers the tool found, in both languages; the user's own packers are not repeated.
+  const { headline } = require("../lib/crewDays"), part = (role, day, units, pickers, packers, found) => ({ role, day, units, decision: { recommended: pickers, packers, packersFound: found, mode: "knee", limit: { kind: "pickers" } } });
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 1, true), part("busiest", "2027-11-27", 46338, 6, 3, true)], { hi: 8 }), "On a normal day (12 March, 3,412 units) 2 pickers and 1 packer are enough; on your busiest day (27 November, 46,338 units) you need 6 pickers and 3 packers.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 1, true), part("busiest", "2027-11-27", 46338, 6, 3, true)], { hi: 8 }, "ko"), "평소 하루(3월 12일, 3,412개)에는 피커 2명과 포장 인원 1명이면 충분합니다. 가장 바쁜 날(11월 27일, 46,338개)에는 피커 6명과 포장 인원 3명이 필요합니다.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 3, 2, true), part("busiest", "2027-11-27", 9000, 3, 2, true)], { hi: 8 }), "3 pickers and 2 packers are enough on a normal day (12 March, 3,412 units) and on your busiest day (27 November, 9,000 units) alike.");
+  assert.equal(headline([part("normal", "2027-03-12", 3412, 2, 4, false), part("busiest", "2027-11-27", 46338, 6, 4, false)], { hi: 8 }), "On a normal day (12 March, 3,412 units) 2 pickers are enough; on your busiest day (27 November, 46,338 units) you need 6.");
+});
+
 test("people: one person is enough when nobody saves anything, and a stuck run is reported, not averaged", () => {
   const model = (p, k, seed) => ({ lastArrival: 40, waitingAtLastArrival: 0, pickedAt: 46 + seed, packedAt: 50 + seed, ...(p === 7 && seed === 1 && { status: "stuck" }) });
   const { decision, words } = ask(Q(), model);
@@ -1252,7 +1277,7 @@ test("people: how many fit in a shoe box sets the trolley's space and the carton
   assert.throws(() => validate({ file: "x.csv", itemSize: "hand" }, schema), /itemSize/); // no alias: nobody used it
   const { decision } = ask(Q(), byPickers), ctx = { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
   const said = (e) => render(decision, { ...ctx, file: (w) => [w.space(e.perShoeBox ?? null, e.unitsPerBox ?? 1), w.waves(e.linesPerWave ?? 24, 30, e.unitsPerBox ?? 1)] }).assumptions.join("\n"); // the file's sentences come from question.js
-  assert.match(said({}), /Each item takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\), as nothing else was said\. If yours are smaller, give perShoeBox, how many fit in a shoe box: a trip takes more of them, and fewer people are needed\./);
+  assert.match(said({}), /Each item takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\), as nothing else was said\. If yours are smaller and several fit in a shoe box, a trip takes more of them, and fewer people are needed\./);
   assert.match(said({}), /A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full \(27 pieces in 27 shoe-box places, 8 orders\), whichever is first/);
   const four = said({ perShoeBox: 4, unitsPerBox: 4, linesPerWave: 96 });
   assert.match(four, /4 items fit where one shoe box \(33 x 20 x 12 cm\) goes on the trolley, as you said; a parcel or carton holds 4 times as many too\./);
@@ -1282,7 +1307,7 @@ test("people: the orders that end the day, from the order clock: how many came i
   const words = render(decision, { origin: 457, deadline: null, lastArrival: 233, seeds: 3, hi: 8, hours: 8, packers: 4, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 });
   // One time (the arrival), and of the last order's time only the part that is more than half of it (45 of 75 min).
   // 8 pickers (one try) finish 7 min before 3 on the same try: said as a number, not as "no earlier".
-  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish only 7 min earlier\.$/);
+  assert.match(words.limit, /^49 orders come in together at 11:30, and the last of them waits 45 min for a free picker\. Even 8 pickers finish only 7 min earlier, on the one try made with them\.$/);
   const ko = { ...require("../lib/crewWords").words("en"), ...require("../lib/crewWords.ko.js") };
   assert.deepEqual([ko.evenTop(ko, 8, 7.2), ko.evenTop(ko, 8, 0.4)], ["피커 8명도 7분 일찍 끝날 뿐입니다.", "피커 8명도 더 일찍 끝나지 않습니다."]);
   assert.doesNotMatch(words.limit, /already being picked|set by the orders themselves|12:2/);
