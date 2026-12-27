@@ -1,12 +1,14 @@
 // The page around the 3D scene: the opening of the warehouse (a visitor lands in it, moving), the list of warehouses for whoever asks for it, the loading cover, the legend of the opened one.
 // Everything is read from files next to the page (footwearLayout.js, waves.json); there is no server to ask.
-//   3d/                    the class-based warehouse opens and the day starts by itself (the welcome)
+//   3d/                    the class-based warehouse opens and the day starts by itself (the welcome); with a day of the visitor's own left by the answer page
+//                          (localStorage, read once: src/core/OwnDay.js) it is that day instead, with the answer's crew, stopping where the answer's try ended
 //   3d/?depot=RANDOM       that warehouse (random, class-based, dedicated, hybrid, or FOOTWEAR-RANDOM), standing still at the start, as the experts and the checks have it
 //   3d/?list               the list of warehouses (an unknown name shows it too)
 import FootwearSimulator, { CLASS_COLORS } from "./FootwearSimulator";
 import { depotIds, loadFootwearLayout, FILES } from "./footwearLayout";
 import { t, shown, getLang } from "./words";
 import { signFonts } from "./words/dom";
+import { takeDay, cannot, dayCard, lockDay } from "./OwnDay";
 
 // label shown in the list, by depot id
 const STORAGE_NAMES = new Map([
@@ -21,6 +23,7 @@ const STORAGE_NAMES = new Map([
 const DEFAULT_DEPOT = "FOOTWEAR-CLASS-BASED";
 const WARM_SECONDS = 600;
 const WELCOME_SPEED = 5;
+const DAY_SPEED = 20; // the example day is 4 3/4 hours: at 20x about 14 minutes; the speed stays the visitor's to change
 // the moments of the opening, for whoever measures it (scripts/e2e/first_visit.js reads them): performance.getEntriesByType("mark")
 const mark = (name) => { try { performance.mark("wms:" + name); } catch (e) { /* no marks: nothing to measure */ } };
 
@@ -90,9 +93,10 @@ export default class Page {
     narrow();
     const { named, list: wantList } = depotFromAddress(location.search);
     if (wantList) { byId("FirstLoad")?.remove(); this.listScene.style.display = "flex"; return; }
-    // One way in. The welcome plays the dataset's first day in the default warehouse (class-based, the one a visitor's own day needs too);
-    // "Watch this day in 3D" (docs/design/see-your-day.md) will take the same way in and swap the welcome for the visitor's day at this one place.
-    this.open(named || DEFAULT_DEPOT, { welcome: !named });
+    // One way in. The welcome plays the dataset's first day in the default warehouse (class-based, the one a visitor's own day needs too); a day left
+    // by the answer page ("Watch this day in 3D", docs/design/see-your-day.md) takes its place: the same warehouse, the day's waves, its crew.
+    const day = named ? null : takeDay();
+    this.open(named || (day.ok ? day.depot : DEFAULT_DEPOT), { welcome: !named, day });
   }
 
   setCover(on, text) {
@@ -100,7 +104,7 @@ export default class Page {
     if (text) this.coverText.textContent = text;
   }
 
-  async open(depotId, { welcome = false } = {}) {
+  async open(depotId, { welcome = false, day = null } = {}) {
     mark("open");
     this.listScene.style.display = "none";
     byId("FirstLoad")?.remove();
@@ -121,11 +125,13 @@ export default class Page {
         throw new Error(t("page.load.file", { name: FILES.waves, status: response.status }));
       }
       layout.meta.replay = await response.json();
+      // the demand stays the dataset's; the waves and the products are the visitor's (docs/design/see-your-day.md, 2)
+      if (day?.ok) layout.meta.replay = { ...layout.meta.replay, waves: day.day.waves, skus: day.day.skus };
       mark("waves");
       this.setCover(true, t("page.cover.building"));
       await nextFrames(2); // let the browser paint the cover before the scene is built
       await signFonts(); // the signs are painted once, in the page's font
-      this.show(layout, { welcome });
+      this.show(layout, { welcome, day });
       mark("scene");
       this.setCover(true, t("page.cover.loading"));
     } catch (error) {
@@ -148,6 +154,7 @@ export default class Page {
   }
 
   async reloadLayout() {
+    if (this.simulator.timeline.day) { this.simulator.timeline.startDay(false); return; } // a plain reload would rebuild the day's stock from the waves that came in
     this.setCover(true);
     try {
       this.simulator.refreshLayout((await this.load()).data);
@@ -156,7 +163,7 @@ export default class Page {
     }
   }
 
-  show(layout, { welcome = false } = {}) {
+  show(layout, { welcome = false, day = null } = {}) {
     this.simScene.classList.add("footwear");
     this.depotInfo.querySelector(".depot_id").textContent = this.depotId;
 
@@ -205,7 +212,8 @@ export default class Page {
     );
     this.simulator.init();
     this.addStorageChoice();
-    if (welcome) this.welcome(layout);
+    if (day?.ok) this.ownDay(day);
+    else if (welcome) this.welcome(layout, cannot(day || { ok: false, why: "none" }));
   }
 
   // One choice among the four ways to store, in words, in the panel of the run settings (Tools on a phone): it opens the warehouse of that name, as the address does.
@@ -237,7 +245,7 @@ export default class Page {
 
   // The welcome: the day has started when the picture comes (ten minutes played, then five times faster than life), the camera is at the packing benches, a note says what one sees.
   // With reduced motion asked for, the same minute stands still with a large Play.
-  welcome(layout) {
+  welcome(layout, trouble = "") {
     const sim = this.simulator, timeline = sim.timeline, panel = timeline.panel;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     sim.goWelcome();
@@ -252,10 +260,42 @@ export default class Page {
     if (reduced) { timeline.paused = true; timeline.display(); }
     else { const first = timeline.sim.tickCount, wait = () => (timeline.sim.tickCount > first ? mark("moving") : requestAnimationFrame(wait)); requestAnimationFrame(wait); }
     sim.hoverDirty = true;
-    this.introCard(layout, reduced);
+    this.introCard(layout, reduced, trouble);
   }
 
-  introCard(layout, reduced) {
+  // The visitor's own day (docs/design/see-your-day.md): the warehouse of the answer, the day's waves, its crew; starts at its first minute at 20x, the card says
+  // whose day it is and what the answer said, what would change the run is locked, and at the try's last tick it stops and says how it ended.
+  ownDay(seen) {
+    const sim = this.simulator, timeline = sim.timeline, panel = timeline.panel;
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sim.goWelcome();
+    mark("built");
+    timeline.day = seen;
+    const card = dayCard(seen, { reduced, again: () => timeline.startDay(true) });
+    timeline.onDayEnd = (end) => { card.finish(end); sim.hoverDirty = true; };
+    timeline.onDayStart = () => card.reopen();
+    const speed = panel.querySelector("[data-speed]");
+    speed.value = String(DAY_SPEED);
+    speed.dispatchEvent(new Event("change"));
+    timeline.startDay(!reduced);
+    this.startedAt = timeline.sim.simTime;
+    mark("warm");
+    lockDay(document);
+    this.simScene.append(card.element);
+    if (reduced) this.bigPlay(timeline);
+    else { const first = timeline.sim.tickCount, wait = () => (timeline.sim.tickCount > first ? mark("moving") : requestAnimationFrame(wait)); requestAnimationFrame(wait); }
+    sim.hoverDirty = true;
+  }
+
+  // reduced motion: the picture stands still under one large Play
+  bigPlay(timeline) {
+    const big = document.createElement("button"), play = timeline.panel.querySelector("[data-play]");
+    big.className = "fw_bigplay"; big.textContent = "▶ " + t("ws.play");
+    big.onclick = () => { play.click(); big.remove(); };
+    this.simScene.append(big);
+  }
+
+  introCard(layout, reduced, trouble = "") {
     const sim = this.simulator, timeline = sim.timeline, waves = layout.meta.replay.waves;
     const day = ((waves[0] || [])[1] || "").slice(0, 10), orders = new Set();
     if (day) for (const wave of waves) { if (wave[1].slice(0, 10) !== day) break; for (const order of wave[3]) orders.add(order[0]); }
@@ -271,17 +311,14 @@ export default class Page {
     follow.className = "primary"; follow.setAttribute("data-follow", ""); follow.textContent = t("welcome.follow");
     ask.href = "./"; ask.textContent = t("welcome.ask");
     go.className = "go"; go.append(follow, ask);
-    card.append(close, line, note, go);
+    card.append(close, line);
+    if (trouble) { const warn = document.createElement("p"); warn.className = "warn"; warn.setAttribute("role", "status"); warn.textContent = trouble; card.append(warn); }
+    card.append(note, go);
     this.simScene.append(card);
     const hide = () => { card.hidden = true; };
     close.onclick = hide;
     follow.onclick = () => { sim.cycleFollowAgent(); hide(); };
-    if (reduced) {
-      const big = document.createElement("button"), play = timeline.panel.querySelector("[data-play]");
-      big.className = "fw_bigplay"; big.textContent = "▶ " + t("ws.play");
-      big.onclick = () => { play.click(); big.remove(); };
-      this.simScene.append(big);
-    }
+    if (reduced) this.bigPlay(timeline);
   }
 
   // the colour and view switches, the data note and the coverage of the pick lines

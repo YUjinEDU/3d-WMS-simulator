@@ -184,6 +184,8 @@ jobs:
           npm run test:appearance
           # the first visit to the answer page in bytes, requests and time (docs/design/static-site.md); a measurement, so it does not fail the job
           npm run test:visit || echo "::warning::the first visit was not measured"
+          # "Watch this day in 3D" the whole way (docs/design/see-your-day.md): the example's day, the 3D page playing it, its end equal to the payload's; the pictures go to appearance/yourday
+          npm run test:yourday
       - uses: actions/upload-artifact@v7
         if: always()
         with:

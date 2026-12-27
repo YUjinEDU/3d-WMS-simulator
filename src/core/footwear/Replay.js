@@ -8,6 +8,7 @@ import { PICKER_CSS } from "./Picking";
 import { groupStopsForDisplay } from "./PickNumbers";
 import PackingStation from "./PackingStation";
 import { Recording, playTo } from "../session/recording";
+import { endOf, clockOf } from "../session/yourDay";
 import { engineOptions, profiles } from "../session/scenario";
 import { RunLog } from "../session/runLog";
 import { makeOrderPicker, makeCaseLoad } from "./assets";
@@ -31,6 +32,12 @@ export default class Replay {
     this.noteUntil = 0; // ms: a note given while it plays stays this long
     this.watch.onchange = () => { this.watchNote.textContent = ""; };
     this.speed = 1;
+    // A day of the visitor's own (src/core/OwnDay.js, docs/design/see-your-day.md): what readDay gave. It plays on a sim built with that day, which a plain
+    // reset() would rebuild from the waves that came in; so Reset, Replay and Play after the end all start it again with loadScenario (startDay).
+    this.day = null;
+    this.dayEnded = false;
+    this.onDayEnd = null; // called once with endOf(sim, day) when the try's last tick is reached
+    this.onDayStart = null; // called when the day starts again (Reset, Replay)
     this.pickerCount = profiles.browser.pickers;
     this.packStationCount = profiles.browser.packers;
     this.forkliftCount = profiles.browser.forklifts;
@@ -142,6 +149,7 @@ export default class Replay {
     const panel = this.panel;
     this.play = panel.querySelector("[data-play]");
     this.play.onclick = () => {
+      if (this.day && this.dayEnded) { this.startDay(true); return; }
       if (this.sim.stepping) this.recording.issue(this.sim,"continuous");
       if (this.busy || this.running) this.paused = !this.paused;
       else { this.running = true; this.paused = false; }
@@ -167,8 +175,9 @@ export default class Replay {
       this.running = true;
       this.display();
     };
-    panel.querySelector("[data-reset]").onclick = () => this.reset(true);
+    panel.querySelector("[data-reset]").onclick = () => (this.day ? this.startDay(false) : this.reset(true));
     panel.querySelector("[data-replay]").onclick = () => {
+      if (this.day) { this.startDay(true); return; }
       if (!this.manualCell) return;
       const { loc, index } = this.manualCell;
       this.reset(true);
@@ -427,6 +436,8 @@ export default class Replay {
       this.recording.commands = result.commands;
       this.recording.background = result.background;
     }
+    this.dayEnded = false;
+    if (file?.day) this.recording.stopAt = file.endTick; // a day of one's own ends where its try ended, at any speed
     this.realismConfig = {...this.sim.config};
     this.pickerCount = this.sim.pickerCount;
     this.packStationCount = this.sim.packStationCount;
@@ -439,6 +450,27 @@ export default class Replay {
     this.accTick = -1;
     this.display();
     return result;
+  }
+
+  /** The visitor's own day from its first tick: Reset (play false: standing at the start) and Replay (true). */
+  startDay(play) {
+    const d = this.day;
+    this.loadScenario(d.initial, d.file, 0);
+    this.paused = !play;
+    if (this.onDayStart) this.onDayStart();
+    this.showPackStations(this.sim.packStationCount);
+    const pickers = this.panel.querySelector("[data-pickers]");
+    if (pickers) pickers.value = String(this.sim.pickerCount);
+    this.display();
+  }
+
+  /** At the try's last tick: pause and say what the run ended as, once. */
+  checkDayEnd() {
+    if (!this.day || this.dayEnded || this.sim.tickCount < this.day.file.endTick) return;
+    this.dayEnded = true;
+    this.paused = true;
+    this.display();
+    if (this.onDayEnd) this.onDayEnd(endOf(this.sim, this.day));
   }
 
   manual(hit) {
@@ -496,8 +528,9 @@ export default class Replay {
       activePickers.find((p) => !p.manual && sim.activeWaves.has(p.waveId)) || activePickers[0] || null;
     const nextWave = this.data.waves[sim.waveCursor];
     const shownId = primary?.waveId || sim.lastWaveInfo?.waveId || (nextWave ? nextWave[0] : t("rp.done"));
-    const shownDate = (primary && sim.activeWaves.get(primary.waveId)?.date) || sim.lastWaveInfo?.date || (nextWave ? nextWave[1] : "");
     const mins = Math.floor(sim.simTime / 60);
+    // the visitor's own day has no dates, only the clock of its file (none without one: the seconds below say how far it is)
+    const shownDate = this.day ? (clockOf(sim.simTime / 60, this.day.origin) || "") : (primary && sim.activeWaves.get(primary.waveId)?.date) || sim.lastWaveInfo?.date || (nextWave ? nextWave[1] : "");
     this.play.textContent = (this.running || this.busy) && !this.paused ? t("rp.pause") : t("ws.play");
     const runState = this.panel.querySelector("[data-run-state]");
     const state = this.paused ? t("rp.state.paused") : (this.running || this.busy) ? t("rp.state.running") : t("ws.state.ready");
@@ -785,6 +818,7 @@ export default class Replay {
     }
 
     this.syncViews(simDt, dt);
+    this.checkDayEnd();
 
     const curBlocked = this.sim.traffic.getFleetSummary().activeBlocked;
     if (this.tick !== this.sim.tickCount || curBlocked !== this.lastBlockedCount) {
