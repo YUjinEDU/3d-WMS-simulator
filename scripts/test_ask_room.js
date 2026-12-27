@@ -50,7 +50,8 @@ const FILES = {
   ok(lim.aisles === L.aisles && lim.bays === L.bays && lim.widthM === L.aisleWidthM && lim.levels === L.levels && lim.perShelf === L.productsPerShelf, "limits are roomCount's");
   const inside = (g, l) => g.aisles >= l.aisles[0] && g.aisles <= l.aisles[1] && g.bays >= l.bays[0] && g.bays <= l.bays[1] && g.levels >= l.levels[0] && g.levels <= l.levels[1] && g.perShelf >= l.productsPerShelf[0] && g.perShelf <= l.productsPerShelf[1];
   const wide = { ...rc, LIMITS: Object.freeze({ aisles: [1, 20], bays: [1, 25], aisleWidthM: [0.8, 3], levels: [1, 8], productsPerShelf: [1, 60] }) };
-  for (const r of [rc, wide]) for (const n of [0, 1, 20, 58, 260, 855, 2654, 4985, 20000, 200000]) {
+  const narrow = { ...rc, LIMITS: Object.freeze({ aisles: [4, 12], bays: [3, 10], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] }) }; // written here, so that the comparison does not move with the count's own
+  for (const r of [rc, wide, narrow]) for (const n of [0, 1, 20, 58, 260, 855, 2654, 4985, 20000, 200000]) {
     const g = Room.guess(r, n), places = g.aisles * 2 * g.bays * g.levels * g.perShelf;
     ok(inside(g, r.LIMITS), `guess for ${n} products outside the limits: ${JSON.stringify(g)}`);
     const most = r.LIMITS.aisles[1] * 2 * r.LIMITS.bays[1] * r.LIMITS.levels[1] * r.LIMITS.productsPerShelf[1];
@@ -59,10 +60,8 @@ const FILES = {
   // Widened limits: the steps, the typed values and the address take them as they come (30 m aisles, 20 aisles).
   const s = { aisles: 19, bays: 24, widthM: 2.9, levels: 7, perShelf: 59 };
   ok(Room.stepped(wide, "aisles", s, 1).aisles === 20 && Room.stepped(wide, "aisles", { ...s, aisles: 20 }, 1).aisles === 20, "widened: aisles step to 20 and stop");
-  // (today's limits reach 30 m since 33e8003e: one bay past today's longest is refused under them)
-  const past = String(+((L.bays[1] + 1) * 1.2).toFixed(1));
-  ok(Room.readValue(wide, "length", "30", "m").bays === 25 && Room.readValue(rc, "length", past, "m") === null, `widened: a 30 m aisle is taken, and ${past} m refused under today's limits`);
-  ok(Room.decode(wide, "20-30-1.5-8-60-m") && !Room.decode(rc, "20-30-1.5-8-60-m"), "widened: the address takes 20 aisles of 30 m");
+  ok(Room.readValue(wide, "length", "30", "m").bays === 25 && Room.readValue(narrow, "length", "30", "m") === null, "widened: a 30 m aisle is taken, and refused under narrower limits");
+  ok(Room.decode(wide, "20-30-1.5-8-60-m") && !Room.decode(narrow, "20-30-1.5-8-60-m"), "widened: the address takes 20 aisles of 30 m");
   // Each end of today's limits, through the steps.
   for (const [k, lo, hi] of [["aisles", L.aisles[0], L.aisles[1]], ["levels", L.levels[0], L.levels[1]], ["perShelf", L.productsPerShelf[0], L.productsPerShelf[1]]]) {
     ok(Room.stepped(rc, k, { ...s, [k]: lo }, -1)[k] === lo && Room.stepped(rc, k, { ...s, [k]: hi }, 1)[k] === hi, `${k}: steps stop at ${lo} and ${hi}`);
@@ -87,11 +86,11 @@ const FILES = {
 
 // ---------- the fake page ----------
 function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB" } = {}) {
-  const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [];
+  const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [], before = doc.createElement("p");
   doc.body.appendChild(slot);
   const location = { search, hash: "" }, history = { state: null, replaceState: (s, t, url) => { replaced.push(url); location.search = url; } };
   const api = Room.mount(slot, name ? { text: FILES[name] } : null, { lab, words: lang === "en" ? EN : KO, lang, document: doc, address: true, location, history,
-    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, ...(people && { onPeople: (r) => asked.push(r) }) });
+    schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, ...(people && { onPeople: (r) => asked.push(r), beforePeople: before }) });
   const run = () => { while (queue.length) queue.shift()(); };
   run();
   if (open && !api.open()) { doc.find((n) => (n.attributes.class || "") === "rm-whatif").fire("click"); run(); }
@@ -101,7 +100,7 @@ function page(name, { lang = "en", search = "", people = false, open = true, loc
   const ready = () => byClass("rm-ready");
   const press = (node) => { node.fire("click"); run(); };
   const type = (id, v, final = true) => { const i = doc.byId(id); i.value = v; i.fire("input"); if (final) i.fire("change"); run(); };
-  return { doc, slot, api, queue, run, replaced, rooms, asked, text, byClass, one, ready, press, type, location };
+  return { doc, slot, before, api, queue, run, replaced, rooms, asked, text, byClass, one, ready, press, type, location };
 }
 const broken = (s) => /undefined|NaN|\[object |function \(|=>|null/.test(s);
 const wholeText = (p, label) => { for (const s of p.text()) ok(!broken(s), `${label}: broken text "${s.slice(0, 120)}"`); };
@@ -156,6 +155,25 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(say(p).startsWith(w.refusedHolds(w, "now", { places: 144, products: 260, spare: -116 }, null, "m").slice(0, 20)), `${lang} too small: the rooms tool refuses the room as given: "${say(p)}"`);
     wholeText(p, `${lang} too small`);
   }
+  // Too small, with the people button: it waits, says why, and the smallest change is a button that makes it; then it asks.
+  {
+    const p = page("example", { lang, search: "?room=4-3.6-1.5-1-6-m-u", people: true }), fix = p.one("rm-makeroom"), people = p.one("rm-people");
+    ok(people.disabled && p.one("rm-people-short").textContent === W.peopleShort && !fix.hidden && Object.values(W.makeRoom).some((f) => fix.textContent.startsWith(f(1).slice(0, 4))), `${lang} too small: the people button waits, the change is offered ("${fix.textContent}")`);
+    p.press(people);
+    ok(!p.asked.length, `${lang} too small: the people button asks nothing while the products do not fit`);
+    p.press(fix);
+    ok(!p.one("rm-fit").attributes.class.includes("rm-bad") && !people.disabled && fix.hidden && p.one("rm-people-short").textContent === "", `${lang} too small: the change makes room ("${p.one("rm-fit").textContent}")`);
+    p.press(people);
+    ok(p.asked.length === 1, `${lang} too small: after the change the people button asks`);
+  }
+  // Shelves already at their most: the smallest change is longer aisles, also a button (the count names it aisleLengthM).
+  {
+    const p = page("example", { lang, search: `?room=1-${(2 * rc.PILOT.bayLen).toFixed(1)}-1.5-${L.levels[1]}-10-m-u`, people: true }), fix = p.one("rm-makeroom"), people = p.one("rm-people");
+    const longer = W.makeRoom.length("@").split("@")[0];
+    ok(people.disabled && !fix.hidden && fix.textContent.startsWith(longer), `${lang} too small, shelves at their most: longer aisles offered ("${fix.textContent}")`);
+    p.press(fix);
+    ok(!people.disabled && fix.hidden, `${lang} too small, shelves at their most: the longer aisles make room ("${p.one("rm-fit").textContent}")`);
+  }
   // The changed room refused: one shelf instead of two.
   {
     const p = page("example", { lang });
@@ -189,8 +207,10 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   {
     const p = page("example", { lang, people: true });
     ok(p.text().includes(W.carry.unanswered(rc.TOTE_UNITS)), `${lang} carry: not chosen is said`);
+    ok(p.api.payload().guessed === true, `${lang} the form's first room is sent as a guess`);
     const cart = p.doc.byId("rm-carry-cart"); cart.checked = true; cart.fire("change"); p.run();
     ok(p.api.payload().room.carry === 24 && /-c24/.test(p.location.search) && p.rooms.at(-1).room.carry === 24, `${lang} carry: cart in the room, the address and the callback`);
+    ok(p.rooms.at(-1).guessed === false, `${lang} carry: chosen, the room is the visitor's and no longer a guess`);
     const carrier = p.doc.find((n) => n.attributes.class === "rm-carrier");
     ok(carrier && +carrier.attributes.height > 0.9, `${lang} carry: the person pushes a cart`);
     p.type("rm-carry-n", "12", false);
@@ -198,7 +218,9 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     p.press(p.ready()[0]);
     { const f = Room.readOrders(lab, { text: FILES.example }), st = p.api.state(), basket = Room.lineOf(lab, lang, { ...st, now: { ...st.now, carry: null } }, f).text;
       ok(!p.text().includes(W.carry.notCounted("12")) && say(p) === Room.lineOf(lab, lang, st, f).text && say(p) !== basket, `${lang} carry: the walking is not counted with the 12 pieces chosen: "${say(p)}" / "${basket}"`); }
-    // The people button: shown with its callback, and it gets the room.
+    // The people button: shown with its callback, the page's node (its deadline) just before it, and it gets the room.
+    { const box = p.doc.find((n) => (n.children || []).includes(p.before)), at = box ? box.children.indexOf(p.before) : -1;
+      ok(at >= 0 && box.children[at + 1] === p.one("rm-people"), `${lang} people: the page's node stands just before the button`); }
     p.press(p.one("rm-people"));
     ok(p.asked.length === 1 && p.asked[0].room.aisles === p.api.state().now.aisles && p.asked[0].room.carry === 12 && p.asked[0].then, `${lang} people: the room goes to the callback`);
     wholeText(p, `${lang} carry`);
@@ -351,8 +373,9 @@ function timing() {
   ok(/Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self';/.test(read("src/ask/make/room.html")), "room.html: the page's CSP");
   const bytes = ["src/ask/room.js", "src/ask/room.css"].map((f) => Buffer.byteLength(read(f).replace(/\r\n/g, "\n")));
   // What the form adds to a visit when it is plugged in, before compression (roomlab.js, the count, comes on top: about 105 KB built).
-  // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps.
-  ok(bytes[0] + bytes[1] < 68000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 68,000`);
+  // 52,000 until 2026-12-27; 68,000 since the drawing became a room (walls, racks, measures, one round of the file) and the form three steps;
+  // 69,000 for the button that makes room for the file's products and the people button that waits for it.
+  ok(bytes[0] + bytes[1] < 69000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 69,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
   console.log(`test_ask_room: ${checks} checks passed`);
 }

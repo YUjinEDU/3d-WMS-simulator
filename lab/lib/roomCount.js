@@ -27,7 +27,7 @@
 //   1. The day's orders in time order (ties: order number), so the order of rows in the file changes nothing.
 //   2. An order of more units than a tote holds is cut into tote-sized pieces, its units taken in walk order (the place
 //      nearest packing first); the engine cuts in file order. A row of 3 is 3 units of the tote and one visit to the place.
-//   3. Next fit: a piece that does not fit in the open tote closes it, and a new trip begins. The engine also never puts two
+//   3. Next fit: a piece that does not fit in the open tote (by its boxes, its 8 orders or its 9 compartments) closes it, and a new trip begins. The engine also never puts two
 //      waves in one tote; here the day is one wave (a trip of 4 units crosses a wave boundary at most once per wave).
 // Which way through the aisles (the engine's planWaveRoute/solveSide, which the study's `shipped` policy takes as
 // candidate 0): the visited aisles in order across the block, both directions tried; each aisle either in and back out on the
@@ -45,6 +45,7 @@
 // waiting for others. The time each aisle is occupied (occupancy: visits,
 // further units and the least walking inside it) is counted apart, with the seconds at a place that prepareDay is given.
 
+const { TROLLEY_TOTES, TOTAL_COMPARTMENTS, TOTE_CAPACITY } = require("../../src/core/footwear/routing"); // the trip's limits, the engine's numbers
 const { workdays } = require("./orderDay"); // the day of work of an order: one definition (docs/design/workday.md)
 const PILOT = Object.freeze({
   faceDepth: 0.5,       // m, one shelf face (floorPlan.js BLOCK.faceDepth)
@@ -72,7 +73,11 @@ const PACKING_LEGS_M = (() => {
 })();
 // The form's range, the one place it is written (lab/lib/layout.js and roomWords.js read it): 1 to 20 aisles of 2.4 to 30 m,
 // the small shops the page is for (two-rooms.md "the form's limits"); width 1.2 to 2.4 m with its reasons there.
-const LIMITS = Object.freeze({ aisles: [1, 20], bays: [2, 25], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
+// carry: shoe boxes one person takes on a trip. 24 at most: the simulated trip holds at most 27 boxes and 8 orders
+// (dispatch.js, footwear/routing.js TROLLEY_CAPACITY and TROLLEY_TOTES, fixed in the engine) and closes at 24 units of orders
+// (the wave, orders.js DEFAULTS.linesPerWave), so more is not simulated (measured 2026-12-27: 47 trips at 24, 27 and 48 on
+// morning_peak). The 8 orders close a trip in the count too (prepareDay; two-rooms.md, "what people carry").
+const LIMITS = Object.freeze({ carry: [1, 24], aisles: [1, 20], bays: [2, 25], aisleWidthM: [1.2, 2.4], levels: [1, 6], productsPerShelf: [1, 40] });
 const WALK_SPEED = 1.2;  // m/s with a tote (the task's number; the pilot's TOTE.speed is a setting, walkSpeedTote)
 const TOTE_UNITS = 4;    // shoe boxes a tote holds (lab/lib/layout.js BLOCK_RULES.tripUnits)
 const CARRIES = 0.1;     // a product on more than this share of the trips carries the day (two-rooms.md decision 2)
@@ -241,14 +246,22 @@ function prepareDay(inputs, day, { toteUnits = TOTE_UNITS, visitSec = VISIT_SEC,
   // In time order; orders placed after the last cutoff waited for the start, so they go first (workdays: late).
   const orders = raw.map((o) => ({ id: o.id, time: o.time, late: !!o.late, units: o.lines.reduce((n, l) => n + l.qty, 0), lines: o.lines }))
     .sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || (a.time ?? 0) - (b.time ?? 0) || byNatural(a.id, b.id));
-  // Next fit over tote-sized pieces (routing.js batchStops): a piece is [order index, first unit, units].
-  const trips = [];
-  let cur = [], used = 0;
+  // Next fit over tote-sized pieces (routing.js batchStops): a piece is [order index, first unit, units]. A trip closes when
+  // the next piece would pass toteUnits, or would be its (TROLLEY_TOTES + 1)-th order, or would need more than
+  // TOTAL_COMPARTMENTS compartments of TOTE_CAPACITY boxes (each order in its own); byOrders: trips closed by the orders.
+  const trips = [], inTrip = new Map(); // order index -> units in the open trip
+  let cur = [], used = 0, slots = 0, byOrders = 0;
+  const slotsOf = (u) => Math.ceil(u / TOTE_CAPACITY);
   orders.forEach((o, k) => {
     for (let at = 0; at < o.units; at += toteUnits) {
-      const n = Math.min(toteUnits, o.units - at);
-      if (cur.length && used + n > toteUnits) { trips.push(cur); cur = []; used = 0; }
-      cur.push([k, at, n]); used += n;
+      const n = Math.min(toteUnits, o.units - at), had = inTrip.get(k) ?? 0;
+      const orderFull = !had && inTrip.size + 1 > TROLLEY_TOTES, slotsFull = slots - slotsOf(had) + slotsOf(had + n) > TOTAL_COMPARTMENTS;
+      if (cur.length && (used + n > toteUnits || orderFull || slotsFull)) {
+        if (used + n <= toteUnits) byOrders++;
+        trips.push(cur); cur = []; used = 0; slots = 0; inTrip.clear();
+      }
+      const before = inTrip.get(k) ?? 0;
+      cur.push([k, at, n]); used += n; slots += slotsOf(before + n) - slotsOf(before); inTrip.set(k, before + n);
     }
   });
   if (cur.length) trips.push(cur);
@@ -266,7 +279,7 @@ function prepareDay(inputs, day, { toteUnits = TOTE_UNITS, visitSec = VISIT_SEC,
     others.set(p, x ? { units: t.units - x.units, lines: t.lines - x.lines, first: t.firstDay === key ? t.second : t.first } : { units: t.units, lines: t.lines, first: t.first });
   }
   const rows = orders.reduce((n, o) => n + o.lines.length, 0), units = orders.reduce((n, o) => n + o.units, 0);
-  return { day: day ?? null, orders, trips, toteUnits, visitSec, unitSec, products: inputs.products, others, all, otherDays, rows, units };
+  return { day: day ?? null, orders, trips, byOrders, toteUnits, visitSec, unitSec, products: inputs.products, others, all, otherDays, rows, units };
 }
 
 // ---------- where products stand ----------
@@ -348,6 +361,14 @@ function placeProducts(room, pl, day, places, carry = null) {
     const entries = [...from.entries()].sort((a, b) => a[1] - b[1] || byKey(a[0], b[0])), P = entries.length;
     // limit: only the first `limit` places along the walk in use (the farthest ones left empty).
     if (P > limit) return { slotOf, problems: ["the changed room has fewer places than there are products"] };
+    if (carry.kept !== undefined) {
+      // Closed up (closeUpOf): all kept products on the nearest places, in their order along the walk. Where the products
+      // nobody ordered stood is not known, so they are taken as spread evenly between the ordered ones: the i-th ordered
+      // product at place k had k - i of the others' places before it, of which a share (kept - P) / (places - P) is filled.
+      const f = carry.places > P ? Math.max(0, carry.kept - P) / (carry.places - P) : 0;
+      entries.forEach(([p, k], i) => slotOf.set(p, slotAt(i + Math.floor((k - i) * f + 1e-9))));
+      return { slotOf, problems };
+    }
     entries.forEach(([p, k], i) => slotOf.set(p, slotAt(Math.min(k, limit - (P - i)))));
     return { slotOf, problems };
   }
@@ -366,6 +387,12 @@ function placeProducts(room, pl, day, places, carry = null) {
   } else ranked.order.forEach((p, k) => { if (k < limit) slotOf.set(p, slotAt(k)); });
   return { slotOf, problems };
 }
+
+/**
+ * A counted room's products closed up towards packing, as the carry of countRoom: every product it keeps (the file's and
+ * the ones nobody ordered, room.productsKept) on the places nearest packing, the far ones left empty.
+ */
+const closeUpOf = (a) => ({ slotOf: a.slotOf, limit: a.fit.products, kept: a.fit.products, places: a.fit.places });
 
 /** The slots in the order "fronts" fills them: bay rows from the front, within a row the aisles nearest packing first. */
 function frontSlots(room, pl) {
@@ -611,8 +638,8 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
     }
     if (!wantCloseUp) closeUp = null;
     else if (a.fit.spare > 0 && carried) {
-      const c = countRoom(now, day, places, { slotOf: a.slotOf, limit: a.slotOf.size });
-      if (c.ok) closeUp = { walking: c.walking, diff: walk(a, c), placesInUse: a.slotOf.size };
+      const c = countRoom(now, day, places, closeUpOf(a));
+      if (c.ok) closeUp = { walking: c.walking, diff: walk(a, c), placesInUse: a.fit.products };
     } else if (a.fit.spare > 0) closeUp = { walking: a.walking, diff: walk(a, a), placesInUse: a.fit.products }; // best sellers stand closed up already (both readings)
   }
   let moves = null;
@@ -625,4 +652,5 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
   return { now: strip(a), changed: strip(b), diff, parts, closeUp, moves };
 }
 
-module.exports = { PILOT, PACKING_LEGS_M, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };
+const ORDERS_A_TRIP = TROLLEY_TOTES; // orders one trip takes at most, each in its own box (the engine's number)
+module.exports = { PILOT, PACKING_LEGS_M, LIMITS, ORDERS_A_TRIP, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, closeUpOf, tripLength, smallestChange };

@@ -3,6 +3,7 @@
 // Self-contained: AskRoom.mount(element, orders, options) shows it in the element and calls back with the room.
 //   orders: null (no file yet), { text } (the order file as text, with the page's columns and dateOrder if chosen) or { items }
 //   options: { lang, words (the page's words of that language, or their .room), onRoom(room), onPeople(room) (the button is
+//              shown only when it is given; beforePeople: a node of the page's own shown just before it, the deadline),
 //              shown only when it is given), address (true: the room is kept in ?room= and ?then=), lab (see below) }
 // The counting is the lab's own (lab/lib/roomCount.js, rooms.js, roomWords.js, orders.js readTable), injected as `lab`; in
 // the page it comes from roomlab.js beside this file (src/ask/make/room_lab.js, built by webpack), loaded here when missing,
@@ -400,8 +401,12 @@
     const roundText = (x, r, then) => (r ? (then ? W.roundThen(w.len(r.metres, unit)) : W.round(r.orders, w.num(r.orders), w.len(r.metres, unit))) : ok && x.count.ok && !then ? W.roundNone : "");
     const side = (x, then, r) => {
       const round = roundText(x, r, then), picture = W.picture(w.num(x.places), x.room.aisles, w.len(x.room.aisleLengthM, unit), w.len(x.room.aisleWidthM, unit), x.room.levels);
+      // short of places: the count's smallest change, as the form's own numbers, and the words of its button
+      const best = ok && !x.count.fit.holds && x.count.change && x.count.change.best, k = best && best.to - best.from;
+      const fix = !best || !["aisles", "levels", "aisleLengthM"].includes(best.key) ? null : { set: best.key === "aisleLengthM" ? { bays: Math.round(best.to / rc.PILOT.bayLen) } : { [best.key]: best.to },
+        text: best.key === "aisleLengthM" ? W.makeRoom.length(w.len(k, unit)) : W.makeRoom[best.key](k) };
       return { fit: fitLine(W, w, unit, x, ok), floor: floorLine(W, w, unit, rc, x.room), shades: shadesLine(W, st, ok, then), round, drawing: drawingOf(rc, x.room, x.count, ok, view, r),
-        holds: !ok || x.count.fit.holds, places: x.places, picture: round ? `${picture} ${round}` : picture };
+        holds: !ok || x.count.fit.holds, fix, places: x.places, picture: round ? `${picture} ${round}` : picture };
     };
     return {
       intro: file && file.error ? W.unread(file.error) : ok ? (st.guessed ? W.guessed(w.num(ok.products)) : W.yours(w.num(ok.products))) : W.noFile,
@@ -567,7 +572,7 @@
       const r = el("input", { type: "radio", name: "rm-carry", id: `rm-carry-${c.id}`, value: c.id }), more = el("span", { class: "rm-choice-more" });
       r.addEventListener("change", () => {
         if (!r.checked) return;
-        otherOn = !c.units;
+        otherOn = !c.units; st.guessed = false; // what people carry is the visitor's word on their room, as a number is
         if (c.units) st.now.carry = c.units; else { const v = readCarry(otherInput.value); if (v) st.now.carry = v; }
         update();
         if (!c.units && otherInput.focus) otherInput.focus();
@@ -578,11 +583,11 @@
     otherInput.addEventListener("input", () => {
       const v = readCarry(otherInput.value);
       otherInput.setAttribute("aria-invalid", v || otherInput.value.trim() === "" ? "false" : "true");
-      if (v) { otherOn = true; st.now.carry = v; update(otherInput); }
+      if (v) { otherOn = true; st.now.carry = v; st.guessed = false; update(otherInput); }
     });
     const otherBox = el("div", { class: "rm-carry-other" }, el("label", { for: "rm-carry-n" }, W.carry.otherLabel), otherInput, otherHint);
     const carrySet = el("fieldset", { class: "rm-carry" }, el("legend", null, W.carry.legend), carry.map((x) => x.node), otherBox, carryNote);
-    const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
+    const where = WHERE.map((v) => { const r = el("input", { type: "radio", name: "rm-where", id: `rm-where-${v}`, value: v }); r.addEventListener("change", () => { if (r.checked) { st.where = v; st.guessed = false; if (st.change.products === v) delete st.change.products; update(); } }); return { v, r }; });
     const whereSet = el("fieldset", { class: "rm-where" }, el("legend", null, W.where.legend), where.map(({ v, r }) => el("label", { for: `rm-where-${v}`, class: "rm-choice" }, r, el("span", null, W.where[v]))));
     const oneDay = el("p", { class: "rm-note" });
     const ready = readyOf(rc, st, ok).map(() => el("button", { type: "button", class: "rm-ready" }));
@@ -597,7 +602,10 @@
     const line = el("p", { class: "rm-line", "aria-live": "polite" });
     const panel = el("div", { id: "rm-whatif", class: "rm-whatif-panel" }, el("div", { class: "rm-readies", role: "group", "aria-label": W.thenHead }, ready, back), productsThen, line, lineNote, fitThen, roundThen);
     const people = o.onPeople ? el("button", { type: "button", class: "rm-people primary" }, W.people) : null;
-    if (people) people.addEventListener("click", () => o.onPeople(payload()));
+    if (people) people.addEventListener("click", () => { if (drawn && drawn.now.holds) o.onPeople(payload()); });
+    // Too few places for the file: the smallest change as a button, and the people button waits for it (said why).
+    const makeRoom = el("button", { type: "button", class: "rm-makeroom secondary" }), peopleShort = p("rm-people-short");
+    makeRoom.addEventListener("click", () => { const f = drawn && drawn.now.fix; if (f) { apply("now", f.set); update(null); } });
     const stage = el("div", { class: "rm-stage" }, el("div", { class: "rm-stage-bar" }, el("div", { class: "rm-units", role: "group", "aria-label": W.unit }, unitButtons)), el("div", { class: "rm-drawings" }, fig.now.node, fig.then.node));
     const stepOf = (n, head, ...kids) => el("section", { class: "rm-stepbox", "aria-labelledby": `rm-step${n}` }, el("h3", { id: `rm-step${n}` }, head), ...kids);
 
@@ -610,7 +618,7 @@
           stepOf(1, W.steps.room, el("form", { class: "rm-form" }, cols, KEYS.map(row)), whereSet, oneDay),
           stepOf(2, W.steps.carry, carrySet),
           // Step 3 is the answer: what the room holds and walks in two lines, then the question of the people it needs.
-          stepOf(3, W.steps.answer, fitP, roundP, people),
+          stepOf(3, W.steps.answer, fitP, makeRoom, roundP, people && peopleShort, people && o.beforePeople, people),
           el("section", { class: "rm-stepbox rm-whatif-box" }, toggle, panel),
           el("div", { class: "rm-small" }, floorP, shadesP, key, countedP, cannotP)))));
 
@@ -637,7 +645,8 @@
     }
     function payload() {
       const s = live(), t = changed(s) ? formOf(rc, thenOf(s)) : null;
-      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit };
+      // guessed: the form's own first room for the file, until a number of it is changed (or the address had a room)
+      return { room: roomOf(rc, s.now), places: placesFor(s.where, ok), then: t && { ...t, carry: s.now.carry ?? null }, thenPlaces: s.change.products ? placesFor(s.change.products, ok) : null, unit: s.unit, guessed: !!s.guessed };
     }
 
     function update(typing) {
@@ -670,6 +679,8 @@
       productsThen.textContent = m.productsThen || "";
       fitP.textContent = m.now.fit; floorP.textContent = m.now.floor; roundP.textContent = m.now.round; shadesP.textContent = m.now.shades; flag(key, "hidden", !m.now.drawing.shaded);
       fitThen.textContent = m.changed ? `${W.colThen}: ${m.then.fit}` : ""; roundThen.textContent = m.changed ? m.then.round : "";
+      makeRoom.textContent = m.now.fix ? m.now.fix.text : ""; flag(makeRoom, "hidden", !m.now.fix);
+      if (people) { flag(people, "disabled", !m.now.holds); peopleShort.textContent = m.now.holds ? "" : W.peopleShort; }
       fitP.setAttribute("class", `rm-fit${m.now.holds ? "" : " rm-bad"}`); fitThen.setAttribute("class", `rm-fit rm-fit-then${m.then.holds ? "" : " rm-bad"}`);
       for (const which of ["now", "then"]) {
         const f = fig[which], x = m[which];

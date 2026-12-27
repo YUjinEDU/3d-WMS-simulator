@@ -657,9 +657,9 @@ Waits then point one way only, so they end. The rule is re-checked on a reroute 
 
 ### The pilot as built (2026-12-27)
 
-**What runs.** `layout` in the lab takes a block as a shop owner writes it (`lab/lib/layout.js`: `aisles` 4–12,
-`aisleLengthM` 3.6–12 in 1.2 m bays, `aisleWidthM` 1.2–2.4, `levels` 1–6, `packing: "front-middle"`; wrong input is
-refused in words). `run` and `layout` take it; `people` does not yet. The floor is `floorPlan.js buildBlockFloor`, the
+**What runs.** `layout` in the lab takes a block as a shop owner writes it (`lab/lib/layout.js`: `aisles` 1–20,
+`aisleLengthM` 2.4–30 in 1.2 m bays, `aisleWidthM` 1.2–2.4, `levels` 1–6, `packing: "front-middle"`; wrong input is
+refused in words). `run`, `layout`, `rooms` and `people --room` take it. The floor is `floorPlan.js buildBlockFloor`, the
 locations `blockLayout.js`, the movement `movement/toteGrid.js` (setting `carrier: "tote"`). A block run sets
 `stockRule "enough"`, `lineRule "visit"`, `tripUnits 4` and no reach truck.
 
@@ -990,8 +990,8 @@ fill ToteGrid's 658 lines.
   it walks into), not only a step within one aisle.
 - **Double counting.** The long tail of pick times was itself fitted to real logs, so a charge may count some waiting
   twice.
-- **What `people` gets.** `people` does not take a layout yet (another worker), so the owner does not get this answer
-  yet.
+- **What `people` gets.** Since 2026-12-27 `people --room` takes the block (words: `lab/lib/peopleRoomWords.js`), so the owner gets this answer
+  for his own room; the page for him is [`your-warehouse.md`](../your-warehouse.md).
 
 ### Decided (owner, 2026-12-27)
 
