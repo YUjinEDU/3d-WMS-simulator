@@ -173,14 +173,14 @@ One region holds the answer; a status line (`aria-live`) says what changed.
 
 | Answer | Made how |
 |---|---|
-| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (14 trials; late: `--deadline 12:00`, its 13 trials all from the store). Made again after a row became one visit (2026-12-27) |
+| `example`, `late` | `node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv --jobs 1 --json` (22 trials: 8+2 saves 12.8 min on its first try and 15.3 on the mean, so the chart's packers run on every seed and the chart is at 3 packers; late: `--deadline 12:00`, its trials all from the store). Made again after a row became one visit, and after "little" became 15 min (2026-12-27) |
 | `why` | `node lab/cli.js why src/ask/examples/footwear-2023-01-12.csv --pickers 2 --deadline 12:30 --jobs 1 --json` (6 trials) |
 | `refused`, `columns` | the command line's refusal of `examples/refused.csv` and `examples/columns.csv`, two hostile files; nothing simulated |
 | `days` | the example's answer, worded as if its file had held three days (one day of several) |
 | `week` | `node src/ask/make/footwear_csv.js week.csv 2023-01-09 … 2023-01-13`, then `node lab/cli.js people week.csv --jobs 1 --json` (`answers/cli/week.json`): five days of the dataset, a normal day (10 January, 2 pickers) and the busiest (12 January, 3) |
 | `twodays`, `skipped` | two made-up files of five days: 3 pickers on the normal day and 6 on the busiest; a normal day no crew finishes, so the busiest is not simulated |
 | `ask` | the reader's own question (`lab/lib/columns.js`) for a file whose transaction and basket columns could both be the order number; nothing simulated |
-| `deadline`, `impossible`, `atmost`, `unfinished`, `untrusted`, `stuck`, `partial` | `crew.js` `nextTrials`/`decide` and `crewWords.js` `render` on a made-up shift: the engine's own search and sentences, not a simulated day (field `synthetic`) |
+| `deadline`, `impossible`, `atmost`, `unfinished`, `untrusted`, `stuck`, `partial`, `climb` (every order there at the start and no deadline: the crews named, crew.js `climbOf`) | `crew.js` `nextTrials`/`decide` and `crewWords.js` `render` on a made-up shift: the engine's own search and sentences, not a simulated day (field `synthetic`) |
 
 The example file is one lab day of the public dataset written as an order file (`src/ask/make/footwear_csv.js`): 1,574
 of 1,613 pairs; the lines of 16 SKUs that have no pick place in the 3D warehouse are left out, or the tool would map every
@@ -215,8 +215,9 @@ once (4.4 MB) and posts it to each worker. Workers: one fewer than `navigator.ha
 
 **While it runs** `onProgress(done, partial)` gets `partial = { estimate: { rows, jobs, lowSec, highSec }, rounds }`.
 - **Before the first trial**, the page says how long it will take on this computer. The estimate comes from the rows and
-  the trials run at once: about 0.8 s + 1.9 ms per row per trial (measured in Node on one computer). There are about
-  14 trials in two rounds of 8 and 6, each round waiting for its longest trial (x 1.3). The range shown is half to
+  the trials run at once: about 0.8 s + 1.9 ms per row per trial (measured in Node on one computer). How many rounds and trials it counts on is
+  in `src/ask/engine/index.js` `estimate()`, each round waiting for its longest trial; not measured again since the example
+  became 22 trials. The range shown is half to
   twice that. `engine-timing.json` from CI puts a browser's real time beside it.
 - **The crews** come in round by round, as charts.
 - **Background tab:** Web Workers keep running in a hidden tab. A phone may pause the page while its screen is off,

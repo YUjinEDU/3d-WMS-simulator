@@ -72,6 +72,8 @@ const STATES = [
   ["candles", "?file=candles&room=4-3.6-1.2-3-6-m-u", null, "all"],
   ["candles-whatif", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:1", "some"],
   ["candles-sellers", "?file=candles&room=4-3.6-1.2-3-6-m-u", "ready:2", "all"], // the README's third question (docs/img/readme/whatif-*)
+  ["candles-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", null, "all"], // the Korean README's room picture
+  ["candles-sellers-ko", "?file=candles&room=4-3.6-1.2-3-6-m-u&lang=ko", "ready:2", "all"], // and its changed room
   ["candles-guess", "?file=candles", "carry:basket", "some"],
   ["us", "?file=example&locale=en-US", null, "narrow"],
   ["hostile", `?file=hostile&room=${encodeURIComponent(HOSTILE[0])}&then=${encodeURIComponent(HOSTILE[1])}`, null, "narrow"],

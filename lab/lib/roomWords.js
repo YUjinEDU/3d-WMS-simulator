@@ -37,12 +37,16 @@ const EN = {
   listMoved: (w, n, per) => `${num(n)} ${n === 1 ? "product does" : "products do"} not fit on ${n === 1 ? "its" : "their"} shelf in the count's room (${per} different products to a shelf) and ${n === 1 ? "stands" : "stand"} on the nearest free one.`,
   listWays: (w, x, lo, hi) => `Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it. Counted each way, the answer stays the same (${w.signed(w, lo) === w.signed(w, hi) ? w.signed(w, lo) : `${w.signed(w, lo)} to ${w.signed(w, hi)}`}); taken: bay 1 at packing, odd and even facing each other.`,
   listWay: (w, way) => `Your bays as you said: ${w.wayName(w, way)}.`,
+  // people --room --where: the way taken when the list does not say it, and how far the other ways move this day's walking.
+  listWaysWalk: (w, x) => `Your list does not say which end of an aisle is bay 1, nor whether odd and even bays face each other across it; taken: ${w.wayName(w, x.way)}. Read the other ways, the walking of this day is ${x.ways.matters ? `${w.signed(w, x.ways.lo)} to ${w.signed(w, x.ways.hi)}: say how your bays run` : "about the same"}.`,
   listLabels: (w, ex) => `Your codes name their own parts (like "${ex}") and are read by those names.`,
   listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle, and give them as --now "bay=1.2 width=1.5" (or length= for a whole aisle).`,
   listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle, and bay= counts so; length= says it if not.`,
   listAsk: (w, a) => a.kind === "cut" ? `The parts of "${a.code}", a place of your list, cannot be seen: how many characters are the aisle, the bay along it and the shelf? My guess: ${a.best.cut ? a.best.cut.join(", ") : "?"}.`
     : `Your list's places look like "${a.code}". Which part is the aisle, which the bay along it and which the shelf? It is cut into ${a.parts.map((p, k) => `${k + 1} "${p}"`).join(", ")}.${a.best && a.best.aisle !== null ? ` My guess: aisle ${a.best.aisle + 1}, bay ${a.best.bay === null ? "none" : a.best.bay + 1}, shelf ${a.best.level === null ? "none" : a.best.level + 1}.` : ""}`,
   listAskHow: (w, t) => `Say so with --parts "${t}" (the parts counted from 1; none where there is none).`,
+  // The list reader's own sentence (locations.js) names --column, the order file's: the list's columns are --where-column.
+  listSays: (s) => String(s).replace(/--column "/g, '--where-column "'),
 
   // the first line
   same: (w, C, onlyProducts) => `${C}: people walk about the same. Not worth moving ${onlyProducts ? "products" : "shelves"} for.`,
@@ -141,7 +145,8 @@ const EN = {
     crossAisle: (w, v) => `Your list's bays skip ${v.from} to ${v.to} in every aisle, between bays that are used: that looks like a cross aisle in the middle, and the count has one block without one. A list of what stands where cannot tell empty bays from a cross aisle: if those bays only stand empty, say so with --numbering gaps=empty.`,
     listAisles: (w, v) => `Your list has ${w.count(v.list, "aisle", "aisles")} and --now says ${v.room}: give the same number, or leave aisles out of --now.`,
     listFull: () => "The room cannot hold your list's products on its shelves: give more shelves or products on a shelf (per-shelf=).",
-    listUnread: (w, v) => `Your list cannot be read yet: ${v.errors[0]}`,
+    listAsk: (w, v) => (v.ask ? `${w.listAsk(w, v.ask)} ${w.listAskHow(w, partsText(v.ask))}` : w.listAskHow(w, "aisle=1 bay=2 shelf=3")), // people --where: the question rooms asks, as a refusal
+    listUnread: (w, v) => `Your list cannot be read yet: ${w.listSays(v.errors[0])}`,
     notParts: (w, v) => `--parts ${v.value}: write which part is which, like "aisle=1 bay=2 shelf=3" (the parts counted from 1; none where there is none).`,
     notNumbering: (w, v) => `--numbering ${v.value}: write bay1=packing or bay1=back, sides=odd-even or sides=along, and gaps=empty when bays that no aisle uses only stand empty.`,
     bayNeedsList: () => "bay= is the length of one bay, counted with the bays of your list: give --where as well, or length= for a whole aisle.",
@@ -187,6 +192,8 @@ EN.page = {
   listRoom: (w, r) => `Your list has ${w.count(r.aisles, "aisle", "aisles")} with up to ${w.count(r.bays.along, "bay", "bays")} and ${r.shelves} ${r.shelves === 1 ? "shelf" : "shelves"}. Measure two things: how long a bay is and how wide an aisle.`,
   listRoomSides: (w, r) => `If odd and even bays face each other across the aisle, that is ${w.count(r.bays.parity, "bay", "bays")} along each aisle.`,
   listAskHow: () => "Say which part is which.",
+  // On the page nothing is typed: the question without its setting (the form asks it).
+  listSays: (s) => String(s).replace(/ (?:Add|Name it with|say so with) --column .*?(?: to say so)?\.(?= |$)/g, "").replace(/--column "(\w+)=([^"]*)"/g, '"$2" as the $1'),
   note: {
     widthAssumed: (w, n, unit) => `The aisles are taken as ${w.len(n.m, unit)} clear (say their width to change it).`,
     perShelfAssumed: (w, n, unit) => `Each shelf of ${w.len(1.2, unit)} is taken to hold ${n.n} different products (say how many to change it).`,
@@ -281,8 +288,10 @@ function render(d, ctx = {}, lang = "en") {
   // The day of work, in people's own sentence (crewWords.js), when it is not the calendar day (docs/design/workday.md).
   const wd = d.workday;
   if (wd && (wd.roundTheClock || wd.cutoff !== null)) {
-    const said = require("./crewWords").words(lang).workday({ start: wd.start === null ? null : hhmm(wd.start), cutoff: wd.cutoff === null ? null : wd.cutoff === 1440 ? "24:00" : hhmm(wd.cutoff),
-      assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: wd.nightPct, carried: d.oneDay ? wd.late : 0, orders: d.oneDay ? wd.firstDayOrders : 0, oneDay: d.oneDay });
+    const cw = require("./crewWords").words(lang), day = { start: wd.start === null ? null : hhmm(wd.start), cutoff: wd.cutoff === null ? null : wd.cutoff === 1440 ? "24:00" : hhmm(wd.cutoff),
+      assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: wd.nightPct, carried: d.oneDay ? wd.late : 0, orders: d.oneDay ? wd.firstDayOrders : 0, oneDay: d.oneDay };
+    // Both of people's sentences: round the clock (people's last), and how the day was cut (an assumption there): no crew sentence here to hold the times.
+    const said = [cw.workday(day), cw.workdayDetail(day)].filter(Boolean).join(" ");
     if (said) (wd.assumed.start || wd.assumed.cutoff ? limit : assumptions).push(said);
   }
   for (const n of [...d.now.notes, ...(d.then?.notes ?? [])]) if (w.note[n.code]) assumptions.push(w.note[n.code](w, n, unit));

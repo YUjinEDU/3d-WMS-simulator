@@ -109,13 +109,14 @@ for (const W of [EN, KO]) {
 // The chart counts pickers; its caption says with how many packers (the answer's, decision.chartPackers), each day too.
 for (const W of [EN, KO]) for (const name of ["example", "week"]) {
   const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED[name] }, W), charts = m.chart ? [m.chart] : m.parts.map((p) => p.chart).filter(Boolean);
-  ok(charts.length > 0 && charts.every((c) => c.packers === W.chartPackers(2)), `${W.lang} ${name}: the chart says with how many packers`);
+  const want = (SAVED[name].decision ? [SAVED[name].decision] : SAVED[name].parts.map((p) => p.decision)).filter(Boolean).map((d) => W.chartPackers(d.chartPackers, d.chartPackers === d.packers ? null : d.packers));
+  ok(charts.length > 0 && charts.length === want.length && charts.every((c, i) => c.packers === want[i]), `${W.lang} ${name}: the chart says with how many packers`);
 }
 // "the answer" is written only beside the sentence's own time: a chart of other packers than the answer's (a room's) marks no
 // row and says both numbers; with the answer's packers the marked row's time is the headline's.
 for (const W of [EN, KO]) {
   const ex = SAVED.example, other = { ...ex, decision: { ...ex.decision, chartPackers: 4 } };
-  const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: other }, W), mine = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: ex }, W);
+  const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: other }, W), mine = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: SAVED.week }, W).parts[0]; // the example's own chart is at 3 packers, its answer at 2: the week's normal day has both at 2
   ok(!m.chart.rows.some((r) => r.chosen) && m.chart.packers === W.chartPackers(4, 2), `${W.lang}: a chart of 4 packers beside an answer of 2 marks a row as the answer (${m.chart.packers})`);
   const marked = mine.chart.rows.find((r) => r.chosen), clockOf = (t) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.round(t % 60)).padStart(2, "0")}`;
   ok(marked && mine.headline.includes(clockOf(marked.mean)), `${W.lang}: the marked time ${marked && clockOf(marked.mean)} is not the headline's (${mine.headline})`);
@@ -155,6 +156,22 @@ for (const W of [EN, KO]) {
     ok(w.rooms.filter((r) => r.answer).length === 1 && w.rooms.every((r) => w.summary.includes(r.finish)), `race ${W.lang}: the sentence for a screen reader names each room's finish`);
   }
 }
+// A day that climbs (answers/climb.json): the chart has a row per crew, pickers and packers, the crews named marked; the race
+// plays the crews named, marks none of them as the answer and sets each against the first.
+{
+  const Race = require("../src/ask/race.js"), RW = { en: require("../src/ask/race.words.en.js"), ko: require("../src/ask/race.words.ko.js") }, a = SAVED.climb;
+  const named = a.decision.climb.named.map((c) => `${c.pickers}/${c.packers}`);
+  for (const W of [EN, KO]) {
+    const chart = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: a }, W).chart;
+    ok(chart.title === W.chartTitleClimb && chart.packers === null, `${W.lang} climb chart: titled by crew, no one packer count`);
+    ok(chart.rows.length === a.decision.rows.length + a.decision.others.length && chart.rows.every((r) => r.label === W.crewLabel(r.pickers, r.packers)), `${W.lang} climb chart: a row per crew, labelled with both`);
+    ok(chart.rows.filter((r) => r.chosen).map((r) => `${r.pickers}/${r.packers}`).join() === named.join() && chart.rows.filter((r) => r.chosen).every((r) => r.note === W.named), `${W.lang} climb chart: the crews named are marked`);
+    const plan = require("../lab/lib/race").raceOf(a), w = Race.wordsOf({ ...plan, crews: plan.crews }, { ...W, ...RW[W.lang] });
+    ok(plan.climb && plan.crews.map((c) => `${c.pickers}/${c.packers}`).join() === named.join(), `${W.lang} climb race: the crews named are the rooms`);
+    ok(w.rooms.every((r) => !r.answer) && w.rooms.slice(1).every((r) => r.versus.includes(RW[W.lang].raceCrew(plan.crews[0].pickers, plan.crews[0].packers))), `${W.lang} climb race: no room is the answer, each set against the first`);
+    ok(w.rooms.every((r) => w.summary.includes(r.label) && w.summary.includes(r.finish)), `${W.lang} climb race: the sentence for a screen reader names each crew`);
+  }
+}
 const models = {};
 for (const W of [EN, KO]) for (const { name, state } of STATES) {
   const m = Content.contentOf(state, W), all = strings(m);
@@ -166,10 +183,11 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
 {
   const ex = models["en:example"];
   ok(ex.headline === EXAMPLE_HEAD, `example headline: ${ex.headline}`);
-  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 5 && ex.chart.rows.find((r) => r.chosen).pickers === 3, "example chart: 8 rows, 5 with one try, 3 chosen");
-  // The search stops once 2 pickers are far slower than 3 (13:33 against 12:24): 1 picker is not simulated, and every drawn crew fits the scale.
+  ok(ex.chart.rows.length === 8 && ex.chart.rows.filter((r) => r.kind === "scout").length === 4 && !ex.chart.rows.some((r) => r.chosen) && ex.chart.packers === EN.chartPackers(3, 2), "example chart: 8 rows, 4 with one try, none marked as the answer (the chart at 3 packers, the answer at 2)");
+  // The chart is at 3 packers (decision.chartPackers): 2 pickers are far slower than 3 (13:24 against 12:16), 1 picker is not simulated, and every drawn crew fits the scale.
   ok(ex.chart.rows.find((r) => r.pickers === 1).kind === "not" && ex.chart.rows.filter((r) => r.kind !== "not").every((r) => !r.beyond), "example chart: 1 picker not simulated, every crew drawn inside the scale");
-  ok(ex.table.rows.length === 8 && ex.actions.length === 0 && ex.tone === "ok", "example: table of 8 crews, no actions");
+  // 10 crews: 2 to 8 pickers at the chart's 3 packers, 8+2, 8+8 (the most packers) and the answer, 3+2 (crew.js chartPackers).
+  ok(ex.table.rows.length === 10 && ex.table.rows.some((r) => r[0] === "3" && r[1] === "2") && ex.actions.length === 0 && ex.tone === "ok", "example: table of 10 crews, no actions");
   ok(models["ko:example"].headline.startsWith("피커 3명과 포장 인원 2명이면 충분합니다") && models["ko:example"].notice === null, "Korean example headline");
   ok(models["en:late"].tone === "warn" && models["en:late"].chart.deadline.text === "Deadline 12:00", "late: warn, deadline line at 12:00");
   ok(models["en:atmost"].tone === "warn" && /^8 pickers is the most/.test(models["en:atmost"].headline), "8 pickers are not enough");
@@ -184,7 +202,7 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   }
   ok(models["en:example"].chart.rows.every((r) => r.note !== EN.notYet), "a final answer says not simulated, never not yet");
   ok(Content.contentOf({ kind: "running", label: "yours", fileName: "x", answer: SAVED.atmost }, EN).notice === EN.soFar, "a sentence that arrives before the end is marked as not final");
-  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 3.", "running with rows: chart, no sentence");
+  ok(models["en:running-rows"].chart && models["en:running-rows"].headline === null && models["en:running-rows"].progress.crews === "Crew sizes with every try done: 8.", "running with rows: chart, no sentence (after 10 of 22 tries only 8 pickers is complete)");
   ok(models["en:days"].days.options.length === 3 && models["en:days"].days.options.find((o) => o.selected).value === "2023-01-12", "days: three to choose, busiest chosen");
   const refused = models["en:refused"];
   ok(refused.refusal.head === EN.refusedHead && refused.refusal.reasons.length === 3 && refused.refusal.reasons[0] === 'line 3: quantity "<img src=x onerror=alert(2)>" must be a whole number from 1 to 1000', "refused: the reasons of orders.js");
@@ -212,7 +230,10 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
     ok(m.assumed.open.length >= 3 && m.assumed.open.length <= 5 && m.assumed.more.length >= 6 && m.assumed.moreText === W.moreAssumed(m.assumed.more.length), `${W.lang} example: ${m.assumed.open.length} assumptions open, ${m.assumed.more.length} behind "${m.assumed.moreText}"`);
     ok(m.notCovered.open.length === 0 && m.notCovered.more.length === W.notCovered.length && m.notCovered.moreText === W.moreNotCovered(W.notCovered.length), `${W.lang}: what is not covered, behind one line`);
   }
-  ok(models["en:example"].assumed.open[0].startsWith("The warehouse is not yours") && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the warehouse first; Korean in Korean");
+  // What the visitor can change first (the crew), the warehouse among them (crewWords.js render's order since 2026-12-27).
+  // The page says where to draw your own warehouse; the command line says --room (lab/lib/crewWords.js layout, layoutPage).
+  for (const W of [EN, KO]) ok(models[`${W.lang}:example`].assumed.open.some((a) => a === require("../lab/lib/crewWords").words(W.lang).layoutPage) && !strings(models[`${W.lang}:example`]).some((s) => /--room/.test(s)), `${W.lang} example: the layout sentence in the page's form`);
+  ok(models["en:example"].assumed.open[0].startsWith("Packers: ") && models["en:example"].assumed.open.some((a) => a.startsWith("The warehouse is not yours")) && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the crew first, the warehouse open; Korean in Korean");
   // The notes of the reader: each example of noteWords.js is known and said in Korean, and the page's English names no setting.
   for (const n of require("../lab/lib/noteWords").NOTES) {
     const { pageNote } = require("../lab/lib/noteWords");
@@ -341,7 +362,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // there, not counted here.
   // 2026-12-27: + 3,000 bytes for "Watch this day in 3D": the button, its words in both languages and the hand-over (page.js watchDay: the example's
   // days/example.json, or the engine's own day, under the key the 3D page reads), which the example needs without the engine.
-  const LIMIT = 72000 + 7437 + 800 + 3000 + 400; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
+  // 2026-12-27: + 1,500 bytes for a day that climbs (every order there at the start and no deadline, lab/lib/crew.js climbOf): its chart
+  // has a row per crew, pickers and packers, with the crews named marked, and the words for it in the language loaded.
+  const LIMIT = 72000 + 7437 + 800 + 3000 + 400 + 1500; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -408,7 +431,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
-  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|times|times\.words\.(en|ko)|take|take\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
+  doc.head = { appendChild(n) { if (!n.src) return n; const at = local(n.src); later(() => { if (!noWords && at && /[\\/](words\.(en|ko)|roomstep|watch|times|times\.words\.(en|ko)|take|take\.words\.(en|ko))\.js$/.test(at) && fs.existsSync(at)) { vm.runInContext(fs.readFileSync(at, "utf8"), win, { filename: at }); n.listeners.load[0](); } else n.listeners.error[0](); }); return n; } };
   win.window = win; win.self = win;
   if (engine) win.AskEngine = engine; // part 2's engine (src/ask/engine), here a stub that records what it is given
   vm.createContext(win);
@@ -509,6 +532,12 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     win.localStorage = { setItem() { throw new Error("QuotaExceededError"); } }; went.length = 0;
     watch.listeners.click[0](); await settle();
     ok(doc.getElementById("ask-watch-note").textContent === EN.watchBlocked && !went.length, "page: storage refused or full is said, and the page stays");
+    // "Show me in 3D" under the why answer: days/why.json under the key, then the 3D page; the moment is in the payload
+    const show = find((n) => n.tagName === "button" && n.children[0] && n.children[0].data === EN.whyShow);
+    ok(!!show && JSON.parse(fs.readFileSync(path.join(ASK, "days/why.json"), "utf8")).moment.kind === "start", "page: the why answer offers Show me in 3D, and its day has a moment");
+    kept[key] = undefined; went.length = 0; win.localStorage = { setItem(k, v) { kept[k] = v; } };
+    show.listeners.click[0](); await settle();
+    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/why.json"), "utf8") && went.join() === "http://site.test/3d/?lang=en", `page: Show me in 3D leaves days/why.json under the key and opens the 3D page (${went})`);
     ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
     ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });

@@ -36,14 +36,21 @@ const crew = {
   fewerPackers: (w, pk, later, t, one, k) => `${w.packers(pk)}이면 ${later} 늦은 ${w.when(t, k)} 끝납니다${one ? "(시도 1번)" : ""}.`,
   fewerPeople: (w, n, k, fewer, later, one) => `${w.crew(w, n, k)}이면 ${fewer}명 적고, 마지막 주문은 ${later >= 1 ? `${w.minutes(later)} 늦게` : "늦지 않게"} 포장됩니다${one ? "(한 번의 시도)" : ""}.`,
   bothJobs: (w, n, pk) => `이렇게 작은 곳에서는 한 사람이 피킹과 포장을 함께 하기도 합니다. 이 모델은 두 일을 나눠 두므로, ${w.crew(w, n, pk)}은 여기서 ${n + pk}명이지, 한 사람이 나눠 맡는 일 ${n + pk}개가 아닙니다.`,
-  workday: (d) => {
+  workday: (d) => (d.roundTheClock ? `주문이 하루 종일 들어옵니다(22:00~06:00 사이가 ${d.nightPct}%). 그래서 이 시각은 일하는 시각이 아닙니다. 작업 시작 시각과, 그날 나가는 주문의 마감 시각을 알려 주세요.` : ""),
+  ifDay: (s, d) => { const a = d.assumed.start ? `작업이 ${d.start}에 시작` : null, b = d.assumed.cutoff ? `${d.cutoff} 이후 주문이 다음 날 나간` : null; return `${a && b ? `${a}하고 ${b}다면` : a ? `${a}한다면` : `${b}다면`}, ${s}`; },
+  workdayDetail: (d) => {
     const as = (x) => (x ? "(가정)" : "");
-    return [d.roundTheClock && `주문이 하루 종일 들어옵니다(22:00~06:00 사이가 ${d.nightPct}%). 이 시각은 고객이 주문한 시각이지 직원이 일하는 시각이 아닙니다.`,
-      d.start !== null && `작업은 ${d.start}${as(d.assumed.start)}에 시작하고, 그 전에 들어온 주문은 그때 기다리고 있습니다.`,
+    return [d.start !== null && `작업은 ${d.start}${as(d.assumed.start)}에 시작하고, 그 전에 들어온 주문은 그때 기다리고 있습니다.`,
       d.cutoff !== null && (d.oneDay ? (d.carried ? `주문 ${d.orders}건 중 ${d.carried}건은 마감 ${d.cutoff}${as(d.assumed.cutoff)} 뒤에 들어와 어젯밤 주문으로 보고, 역시 시작 때 기다립니다.` : "")
         : `마감 ${d.cutoff}${as(d.assumed.cutoff)} 뒤에 들어온 주문은 다음 날 나갑니다.` + (d.carried ? ` 그래서 이 날의 주문 ${d.orders}건 중 ${d.carried}건은 전날 들어온 것으로, 시작 때 기다립니다.` : "")),
-      d.assumed.start || d.assumed.cutoff ? "하루가 다르면 작업 시작 시각과 그날 주문 마감 시각을 알려 주세요." : ""].filter(Boolean).join(" ");
+      ].filter(Boolean).join(" ");
   },
+  climbAt: (t, k) => (k ? `${t}까지` : `${t} 안에`),
+  climb: (w, crews, k, fewerOut, close) => `이날 주문은 ${crews.map((c, i) => `${i === 0 ? w.crew(w, c.n, c.pk) : c.pk === null || c.pk === undefined ? `${c.n}명` : `${c.n}명과 ${c.pk}명`}이면 ${w.climbAt(c.t, k)}${i === 0 && fewerOut ? "(이보다 적으면 하루 근무 안에 끝나지 않습니다)" : ""}`).join(", ")} 모두 포장됩니다${close ? `. ${w.closeWho(w, close)} 기준선에 걸쳐 있습니다` : ""}. 언제까지 내보내야 하는지 알려 주시면 그에 맞는 인원을 답합니다.`,
+  climbNone: (w, n, pk, t, k, little, top) => `${pk === null || pk === undefined ? w.pickers(8) : "피커 8명과 포장 인원 8명"}까지 어떤 인원도 이날 주문을 하루 근무 8시간 안에 내보내지 못합니다. ${top ? "이 모델의 가장 큰 인원인" : "아직 도움이 되는 가장 큰 인원인"} ${w.crew(w, n, pk)}이면 ${w.when(t, k)} 끝납니다.`,
+  closeWho: (w, c) => `${c.n}번째 ${c.role === "picker" ? "피커를" : "포장 인원을"} 더 둘지는`, // with its particle
+  closeCall: (w, s, c) => s.replace(/\.$/, `. ${w.closeWho(w, c)} 기준선에 걸쳐 있습니다.`),
+  shortDay: (w, n, k, by, one) => `${w.crew(w, n, k)}이면 ${by} 끝납니다${one ? "(한 번의 시도)" : ""}.`,
   unfinishedArrivals: (w, hi, hours, last, after, start) => `${w.pickers(hi)}으로도 시뮬레이션 ${hours}시간 안에 모든 주문을 포장하지 못합니다. 주문이 ${last}까지 계속 들어오기 때문이며, 작업 시작 ${start}에서 ${after} 뒤입니다. 이 시각이 고객의 주문 시각이라면 작업 시작 시각과 그날 주문 마감 시각을 알려 주세요(start와 cutoff).`,
   also: (list) => `이렇게도 말할 수 있습니다: ${list.map((o) => `--${o.option} ${o.example}(${({ start: "작업 시작 시각", cutoff: "그날 주문 마감 시각", perShoeBox: "신발 상자 하나에 들어가는 상품 수", day: "파일의 다른 날", unitSec: "행의 수량 하나가 더하는 초" })[o.option]})`).join(", ")}.`,
   unfinished: (w, hi, hours) => `${w.pickers(hi)}으로도 시뮬레이션 ${hours}시간 안에 모든 주문을 포장하지 못합니다. 파일을 나누거나 check_orders로 확인하세요.`,
@@ -76,6 +83,7 @@ const crew = {
   dateOnly: (col) => `"${col}" 열에는 시각 없이 날짜만 있습니다: 그날의 주문이 모두 처음부터 있고, 피커가 비는 대로 나갑니다.`,
   scout: "1 (길 찾기용)",
 
+  headClimb: ["피커", "포장 인원", "마지막 피킹", "마지막 주문 포장", "지급 근무시간", "시도별 범위", "마지막 한 명이 줄인 시간", "통로 대기", "시도"],
   head: ["피커", "포장 인원", "마지막 피킹", "마지막 주문 포장", "지급 근무시간", "시도별 범위", "마지막 한 명이 줄인 시간", "통로 대기", "시도"],
   none: "–",
   tries: (row) => row.tried === 1 && !row.complete && !row.stuck && !row.failed && !row.unfinished ? "1 (길 찾기용)" : `${row.tried - row.stuck - row.failed - row.unfinished}번 정상` + (row.stuck ? `, ${row.stuck}번 멈춤` : "") + (row.failed ? `, ${row.failed}번 실패` : "") + (row.unfinished ? `, ${row.unfinished}번 미완료` : ""),
@@ -85,7 +93,8 @@ const crew = {
   problemsHead: "잘못된 실행(평균에 섞지 않고 따로 둡니다):",
 
   assumedHead: "가정:",
-  layout: "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 자기 창고 배치는 아직 넣을 수 없습니다. 정확한 시각보다 인원끼리의 차이를 보세요.",
+  layout: "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 정확한 시각보다 인원끼리의 차이를 보세요. 자기 창고는 --room으로 넣을 수 있습니다(통로, 길이, 선반; docs/your-warehouse.md).",
+  layoutPage: "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 정확한 시각보다 인원끼리의 차이를 보세요. 자기 창고는 \"우리 창고\"에서 그릴 수 있습니다.",
   encoding: (name) => (name === "UTF-16" ? "파일 앞부분이 UTF-16이라고 알려 주어 UTF-16 텍스트로 읽었습니다." : `파일이 UTF-8이 아니라서, 알려진 열 이름이 나오는 인코딩인 ${name}(으)로 읽었습니다.`),
   units: (sec, given) => `행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 ${sec}초가 더해집니다(${given ? "지정한 값" : "실제 피킹 기록에서 낱개로 잰 값. 박스째나 큰 상품은 더 걸려 약 4.3초입니다"}).`,
   timesFrom: (col, first) => `주문은 "${col}" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 ${first}에 나갑니다.`,
@@ -104,11 +113,12 @@ const crew = {
   stock: "재고: 주문한 상품은 모두 처음부터 주문 수량만큼 피킹 선반에 있습니다. 떨어지지도, 다시 채우지도, 입고하지도 않고, 리치 트럭도 다니지 않습니다.",
   staff: (n, minutes, hours) => `포장 인원 ${n}명, 처음부터 끝까지 있습니다. 피커는 약 ${hours}시간마다 ${minutes}분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.`,
   staffFound: (n, little, minutes, hours) => `포장 인원: 따라갈 수 있는 가장 적은 수로, 여기서는 ${n}명입니다. 피커가 가장 많을 때와 답의 피커 수일 때 모두, 한 명 적으면 ${little} 이상 늦게 끝나거나 마감을 놓칩니다. 모두 처음부터 끝까지 있습니다. 피커는 약 ${hours}시간마다 ${minutes}분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.`,
+  staffClimb: (from, little, minutes, hours) => `포장 인원은 피커와 함께 셉니다: ${from}에서 시작해 한 명씩 늘리되, 마지막 피킹 뒤에도 포장이 이어지면 포장 인원을, 아니면 피커를 늘리고(어느 쪽을 늘려도 효과가 작으면 둘을 함께 늘려 봅니다), 한 명을 더 두어도 ${little}보다 덜 앞당겨지면 멈춥니다. 모두 처음부터 끝까지 일합니다. 피커는 약 ${hours}시간마다 ${minutes}분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.`,
   stations: "포장 인원이 2명 이상이면 절반은 웹 주문(3줄까지, 택배 상자)을, 절반은 매장 주문(카톤)을 포장합니다. 할 일이 없는 사람은 반대편에 주문 4건이 기다리면 그쪽을 돕습니다. 1명이면 둘 다 포장합니다.",
   shortSeen: (pct) => `피킹의 ${pct}%는 여전히 재고를 찾지 못했습니다(피킹 위치가 없는 SKU). 이 피킹은 끝난 것으로 세므로, 완료가 그만큼 이릅니다.`,
   triesNote: (n) => `인원마다 운을 바꿔(걷는 속도, 끼어드는 일) ${n}번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.`,
   day: (used, by, list) => `파일에 ${list.length}일의 주문이 있습니다(${list.map((d) => `${d.day}: ${d.lines}개`).join(", ")}). 이 답은 ${used}에 대한 것으로, ${({ busiest: "가장 바쁜 날입니다. 다른 날도 물어볼 수 있습니다", normal: "평소 하루, 개수로 가운데인 날입니다. 다른 날도 물어볼 수 있습니다", largest: "이 도구가 시뮬레이션할 수 있는 가장 바쁜 날입니다(더 바쁜 날은 하루에 받을 수 있는 양을 넘습니다). 다른 날도 물어볼 수 있습니다" })[by] ?? "고른 날입니다"}.`,
-  ruleLittle: (little, given) => (given ? `"효과가 작다"는 한 명을 더 두어도 완료가 ${little}보다 덜 앞당겨진다는 뜻입니다(지정한 값).` : `"효과가 작다"는 한 명을 더 두어도 완료가 ${little}보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.`),
+  ruleLittle: (little, given) => (given ? `"효과가 작다"는 피커나 포장 인원 한 명을 더 두어도 완료가 ${little}보다 덜 앞당겨진다는 뜻입니다(지정한 값).` : `"효과가 작다"는 피커나 포장 인원 한 명을 더 두어도 완료가 ${little}보다 덜 앞당겨진다는 뜻입니다.`),
   stoppedEarly: "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다.",
 };
 

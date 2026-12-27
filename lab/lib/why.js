@@ -175,9 +175,10 @@ function stretchOf(summary, rule, cause) {
   for (const { place, segs } of byPlace.values()) {
     segs.sort((a, b) => a.fromSec - b.fromSec);
     let run = null;
-    const end = () => { if (run && (!best || run.orderSec > best.orderSec)) best = { fromSec: run.fromSec, toSec: run.toSec, coveredSec: run.coveredSec, orderSec: run.orderSec, orders: run.orders.size, place }; };
+    const end = () => { if (run && (!best || run.orderSec > best.orderSec)) best = { fromSec: run.fromSec, toSec: run.toSec, coveredSec: run.coveredSec, orderSec: run.orderSec, orders: run.orders.size, place, segs: run.segs }; };
     for (const g of segs) {
-      if (!run || g.fromSec > run.toSec + RULE.gapSec) { end(); run = { fromSec: g.fromSec, toSec: g.toSec, coveredSec: 0, orderSec: 0, orders: new Set(), lastSec: g.fromSec }; }
+      if (!run || g.fromSec > run.toSec + RULE.gapSec) { end(); run = { fromSec: g.fromSec, toSec: g.toSec, coveredSec: 0, orderSec: 0, orders: new Set(), lastSec: g.fromSec, segs: [] }; }
+      run.segs.push(g);
       run.coveredSec += Math.max(0, g.toSec - Math.max(g.fromSec, run.lastSec));
       run.lastSec = Math.max(run.lastSec, g.toSec);
       run.toSec = Math.max(run.toSec, g.toSec);
@@ -186,7 +187,26 @@ function stretchOf(summary, rule, cause) {
     }
     end();
   }
-  return best && { ...best, tick: Math.round(best.fromSec / summary.dt) };
+  if (!best) return null;
+  const { segs: waits, ...stretch } = best;
+  return { ...stretch, tick: Math.round(best.fromSec / summary.dt), peak: peakOf(waits, summary.dt) };
+}
+
+/**
+ * The moment inside a stretch worth looking at: when most of its late orders wait at once (at the place of the stretch: for a place that is an aisle or the bench,
+ * the minute at which most wait there). waits: the stretch's segments { fromSec, toSec }. { sec, tick, count }: the middle of the first time the count is largest.
+ * Nothing is run for it: the segments are what the order clock already traced.
+ */
+function peakOf(waits, dt) {
+  const edges = waits.flatMap((g) => [[g.fromSec, 1], [g.toSec, -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); // an end before a start at the same second
+  let now = 0, best = { count: 0, from: 0, to: 0 };
+  for (let i = 0; i < edges.length; i++) {
+    now += edges[i][1];
+    const next = edges[i + 1] ? edges[i + 1][0] : edges[i][0];
+    if (now > best.count && next > edges[i][0]) best = { count: now, from: edges[i][0], to: next };
+  }
+  const sec = (best.from + best.to) / 2;
+  return { sec: Math.round(sec * 100) / 100, tick: Math.round(sec / dt), count: best.count };
 }
 // Only places the floor has: an aisle of the record's list, the packing bench, a corridor; anything else is "elsewhere".
 function placeOf(places, id, stage) {
@@ -241,4 +261,4 @@ function decide(question, seen) {
     main, stretch, table };
 }
 
-module.exports = { CAUSES, RULE, summarize, nextTrials, decide, lateOf, lateRule, effect, stretchOf, changeFor, isHeld };
+module.exports = { CAUSES, RULE, summarize, nextTrials, decide, lateOf, lateRule, effect, stretchOf, peakOf, changeFor, isHeld };

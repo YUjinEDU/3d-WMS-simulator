@@ -11,7 +11,7 @@ const { open, hhmm } = require("../lib/question");
 const { record } = require("../lib/sayLater");
 const { words: crewWords } = require("../lib/crewWords");
 const store = require("../lib/store");
-const PEOPLE = require("./people")[0];
+const PEOPLE = require("./people")[0], { withList } = require("./people");
 const { withRoom, errorWords: roomPeopleErrors } = require("../lib/peopleRoomWords");
 const { errorWords: roomErrors } = require("../lib/roomWords");
 const { RoomError } = require("../lib/rooms");
@@ -26,6 +26,7 @@ const WHY = {
     skuMapping: PEOPLE.schema.properties.skuMapping, columns: PEOPLE.schema.properties.columns, dateOrder: PEOPLE.schema.properties.dateOrder,
     linesPerWave: PEOPLE.schema.properties.linesPerWave, waveWindowMin: PEOPLE.schema.properties.waveWindowMin, unitSec: PEOPLE.schema.properties.unitSec,
     perShoeBox: PEOPLE.schema.properties.perShoeBox, room: PEOPLE.schema.properties.room, products: PEOPLE.schema.properties.products,
+    where: PEOPLE.schema.properties.where, whereColumns: PEOPLE.schema.properties.whereColumns, parts: PEOPLE.schema.properties.parts, numbering: PEOPLE.schema.properties.numbering,
     lang: { enum: ["en"], description: "Language of the answer" } } },
   async run(input, ctx) {
     const seeds = input.seeds ?? [1, 2, 3], pickers = input.pickers ?? 4, packers = input.packers ?? 4;
@@ -35,7 +36,7 @@ const WHY = {
     // One day: the one asked for, else the busiest the engine takes (people answers a normal day as well).
     const warehouse = input.room === undefined ? floor({ strategy: "CLASS-BASED", layout: null }, {}).warehouse : null, info = readTextInfo(input.file, ctx.baseDir); // a room: the file's own products (question.js)
     let q;
-    try { q = open(info, input, warehouse); } catch (e) { if (!(e instanceof RoomError)) throw e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; throw out; }
+    try { q = open(withList(info, input, ctx), input, warehouse); } catch (e) { if (!(e instanceof RoomError)) throw e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; throw out; }
     const roomRefused = (e) => { if (!(e instanceof RoomError)) return e; const out = Error(roomPeopleErrors(e, input.lang) ?? roomErrors(e, input.lang)); out.usage = e.usage; return out; };
     let day;
     try { day = q.forDay(q.asks.at(-1)); } catch (e) { throw roomRefused(e); }
@@ -54,15 +55,16 @@ const WHY = {
       done.records.forEach((r, i) => { records.push(r); seen.push({ arm: next[i].arm, seed: next[i].seed, summary: summarize(r) }); });
     }
     const decision = decide(question, seen), w = words(input.lang);
-    const said0 = [w.stock, ...(day.room ? [] : [w.layout]), ...q.fileSentences(w, day)], assumptions = day.room ? withRoom(said0, day.room.data, input.lang, { after: w.stock }).assumptions : said0; // a room: its own sentences after stock (peopleRoomWords.js), as answerWords does
+    const said0 = [...q.fileSentences(w, day), w.stock, ...(day.room ? [] : [w.layout])], assumptions = day.room ? withRoom(said0, day.room.data, input.lang, { after: w.stock }).assumptions : said0; // as people: the file first, then the model's; a room: its own sentences after stock (peopleRoomWords.js)
     const said = render(decision, { origin: day.origin, question, assumptions }, input.lang);
     said.reading = day.reading;
-    if (day.workday) said.answer = `${crewWords(input.lang).workday(day.workday)} ${said.answer}`; // first: what a day of work is here
-    const output = { reading: day.reading, answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions,
+    if (day.workday && crewWords(input.lang).workday(day.workday)) said.answer = `${said.answer} ${crewWords(input.lang).workday(day.workday)}`; // after the cause: the cause first
+    said.also = q.also(day); // the options the answer is about and the user did not give: the last line ("You can also say: ...")
+    const output = { reading: day.reading, answer: said.answer, causes: said.causes, table: said.table, moment: said.moment, problems: said.problems, assumptions: said.assumptions, also: said.also,
       decision: { ...decision, deadlineMin, originClock: day.origin === null ? null : hhmm(day.origin) }, ...(day.workday && { workday: day.workday }), orders: { ...read.summary, wavesUsed: read.waves.length, columns: read.columns, day: day.day },
       trials: seen.map((t, i) => ({ arm: t.arm, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })),
       // what the answer is worded from, as plain data: another language says it again (lab/lib/answerWords.js whyWordsOf)
-      ctx: { ...(day.room && { room: day.room.data }), origin: day.origin, question, said: record((v) => [v.stock, ...(day.room ? [] : [v.layout]), ...q.fileSentences(v, day)]) } };
+      ctx: { ...(day.room && { room: day.room.data }), origin: day.origin, question, said: record((v) => [...q.fileSentences(v, day), v.stock, ...(day.room ? [] : [v.layout])]) } }; // in the order of assumptions above
     const answer = finish("why", input, output, records, version);
     return { ...answer, text: text(said, input.lang) };
   },

@@ -41,7 +41,8 @@ const unsupported = (missing) => Object.assign(new Error(`this browser has no ${
  * 7 rounds of one or two (test_ask_engine.js --timeline, the example: 8 pickers with 8 packers, then with 2, then pairs
  * around the answer), and the most pickers with few packers is a crowded day that takes about 4 trials' time (30 s of the
  * example's 73 s). A round waits for its longest trial (x 1.5). The range is half to twice that: another computer, another
- * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s). In a room the slow case runs 6 more
+ * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s). Not yet measured again since the chart's
+ * packers are settled on every seed when the first try is close (crew.js chartPackers): the example now runs 22 trials. In a room the slow case runs 6 more
  * (the crew and one picker more on each of the 3 tries, people.js), as many rounds as that takes at once.
  */
 function estimate(rows, jobs, room) {
@@ -78,10 +79,13 @@ async function bytesOf(file) {
 }
 
 /**
- * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, unit, signal, jobs }
+ * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, where, unit, signal, jobs }
  * room: the visitor's own room as people takes it (question.js open(): { aisles, aisleLengthM, aisleWidthM, levels,
  * productsPerShelf, products, carry }, lengths in metres); the answer is then for that room (ctx.room says it). unit: "ft" to
  * say its lengths in feet in the page's words.
+ * where: the visitor's list of where products stand, with a room: { file?, bytes?, text? (as file), parts?, numbering?, columns? }
+ * (people --where, --parts, --numbering, --whereColumns; lab/lib/locations.js reads it). A list the codes of which say no aisle
+ * comes back refused with listAsk: { ask, question } (the rooms tool's question, roomWhere.js) for the form to ask.
  * onProgress(done, partial): trials finished so far; partial is { estimate: { rows, jobs, lowSec, highSec }, rounds: [{ role,
  * day, decision }] }, the decision so far of each day (people.js ctx.onRound).
  * Returns people's answer with words: { en, ko } (lab/lib/answerWords.js, from the answer's own data) and the file's header (for
@@ -96,11 +100,15 @@ async function ask(file, options, onProgress) {
   await load();
   const bytes = await bytesOf(file), where = `/visitor/${++asked}/${String(file.name || "orders.csv").replace(/[^\w.-]+/g, "_").slice(-80) || "orders.csv"}`;
   fs.put(where, bytes);
+  const list = options.where ? `${where}.where.csv` : null; // without a room people refuses it (whereNeedsRoom), as the command line does
+  if (list) fs.put(list, await bytesOf(options.where));
   let done = 0, rounds = 0;
   const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };
   // A sentence about the file or the question (the reader's, the day's, the deadline's) is a refusal: a plain Error before any trial.
   // Anything else, or anything once trials run, is a fault of the engine, shown as one.
-  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) } : null);
+  // A room or list people refuses (people.js roomSaid keeps the RoomError): in the page's words; the list's question as data.
+  const refusal = (e) => (e && e.room instanceof RoomError && !done && !rounds ? { ...roomRefusal(e.room), header: headerOf(), ask: [], ...(e.room.code === "listAsk" && { listAsk: e.room.values }) }
+    : e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) } : null);
   // The count found the room short of places for the file (roomFill.js "room: ..."): said in both languages, with the way out.
   const tooSmall = (e) => {
     if (!options.room || !/^room: /.test(e.message)) return null;
@@ -112,9 +120,11 @@ async function ask(file, options, onProgress) {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
     if (signal && signal.aborted) throw stopped();
     // start, cutoff: the visitor's day of work (HH:MM), as people --start --cutoff take them (docs/design/workday.md)
-    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.start && { start: options.start }), ...(options.cutoff && { cutoff: options.cutoff }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }) };
+    input = { file: where, ...(options.deadline && { deadline: options.deadline }), ...(options.start && { start: options.start }), ...(options.cutoff && { cutoff: options.cutoff }), ...(options.day && { day: options.day }), ...(options.columns && { columns: options.columns }), ...(options.room && { room: options.room }),
+      ...(list && { where: list, ...Object.fromEntries(["parts", "numbering", "columns"].filter((k) => options.where[k] !== undefined).map((k) => [k === "columns" ? "whereColumns" : k, options.where[k]])) }) };
     check(PEOPLE.schema, input, "people"); // as lab/lib/tools.js call()
-    if (input.room) try { roomOf(input.room); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
+    // With a list its aisles and shelves come from it: people checks the room then.
+    if (input.room && !input.where) try { roomOf(input.room); } catch (e) { if (e instanceof RoomError) return { ...roomRefusal(e), header: headerOf(), ask: [] }; throw e; }
     jobs = jobsFor(options.jobs); rows = Math.max(0, readTextInfo(where, "/").text.split("\n").filter((l) => l.trim() !== "").length - 1);
   } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
@@ -166,7 +176,7 @@ async function race(options) {
     return { ...c, packedAt: Math.round(s.packedAt * 100) / 100, trace: run.trace };
   });
   const p = r.plan;
-  return { origin: p.origin, seed: p.seed, seeds: p.seeds, answer: p.answer, packers: p.packers, crews };
+  return { origin: p.origin, seed: p.seed, seeds: p.seeds, answer: p.answer, packers: p.packers, ...(p.climb && { climb: true }), crews };
 }
 
 /** "Watch this day in 3D" (docs/design/see-your-day.md): is there a day of the last answer to play (one day, in the page's own warehouse), and the text for it. */
