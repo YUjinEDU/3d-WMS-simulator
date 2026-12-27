@@ -250,32 +250,7 @@ function searchTrials(asked, seen) {
   const raised = raisedPackers(question, seen, at, own.packers);
   if (raised.scout !== undefined) return [{ pickers: at, packers: raised.scout, seed: scout }];
   if (raised.need !== undefined) return missing(at, raised.need);
-  if (asked.deadline !== null || step.mode !== "knee") return [];
-  const both = diagonalOf(question, seen, at, raised.packers);
-  if (both.scout) return [{ ...both.scout, seed: scout }];
-  return both.need ? missing(both.need.pickers, both.need.packers) : [];
-}
-// Packers found, no deadline: one more picker and one more packer together, tried once on the first seed when the search
-// is done. A picker who is worth nothing with k packers can be worth much with k + 1, and the search tries one more packer
-// only at the pickers it picked (docs/design/two-rooms.md, long_orders: 7 and 2 against 8 and 3). Settled on every seed unless
-// that one try is a clear no (it saves less than little), taken when it saves at least 2 x little on average (little for each
-// of the two people), so the answer does not hang on which seed went first; repeated from there.
-// { pickers, packers, steps: [{ pickers, packers, packed, saving }] } or { scout } / { need } (a trial still needed).
-function diagonalOf(question, seen, at, k) {
-  const steps = [];
-  let p = at;
-  while (p < question.hi && k < PACKERS_MAX) {
-    const here = scoutOf(question, seen, p, k), more = scoutOf(question, seen, p + 1, k + 1);
-    if (!more) return { scout: { pickers: p + 1, packers: k + 1 } };
-    if (!(usable(here) && usable(more) && here.packedAt - more.packedAt >= littleOf(question, [here]))) break;
-    const from = crewOf(question, seen, p, k), up = crewOf(question, seen, p + 1, k + 1);
-    if (!up.complete) return { need: { pickers: p + 1, packers: k + 1 } };
-    const s = saving(from, up);
-    if (!s || !(s.mean >= 2 * littleFor(up))) break; // two people: little for each
-    steps.push({ pickers: p, packers: k, packed: from.packed, saving: s, tries: s.seeds });
-    p++; k++;
-  }
-  return { pickers: p, packers: k, steps };
+  return [];
 }
 // Packers found, and packing still runs on after picking at the pick: one more packer is tried once, settled when that
 // try saves at least little, and then taken into the answer when it saves at least little on every try, the same
@@ -308,9 +283,8 @@ function closeBelow(question, seen, at) {
 // It climbs from the fewest (question.lo pickers, 1 packer or the user's packers; climbFrom on the busiest day), one person
 // more at a time: a packer when packing ran on after the last pick (RULE.packTailMin), a picker otherwise, both when that is
 // not clear (the tail within half of packTailMin of it, or a try that did not finish), and the other one too when the first
-// saves little. A move is tried on the first seed; that one try decides when it is clear either way (2 x little or more, less
-// than half of little), else the mean over every seed does. It stops when one more person saves little and one more of both
-// saves less than 2 x little (the pair step below).
+// saves little. A move is tried on the first seed; one try of 2 x little or more is a step, else the mean over every seed
+// decides. It stops when one more person saves little and one more of both saves less than 2 x little (the pair step below).
 // Named: the first rung done within RULE.workdayMin of the start (on the mean over every seed), the last rung, and one in
 // between when more than three rungs lie between them; every one named is tried on every seed, a rung passed through once.
 // Returns { need } (trials still to run) beside what is known: { rungs, side, stop, named, fits, fewerOut }.
@@ -339,13 +313,14 @@ function climbOf(question, seen) {
     const tried = order.filter((m) => at(m.pickers, m.packers));
     let best = tried.reduce((a, b) => (gain(b) > gain(a) ? b : a));
     if (gain(best) < little && tried.length < order.length) return out({ need: [first(order.find((m) => !at(m.pickers, m.packers)))] });
-    // One try decides when it is clear either way: twice little or more is a step, less than half of little a no. Between the
-    // two, this crew and the moves in between run on every seed, and the move that saves the most on the mean is taken when
-    // that is at least little; so the crews named do not hang on which seed went first.
+    // One try of twice little or more is a step. Otherwise the stop is decided on the mean: this crew and every move tried from
+    // it that was not slower on its one try run on every seed, and the move that saves the most on the mean is taken when that
+    // is at least little. One try is no clear no here: on webshop one more picker saves 6 min on the first seed and 16 on the
+    // mean (seeds differ by up to 25 min), so a gate on that try made the crews named hang on which seed went first.
     const next = (m) => { side.push(...tried.filter((x) => x !== m)); p = m.pickers; k = m.packers; };
     if (gain(best) >= 2 * little) { next(best); continue; }
     let s = null;
-    const band = tried.filter((m) => gain(m) >= little / 2);
+    const band = tried.filter((m) => gain(m) >= 0);
     if (band.length) {
       const need = missing([{ pickers: p, packers: k }, ...band]);
       if (need.length) return out({ need });
@@ -355,8 +330,8 @@ function climbOf(question, seen) {
       if (top) { s = top.s; best = top.m; }
     }
     // Picking and packing both hold the finish: one more of either saves little, one more of both may not (single_lines in a
-    // small room: 2 and 2 take 3 h 28 min, 6 and 5 one hour). Tried once, the same gate as diagonalOf: a clear no under
-    // little on that try, else taken when it saves at least 2 x little on the mean over every seed.
+    // small room: 2 and 2 take 3 h 28 min, 6 and 5 one hour). Tried once: a clear no under little on that try (two
+    // people, little for each), else taken when it saves at least 2 x little on the mean over every seed.
     const pair = moves.length > 1 ? { pickers: p + 1, packers: k + 1 } : null;
     if (pair) {
       if (!at(pair.pickers, pair.packers)) return out({ need: [first(pair)] });
@@ -399,21 +374,10 @@ function decide(asked, seen) {
     return { ...c, bySeed: undefined, hoursPaid: hoursPaid(n, question.packers, c), savedByLast: prev, savedOnAllTries: Boolean(prev && below.complete && c.complete), meets: question.deadline === null ? null : meets(c, question.deadline) && c.complete,
       late: question.deadline === null ? null : [...c.bySeed.values()].filter((s) => !usable(s) || s.packedAt > question.deadline).length };
   });
-  let at = step.pick ?? null;
+  const at = step.pick ?? null;
   const top = crew(question.hi), found = asked.packers === null || asked.packers === undefined;
   const mine = at === null ? null : answerPackers(asked, question, seen, at), settled = mine?.packers ?? question.packers;
-  let packers = at !== null && found && mine?.packers !== undefined ? raisedPackers(question, seen, at, settled).packers ?? settled : settled;
-  // One more of both together (diagonalOf), when it was settled: the answer moves there, and says from where.
-  let together = null;
-  if (at !== null && found && mine?.packers !== undefined && asked.deadline === null && step.mode === "knee") {
-    const both = diagonalOf(question, seen, at, packers);
-    if (both.steps?.length) {
-      // From the crew the search had to the one taken, over every step (a step's own saving is in steps).
-      const from = both.steps[0], s = saving(crewOf(question, seen, from.pickers, from.packers), crewOf(question, seen, both.pickers, both.packers));
-      together = { pickers: from.pickers, packers: from.packers, packed: from.packed, saving: s, tries: s.seeds, steps: both.steps };
-      at = both.pickers; packers = both.packers;
-    }
-  }
+  const packers = at !== null && found && mine?.packers !== undefined ? raisedPackers(question, seen, at, settled).packers ?? settled : settled;
   const c = at === null ? null : crewOf(question, seen, at, packers);
   const limit = c && c.ok ? taken(limitOf(question, seen, at, rows, step.mode), packers) : null;
   const others = [...new Set(seen.filter((r) => r.packers !== question.packers).map((r) => `${r.pickers}/${r.packers}`))]
@@ -426,11 +390,14 @@ function decide(asked, seen) {
   const fewerPeople = c && c.ok && step.mode !== "none" ? fewerPeopleOf(at, packers, c, [...rows, ...others]) : null;
   const fewerK = c && c.ok && found && packers === settled ? fewerPackersSaid(question, seen, c) : null;
   const named = [fewerPeople, fewerK && { pickers: at, packers: fewerK.packers }].filter(Boolean);
-  return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, packers, packersFound: found, chartPackers: question.packers, together,
+  return { unpacked, mode: step.mode, recommended: step.mode === "none" ? null : at, shown: at, packers, packersFound: found, chartPackers: question.packers,
     crew: c && c.ok ? { pickers: at, packers, picked: c.picked, packed: c.packed, complete: c.complete } : null, addsUp: c && c.ok && step.mode === "knee" ? addsUp(question, seen, c) : null,
     earliest: c && c.ok && step.mode === "knee" ? earliestOf(question, seen, c) : null,
     fewerPeople,
     shortDay: c && c.ok && step.mode === "knee" && asked.deadline === null ? shortDayOf(question, seen, at, packers, c, [...rows, ...others], found, named) : null,
+    // One more picker at the answer's own packers, when they differ from the chart's and that crew ran on every seed (else the
+    // sentence says the chart's rows); no try is added for it.
+    nextAtOwn: c && c.ok && c.complete && packers !== question.packers && crewOf(question, seen, at + 1, packers).complete ? saving(c, crewOf(question, seen, at + 1, packers)) : null,
     closeCall: !(c && c.ok && step.mode === "knee" && asked.deadline === null) ? null : found && chart.close && packers === chart.packers ? chart.close : closeCallOf(question, seen, c, found),
     fewerPackers: fewerK, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
     limit, rows, others, problems, top: bestOf(found, top, crewOf(question, seen, question.hi, PACKERS_MAX)), rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.little, given: question.little ?? null } };
@@ -462,7 +429,7 @@ function decideClimb(asked, seen) {
   const head = named && named.length ? named[0] : null, last = named?.at(-1), stop = cl.stop, nx = stop?.next;
   const closeCall = named && stop?.saving && Math.abs(stop.saving.mean - little) < RULE.closeMin && last
     ? { role: nx.pickers > last.pickers ? "picker" : "packer", n: nx.pickers > last.pickers ? nx.pickers : nx.packers, saving: stop.saving } : null;
-  return { unpacked, mode: "climb", recommended: head ? head.pickers : null, shown: head ? head.pickers : null, packers: head ? head.packers : given ? asked.packers : null, packersFound: !given, chartPackers: null, together: null,
+  return { unpacked, mode: "climb", recommended: head ? head.pickers : null, shown: head ? head.pickers : null, packers: head ? head.packers : given ? asked.packers : null, packersFound: !given, chartPackers: null,
     climb: named && named.length ? { named, fits: cl.fits, fewerOut: cl.fewerOut, stop, workdayMin: RULE.workdayMin } : null,
     crew: head ? { pickers: head.pickers, packers: head.packers, picked: head.picked, packed: head.packed, complete: head.complete } : null,
     addsUp: null, earliest: null, fewerPeople: null, shortDay: null, fewerPackers: null, nearBelow: null, closeCall, limit: null, rows, others, problems, top: null, rule };

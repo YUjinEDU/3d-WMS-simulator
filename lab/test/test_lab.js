@@ -1478,11 +1478,11 @@ test("people: without packers the answer finds both numbers, fewest people first
   // Packing runs on after picking at the pick, though the packers kept up with 8 pickers (the packing tail grows as fewer
   // pickers deliver later): one more packer saves more than little on every try, so the answer takes it and says so.
   const tail = ask(Q({ packers: null, little: 11 }), (p, k, seed) => ({ pickedAt: 150 + seed / 10, packedAt: 154 + (64 + 32 * (8 - p)) / k + seed / 10, packBusyMin: 100 }));
-  // Then one more of both (diagonalOf): 2 pickers and 6 packers save 15 min over 1 and 5, more than little (11): taken, and said.
-  assert.deepEqual([tail.decision.recommended, tail.decision.chartPackers, tail.decision.packers, tail.decision.together.pickers, tail.decision.together.packers], [2, 4, 6, 1, 5]);
-  assert.match(tail.words.answer, /^2 pickers and 6 packers are enough: the last order is packed at 11:17\..* With 1 picker and 5 packers the last order would be packed 15 min later, at 11:32: one more picker and one more packer together/);
-  assert.ok(!/With 4 packers it would be|With 5 packers it would be/.test(tail.words.answer), "the packers below the answer are said twice");
-  assert.ok(tail.seen.length <= 27, `${tail.seen.length} trials`); // 22 before the diagonal (its tries on every seed, twice: 1+5 to 2+6, then 3+7 settled and not taken)
+  // One more packer saves more than little at 1 picker (5), one more picker after that saves 8 min: little.
+  assert.deepEqual([tail.decision.recommended, tail.decision.chartPackers, tail.decision.packers], [1, 4, 5]);
+  assert.match(tail.words.answer, /^1 picker and 5 packers are enough: the last order is packed at 11:32\. A second picker would save 8 min, which is little \(under 11 min\)\./);
+  assert.ok(!/one more picker and one more packer/.test(tail.words.answer));
+  assert.ok(tail.seen.length <= 27, `${tail.seen.length} trials`);
 });
 
 test("people: hours paid in every row, a crew with 3 people fewer within 30 min named, the two-day headline with packers", () => {
@@ -1593,7 +1593,7 @@ test("people: a day that climbs names up to three crews, fewest people first, an
   assert.deepEqual(decision.rows.map((r) => `${r.pickers}+${r.packers}`), ["1+1", "2+1", "2+2", "3+2"]);
   assert.deepEqual(decision.climb.named.map((r) => [r.pickers, r.packers, r.complete]), [[1, 1, true], [2, 1, true], [3, 2, true]]);
   assert.deepEqual([decision.shown, decision.packers, decision.climb.stop.kind, decision.climb.stop.next], [1, 1, "little", { pickers: 4, packers: 2 }]);
-  assert.ok(seen.length <= 17, `${seen.length} tries`); // with one try of 3 and 3 at the stop (the pair step: a clear no)
+  assert.ok(seen.length <= 19, `${seen.length} tries`); // the stop settled on every seed: 4 and 2, 3 and 3 (the pair step: a clear no on one try)
   assert.equal(words.answer.split(". ")[0], "1 picker and 1 packer get this day out by 13:35, 2 and 1 by 11:45, 3 and 2 by 10:15");
   assert.match(words.answer, /Say when it has to be out and the answer names the crew./);
   assert.ok(!/enough/.test(words.answer + words.limit), words.answer);
@@ -1658,10 +1658,10 @@ test("people: a short day without a deadline names the smallest crew tried; the 
   // A deadline, or a long day: no such sentence.
   assert.equal(ask(Q({ little: undefined, deadline: 120 }), short).decision.shortDay, null);
   assert.equal(ask(Q({ little: undefined }), (p, k, seed) => ({ pickedAt: 200 + 60 / p + seed, packedAt: 204 + 60 / p + seed })).decision.shortDay, null);
-  // Packers found (one more of both is taken: 3 and 3): a crew the answer already names (3 people fewer) is not named twice; the next smallest is.
+  // Packers found (2 and 2; one packer fewer is said): a crew the answer already names is not named twice; the next smallest is.
   const found = ask(Q({ little: undefined, packers: null }), (p, k, seed) => ({ pickedAt: 20 + 60 / p + seed, packedAt: 24 + 60 / p + 30 / k + seed }));
-  assert.deepEqual([found.decision.recommended, found.decision.packers, found.decision.fewerPeople.pickers, found.decision.fewerPeople.packers, found.decision.shortDay.pickers, found.decision.shortDay.packers], [3, 3, 2, 1, 1, 2]);
-  assert.match(found.words.answer, /With 2 pickers and 1 packer, 3 people fewer, the last order is packed 29 min later \(one try\)\. 1 picker and 2 packers do it by 09:40 \(one try\)\.$/);
+  assert.deepEqual([found.decision.recommended, found.decision.packers, found.decision.fewerPeople, found.decision.shortDay.pickers, found.decision.shortDay.packers], [2, 2, null, 1, 2]);
+  assert.match(found.words.answer, /With 1 packer it would be 15 min later, at 09:25 \(one try\)\. 1 picker and 2 packers do it by 09:40 \(one try\)\.$/);
   // The day assumed: both times inside the crew sentence, the round-the-clock lead at the end; one assumed, only that one.
   const day = { start: "08:00", cutoff: "08:00", assumed: { start: true, cutoff: true }, roundTheClock: true, nightPct: 46, carried: 10, orders: 200, oneDay: true };
   const en = ask(Q({ little: undefined }), short, { workday: day }).words.answer;
@@ -1673,32 +1673,6 @@ test("people: a short day without a deadline names the smallest crew tried; the 
   assert.match(ko, /^작업이 08:00에 시작하고 08:00 이후 주문이 다음 날 나간다면, 피커 2명이면 충분합니다/);
   assert.match(ko, /피커 1명과 포장 인원 4명이면 09:25까지 끝납니다\(한 번의 시도\)\./);
   assert.match(ko, /주문이 하루 종일 들어옵니다\(22:00~06:00 사이가 46%\)\..*알려 주세요\.$/);
-});
-
-test("people: packers found, a picker worth nothing with 2 packers but much with 3: one more of both is tried, and taken", () => {
-  // As long_orders in docs/design/two-rooms.md: picking takes 5 + 860/p min, packing 122 min with 2 packers, 60 with 3.
-  // 8 pickers save little over 7 with 2 packers, one more packer saves little at 7; 8 and 3 together save 15 min.
-  const both = (p, k, seed) => { const pick = 5 + 860 / p; return { pickedAt: pick + seed, packedAt: Math.max(pick, k === 1 ? 250 : k === 2 ? 122 : 60) + 4 + seed, packBusyMin: 0 }; };
-  const a = ask(Q({ packers: null, little: undefined }), both);
-  assert.deepEqual([a.decision.recommended, a.decision.packers, a.decision.together.pickers, a.decision.together.packers, Math.round(a.decision.together.saving.mean)], [8, 3, 7, 2, 15]);
-  assert.match(a.words.answer, /^8 pickers and 3 packers are enough: .* With 7 pickers and 2 packers the last order would be packed 15 min later, at 10:14: one more picker and one more packer together bring it that much earlier\./);
-  assert.match(render(a.decision, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: null, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }, "ko").answer,
-    /피커 7명과 포장 인원 2명이면 마지막 주문이 15분 늦은 10:14에 포장됩니다: 피커와 포장 인원을 한 명씩 함께 늘리면 그만큼 앞당겨집니다\./);
-  // Two steps (as uci 2011-02-06: 3+4, 4+5, 5+6): the time is from the first crew to the one taken, and the steps are said.
-  const twice = render({ ...a.decision, together: { ...a.decision.together, steps: [{}, {}] } }, { origin: 480, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: null, timeColumn: "time", start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 }).answer;
-  assert.match(twice, /one more picker and one more packer together, 2 times, bring it that much earlier, each time at least "little"\./);
-  assert.equal(a.decision.together.steps.length, 1);
-  // The packers' assumption says how they were found: with one more picker, not "one packer fewer would finish later".
-  assert.match(a.words.assumptions[0], /^Packers: 3 here, taken together with one more picker from 7 pickers and 2 packers: the two together finish 15 min or more earlier\. Everyone is there/);
-  assert.doesNotMatch(a.words.assumptions[0], /one packer fewer/);
-  // Where it saves little (packers do not matter here; one more picker saves 14 min): settled on every seed, as its one try is
-  // not a clear no (under half of little), and not taken. Given packers or a deadline: not tried.
-  const plain = ask(Q({ packers: null, little: undefined }), (p, k, seed) => ({ pickedAt: 20 + 600 / p + seed, packedAt: 24 + 600 / p + seed }));
-  const dia = (x) => x.seen.filter((r) => r.pickers === x.decision.recommended + 1 && r.packers === x.decision.packers + 1);
-  assert.deepEqual([plain.decision.together, dia(plain).length], [null, 3]);
-  const given = ask(Q({ little: undefined }), both), dl = ask(Q({ packers: null, little: undefined, deadline: 140 }), both);
-  assert.equal(given.decision.together, null);
-  assert.equal(dl.decision.together, null);
 });
 
 test("people: orders round the clock all wait for the start: the reader's 'same time' warning is not said, the day is", () => {
@@ -1898,7 +1872,7 @@ test("people: a file without times, a file with several days, a bad file, and th
   assert.ok(a.text.includes("\n\n" + a.answer) && a.table.rows.length >= 1);
   inWords(a);
   assert.match(a.assumptions.join("\n"), /no order times: all orders are there at the start/);
-  assert.match(a.answer, /after \d/); // no clock to show
+  assert.match(a.answer, / in \d+ min\. Say when it has to be out/); // no clock to show; every order there at the start: the day climbs
   await refuses(people({ file: untimed, ...QUICK, deadline: "11:00" }), /no clock times/);
 
   const days = file("days.csv", "order_id,sku,qty,released_at\n" + rows.slice(0, 60).map((r, i) => `${r[0]},${r[1]},1,${i < 20 ? "2025-12-01" : "2025-12-02"} ${r[3].slice(11)}`).join("\n") + "\n");
@@ -1910,7 +1884,7 @@ test("people: a file without times, a file with several days, a bad file, and th
 
   const dates = await people({ file: file("dates_only.csv", "order,sku,order_date\n" + rows.slice(0, 30).map((r, i) => `${r[0]},${r[1]},2025-12-0${1 + (i % 2)}`).join("\n") + "\n"), ...QUICK });
   assert.match(dates.assumptions.join("\n"), /dates without times: all orders of the day are there at the start/);
-  assert.match(dates.answer, /after \d/); // no clock made up from midnight
+  assert.match(dates.answer, / in \d+ min\. Say when it has to be out/); // no clock made up from midnight; every order there at the start: the day climbs
   const foreign = await people({ file: file("foreign.csv", "order,sku\nA,TEA-1\nB,TEA-2\nB,TEA-1\n"), ...QUICK });
   assert.match(foreign.assumptions.join("\n"), /by-demand/);
   await refuses(people({ file: file("broken.csv", "order,sku,qty\nO1,AAA,2\nO2,BBB,x\n") }), /cannot be used yet:\n- line 3: quantity "x"/);

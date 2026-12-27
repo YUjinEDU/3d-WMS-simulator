@@ -56,7 +56,6 @@ const EN = {
       ].filter(Boolean).join(" ");
   },
   // No deadline and a short day: the smallest crew tried, so the owner can see what a later finish costs.
-  together: (w, n, pk, later, t, k, steps) => `With ${w.crew(w, n, pk)} the last order would be packed ${later} later, ${w.when(t, k)}: ${steps > 1 ? `one more picker and one more packer together, ${steps} times, bring it that much earlier, each time at least "little".` : "one more picker and one more packer together bring it that much earlier."}`,
   shortDay: (w, n, k, by, one) => `${w.crew(w, n, k)} do it ${by}${one ? " (one try)" : ""}.`,
   // A day with every order there at the start and no deadline (crew.js climbOf): the crews named, fewest people first, and the
   // question. crews: [{ n, pk (null: the user's packers), t }]; fewerOut: the crews below the first take longer than a working
@@ -137,7 +136,7 @@ const EN = {
   mapping: "Your SKUs are not in this warehouse, so each stands where a warehouse SKU of the same popularity stands (by-demand). The answer is about the size and shape of your orders, not about where your products are.",
   stock: "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   staff: (n, minutes, hours) => `${n} packers, there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
-  staffFound: (n, little, minutes, hours, from) => `${from ? `Packers: ${n} here, taken together with one more picker from ${from}: the two together finish ${little} or more earlier.` : `Packers: the fewest found that keep up, ${n} here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish ${little} or more later (or miss the deadline).`} Everyone is there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
+  staffFound: (n, little, minutes, hours) => `Packers: the fewest found that keep up, ${n} here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish ${little} or more later (or miss the deadline). Everyone is there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
   staffClimb: (from, little, minutes, hours) => `Packers are counted with the pickers: from ${from}, one person more at a time, a packer when packing ran on after the last pick and a picker otherwise (when one of either saves little, one more of both), until one more saves less than ${little}. Everyone is there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
   stations: "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
   shortSeen: (pct) => `${pct} % of picks still found no stock (SKUs without a pick place); they count as done, so the finish is that much early.`,
@@ -182,11 +181,9 @@ function render(decision, ctx, lang = "en") {
       if (fewer && fewer.tried) answer.push(fewer.late === fewer.tried && fewer.packed ? w.fewerMiss(w, n - 1, at(fewer.packed.mean), k) : w.fewerMissSome(w, n - 1, fewer.late, fewer.tried));
     } else if (L?.kind === "most-pickers" && n === 8) answer.push(w.atMost(w, n, at(c.packed.mean), range(c.packed), k, pk));
     else answer.push(w.enough(w, n, at(c.packed.mean), range(c.packed), k, pk));
-    const more = row(n + 1); // second: what one more would save
-    if (decision.mode !== "none" && more?.savedByLast && more.savedByLast.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.savedByLast.mean)), w.minutes(decision.rule.little),
-      more.savedByLast.notLittle?.length ? { count: more.savedByLast.notLittle.length, of: more.savedByLast.seeds, most: w.minutes(more.savedByLast.max) } : null));
-    const tg = decision.together; // one more picker and one more packer together (crew.js diagonalOf)
-    if (tg) answer.push(w.together(w, tg.pickers, tg.packers, w.minutes(tg.saving.mean), at(tg.packed.mean), k, tg.steps.length));
+    const more = decision.nextAtOwn ?? row(n + 1)?.savedByLast; // second: what one more would save, at the answer's packers when it was tried there
+    if (decision.mode !== "none" && more && more.mean < decision.rule.little) answer.push(w.oneMoreLittle(w, n + 1, w.minutes(Math.max(0, more.mean)), w.minutes(decision.rule.little),
+      more.notLittle?.length ? { count: more.notLittle.length, of: more.seeds, most: w.minutes(more.max) } : null));
     if (c.packed.mean > 600) answer.push(w.longDay(w.duration(c.packed.mean)));
     const up = decision.addsUp;
     if (up) answer.push(w.addsUp(w, up.pickers, pk, w.minutes(up.saving.mean), at(up.packed.mean), up.tries < ctx.seeds, k));
@@ -234,7 +231,7 @@ function render(decision, ctx, lang = "en") {
   const short = Math.round(Math.max(0, ...decision.rows.map((r) => r.shortPct?.mean ?? 0)));
   // What the owner can change first (packers, then what question.js says about the file in the same order), then what the model fixes.
   const most = climb ? Math.max(...climb.named.map((r) => r.packers)) : packers;
-  const assumptions = [climb && decision.packersFound ? w.staffClimb(w.crew(w, decision.rows[0].pickers, decision.rows[0].packers), w.minutes(decision.rule.little), BREAK_MIN, EVERY_H) : decision.packersFound ? w.staffFound(packers, w.minutes(decision.rule.little), BREAK_MIN, EVERY_H, decision.together ? w.crew(w, decision.together.pickers, decision.together.packers) : null) : w.staff(ctx.packers, BREAK_MIN, EVERY_H), ...(typeof ctx.file === "function" ? ctx.file(w) : ctx.file ?? []), ...(most >= 2 ? [w.stations] : []), w.stock, w.layout, // ctx.file: what is said about the file, from question.js fileSentences() (a function of the language's words, or the sentences)
+  const assumptions = [climb && decision.packersFound ? w.staffClimb(w.crew(w, decision.rows[0].pickers, decision.rows[0].packers), w.minutes(decision.rule.little), BREAK_MIN, EVERY_H) : decision.packersFound ? w.staffFound(packers, w.minutes(decision.rule.little), BREAK_MIN, EVERY_H) : w.staff(ctx.packers, BREAK_MIN, EVERY_H), ...(typeof ctx.file === "function" ? ctx.file(w) : ctx.file ?? []), ...(most >= 2 ? [w.stations] : []), w.stock, w.layout, // ctx.file: what is said about the file, from question.js fileSentences() (a function of the language's words, or the sentences)
     ...(decision.unpacked ? [decision.unpacked.max ? w.someUnpacked(decision.unpacked) : w.allPacked] : []),
     ...(short >= 1 && decision.mode !== "untrusted" ? [w.shortSeen(short)] : []), w.triesNote(ctx.seeds), w.ruleLittle(w.minutes(decision.rule.little), decision.rule.given !== null), w.stoppedEarly];
   // The options the sentences are about (question.js also), and start and cutoff when the late arrivals are why nobody finishes.

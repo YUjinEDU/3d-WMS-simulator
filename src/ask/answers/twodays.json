@@ -139,7 +139,6 @@
     "packers": 4,
     "packersFound": false,
     "chartPackers": 4,
-    "together": null,
     "crew": {
      "pickers": 3,
      "packers": 4,
@@ -159,6 +158,7 @@
     "earliest": null,
     "fewerPeople": null,
     "shortDay": null,
+    "nextAtOwn": null,
     "closeCall": null,
     "fewerPackers": null,
     "nearBelow": null,
@@ -871,7 +871,6 @@
     "packers": 4,
     "packersFound": false,
     "chartPackers": 4,
-    "together": null,
     "crew": {
      "pickers": 6,
      "packers": 4,
@@ -891,6 +890,7 @@
     "earliest": null,
     "fewerPeople": null,
     "shortDay": null,
+    "nextAtOwn": null,
     "closeCall": null,
     "fewerPackers": null,
     "nearBelow": null,

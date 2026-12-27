@@ -84,7 +84,6 @@
   "packers": 4,
   "packersFound": false,
   "chartPackers": 4,
-  "together": null,
   "crew": {
    "pickers": 5,
    "packers": 4,
@@ -104,6 +103,7 @@
   "earliest": null,
   "fewerPeople": null,
   "shortDay": null,
+  "nextAtOwn": null,
   "closeCall": null,
   "fewerPackers": null,
   "nearBelow": null,
