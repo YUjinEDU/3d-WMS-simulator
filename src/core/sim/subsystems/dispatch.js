@@ -5,7 +5,7 @@ const { skuDemandAhead, planReplenishment, isFaceOnly, needsReceipt, pick } = re
 const { TROLLEY_CAPACITY, TROLLEY_TOTES, TOTE_CAPACITY, enumerateRouteCandidates, batchStops } = require("../../footwear/routing");
 const { candidateViews, makeIssuedPlan, observe } = require("../planning/observe");
 const { DEVICE_TYPES } = require("../constants");
-const { sampleTriangular } = require("../parameters");
+const { sampleTriangular, pickScale } = require("../parameters");
 const { expandWaveOrders } = require("../wms/mapping");
 const { ruled } = require("../planning/workRules");
 const { WALK_SPEED } = require("./shared");
@@ -393,7 +393,7 @@ class DispatchMethods {
         setupSec = Math.min(165, Math.max(setupSec, departAt - this.simTime));
       }
       const walkBase = (this.config.walkSpeedTrolley || WALK_SPEED) * p.walkFactor;
-      const avgStopSec = ((this.config.searchTime || 7.5) + (this.config.touchTimeMid || 3.5) + (this.config.scanConfirmTime || 2.8)) / p.pickFactor;
+      const avgStopSec = ((this.config.searchTime || 7.5) + (this.config.touchTimeMid || 3.5) + (this.config.scanConfirmTime || 2.8)) * pickScale(this.config) / p.pickFactor;
       const distinctTotes = new Set(route.orderedStops.map((s) => s.orderId)).size;
       const unloadEst = Math.max(8, distinctTotes * (this.config.unloadPerTote || 6.5));
 

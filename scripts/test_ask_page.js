@@ -364,17 +364,49 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // days/example.json, or the engine's own day, under the key the 3D page reads), which the example needs without the engine.
   // 2026-12-27: + 1,500 bytes for a day that climbs (every order there at the start and no deadline, lab/lib/crew.js climbOf): its chart
   // has a row per crew, pickers and packers, with the crews named marked, and the words for it in the language loaded.
-  const LIMIT = 72000 + 7437 + 800 + 3000 + 400 + 1500; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
+  // 2026-12-27: + 141 bytes for the line on how one code of the visitor's list of places was read (answer.words.<lang>.listRead,
+  // product-layout-study): the model's field and the line under the answer's paragraph.
+  const LIMIT = 72000 + 7437 + 800 + 3000 + 400 + 1500 + 141; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
 
 
+// A day that climbs (no deadline, people names up to three crews): a row per crew labelled with its pickers and packers, in a
+// chart whose label column is wide enough for that ("crews"); a row is marked only for a crew named, beside that crew's own time.
+for (const W of [EN, KO]) {
+  const d = SAVED.climb.decision, m = Content.contentOf({ kind: "final", label: "yours", fileName: "x.csv", answer: SAVED.climb }, W), c = m.chart;
+  const named = d.climb.named, marked = c.rows.filter((x) => x.chosen);
+  const own = (x) => named.find((n) => n.pickers === x.pickers && n.packers === x.packers);
+  const origin = ((t) => t.split(":").reduce((h, mm) => h * 60 + +mm))(d.originClock);
+  ok(marked.length === named.length && marked.every((x) => own(x) && Math.abs(x.mean - (origin + own(x).packed.mean)) < 1e-9 && x.label === W.crewLabel(x.pickers, x.packers)),
+    `${W.lang} climb: the crews named are marked, each beside its own time (${marked.map((x) => x.label)})`);
+  const doc = fakeDocument(), fig = []; walk(View.answer(doc, m, W, () => {}), (n) => { if (n.tagName === "figure") fig.push(n.attributes.class); });
+  ok(fig.length === 1 && fig[0] === "chart crews", `${W.lang} climb: the chart has the wide label column (${fig})`);
+  const ex = []; walk(View.answer(doc, Content.contentOf({ kind: "example", label: "example", answer: SAVED.example }, W), W, () => {}), (n) => { if (n.tagName === "figure") ex.push(n.attributes.class); });
+  ok(ex.join() === "chart", `${W.lang}: the example's chart keeps the narrow one (${ex})`);
+}
+
+// How one code of the visitor's list of places was read (answer.words.<lang>.listRead): a line after the answer's paragraph, for one
+// day and once over several days, in the copied text too.
+{
+  const Take = require("../src/ask/take.js");
+  for (const W of [EN, KO]) for (const name of ["example", "twodays"]) {
+    const said = W.lang === "en" ? '"B-03-4" was read as aisle B, bay 3, shelf 4' : '"B-03-4"는 통로 B, 3번 칸, 4번째 선반으로 읽었습니다';
+    const a = JSON.parse(JSON.stringify(SAVED[name])); a.words[W.lang].listRead = said;
+    const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x.csv", answer: a }, W), shown = [];
+    walk(View.answer(fakeDocument(), m, W, () => {}), (n) => { if (n.tagName === "p" && (n.children || []).some((c) => c.data === said)) shown.push(n); });
+    const without = Content.contentOf({ kind: "final", label: "yours", fileName: "x.csv", answer: SAVED[name] }, W);
+    ok(m.listRead === said && shown.length === 1 && Take.text(m, W, null, "x").split("\n").includes(said) && without.listRead === null,
+      `${W.lang} ${name}: the list's reading is one line of the answer and of the copied text, and nothing without a list`);
+  }
+}
+
 // ---------- the answer to take along (take.js): the copied text is the page's own sentences ----------
 // For the example, a room, a late day, a file of several days and a day chosen of several, in both languages: every sentence the
 // answer region shows of these (the label, the headline, the rest, the caution, each day's lines) is a line of the text as the
 // fake document has it, and so are the room in step 2's words, one line per crew from the table and everything assumed; the
-// reading line (the file's headers) and the problems (rows of the file) are not in it. A climb day: once people's is merged.
+// reading line (the file's headers) and the problems (rows of the file) are not in it; a day that climbs too (no deadline).
 {
   const Take = require("../src/ask/take.js"), TAKE = { en: require("../src/ask/take.words.en.js"), ko: require("../src/ask/take.words.ko.js") };
   ok(JSON.stringify(Object.keys(TAKE.en).sort()) === JSON.stringify(Object.keys(TAKE.ko).sort()), "take: the same words in both languages");
@@ -387,6 +419,7 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
     ["twodays", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.twodays }, null],
     ["days", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.days }, null],
     ["stuck", { kind: "final", label: "yours", fileName: "orders.csv", answer: SAVED.stuck }, null],
+    ["climb", { kind: "final", label: "yours", fileName: "webshop.csv", answer: SAVED.climb }, null],
   ];
   for (const W of [EN, KO]) for (const [name, state, asked] of cases) {
     const m = Content.contentOf(state, W), t = Take.text(m, W, asked, "https://site.test/"), lines = t.split("\n");

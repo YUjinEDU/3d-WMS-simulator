@@ -36,7 +36,7 @@
       el("span", { class: "cval" }, r.chosen ? [r.meanText, el("span", { class: "chosenword" }, ` · ${r.note}`)] : r.beyond ? `→ ${r.meanText}` : null)));
     const axis = el("div", { class: "crow axis" }, el("span", { class: "clabel" }),
       el("span", { class: "track" }, c.axis.ticks.map((t) => el("span", { class: "tick", style: { left: pct(x(t.at)) } }, t.text))), el("span", { class: "cval" }));
-    return el("figure", { class: "chart" },
+    return el("figure", { class: c.rows.some((r) => r.climb) ? "chart crews" : "chart" },
       (c.title || c.packers) && el("figcaption", null, [c.title, c.packers].filter(Boolean).join(" ")),
       el("div", { class: "plot", "aria-hidden": "true" }, rows, axis),
       (c.key || c.deadline) && el("p", { class: "key" }, c.key, c.deadline ? `${c.key ? " " : ""}${c.deadline.text}.` : null));
@@ -104,6 +104,7 @@
       reading,
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
       m.rest && el("p", { class: "rest" }, m.rest),
+      m.listRead && el("p", { class: "rest" }, m.listRead), // how one code of the visitor's list was read
       m.times && el("div", { id: "ask-times" }),
       m.caution && el("p", { class: "caution" }, el("a", { href: "#ask-step-room" }, m.caution)), // the way in to step 2, your warehouse
       m.limit && el("p", { class: "limit" }, m.limit),

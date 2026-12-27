@@ -19,7 +19,8 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
 1. **Answer** (left column; top on a phone). A label says whose orders these are ("Example: one day of a shoe
    warehouse"). Small, above the headline: "Your file was read as: order number = …, product = …", with a closed
    "Read a column wrongly?" that opens the column form on what was read (order, product, size, quantity, time; a column
-   named there or by a button stays named for the next run; over the example it says "The example's file was read as"). The answer in one sentence, large.
+   named there or by a button stays named for the next run; over the example it says "The example's file was read as"). The answer in one sentence, large. When the visitor gave a list of where their products stand, one line after the answer's paragraph says how one of its
+   codes was read ("B-03-4" as aisle B, bay 3, shelf 4: `answer.words.<lang>.listRead`), since a list read wrongly gives a confident wrong room.
    A web shop's export (times round the clock, `docs/design/workday.md`): under the answer's sentences about the day of
    work, `times.js` (loaded with `times.words.<lang>.js` only for an answer that has a day of work) asks what people
    assumed: "Work starts at" and "Same-day cutoff: orders placed until this time go out that day", filled with what was
@@ -32,6 +33,9 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    the last order is packed, the range over the tries as a thin line, an open dot for one try only, the deadline as a
    dashed line. Crew sizes the search did not need say "not simulated" and are never drawn; while it runs they say
    "not yet", and tries already in are "first results, each from one try".
+   **A day that climbs** (no deadline: people names up to three crews): a row per crew, "2 pickers, 1 packer", fewest
+   people first, in a chart with a wider label column (`.crews`: two lines on a phone, one from 600 px); the crews named are
+   marked, each beside its own time. While their day is played through again for the race, it says so without naming which crews.
    **A file of several days** (`people` answers a normal day and the busiest one, `parts`): one headline over both, then
    each day under its title ("A normal day, 10 January") with its first sentence and its chart. Both charts are on one
    scale, in clock time, so the dots compare. A day not simulated says why and has no chart. What both days assume is said

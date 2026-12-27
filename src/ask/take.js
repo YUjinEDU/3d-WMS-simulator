@@ -4,7 +4,8 @@
 // clipboard and the page to their browser's own print window.
 //
 // The text is the page's own sentences, from the content model that view.js shows (content.js contentOf): the label (the file's
-// name, or the example's day), the day chosen in a file of several days, the headline and the rest of its paragraph, each day's
+// name, or the example's day), the day chosen in a file of several days, the headline and the rest of its paragraph, how the
+// visitor's list of places was read, each day's
 // answer, the room the answer was asked in (in step 2's words), the numbers as one line per crew, what was assumed (all of it),
 // and the page's title and tagline with its address. Left out: the line that says how the file was read (it quotes the
 // file's headers) and the problems found in the file (they can quote its rows).
@@ -34,7 +35,7 @@
   function text(m, W, asked, address) {
     const out = [], put = (...x) => out.push(...x.filter((s) => s !== null && s !== undefined && s !== false));
     const day = m.days && m.days.options.find((o) => o.selected && o.value);
-    put(m.label, day && day.text, "", m.headline, m.rest);
+    put(m.label, day && day.text, "", m.headline, m.rest, m.listRead);
     for (const p of m.parts || []) put("", `${p.title}: ${p.headline}`, p.rest, p.limit);
     put(m.limit, roomLine(W, asked), m.caution);
     for (const t of (m.tables || [m.table]).filter(Boolean)) put("", ...rowsOf(t));

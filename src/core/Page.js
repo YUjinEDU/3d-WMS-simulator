@@ -112,6 +112,8 @@ export default class Page {
     this.depotId = depotId;
     this.setCover(true);
     try {
+      // the visitor's own room (docs/design/room-in-3d.md): its own scene and clock, none of the hall's
+      if (depotId === "ROOM") { const { openRoom } = await import("./room/openRoom"); await openRoom({ scene: this.simScene, cover: (on, text) => this.setCover(on, text), seen: day, home: "./" }); return; }
       this.simScene.style.display = "block";
       this.setCover(true, t("page.cover.layout"));
       // the order waves are needed next: ask for them while the layout loads
@@ -270,10 +272,11 @@ export default class Page {
   ownDay(seen) {
     const sim = this.simulator, timeline = sim.timeline, panel = timeline.panel, moment = seen.moment;
     const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const follows = !reduced && (!moment || moment.kind === "start"); // the camera follows a picker: the day always has somebody moving in the picture
     if (moment) sim.goMoment(moment); else sim.goWelcome();
     mark("built");
     timeline.day = seen;
-    const card = dayCard(seen, { reduced, again: () => timeline.startDay(true) });
+    const card = dayCard(seen, { reduced, follows, again: () => timeline.startDay(true) });
     timeline.onDayEnd = (end) => { card.finish(end); sim.hoverDirty = true; };
     timeline.onDayStart = () => card.reopen();
     if (moment) {
@@ -287,6 +290,7 @@ export default class Page {
     lockDay(document);
     this.simScene.append(card.element);
     timeline.startDay(!reduced);
+    if (follows && !moment) sim.followFirstPicker();
     this.startedAt = timeline.sim.simTime;
     mark("warm");
     if (reduced) this.bigPlay(timeline);

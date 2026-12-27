@@ -49,13 +49,13 @@
       if (pageField) pageField.addEventListener("input", () => { input.value = pageField.value; });
       return el("p", { class: "field" }, el("label", { for: "ask-room-deadline" }, w.deadlineLabel), input, el("span", { id: "ask-room-deadline-hint", class: "hint" }, w.roomStep.deadlineHint));
     }
-    /** The room as people takes it (question.js open(): lengths in metres, carry only when chosen, products where they stand);
-     * which "then": the changed room of "What if I change it?". */
+    /** The room as people takes it (question.js open(): lengths in metres, carry and pace only when said, products where they
+     * stand); which "then": the changed room of "What if I change it?". */
     function people(which) {
       const room = page.room();
       if (!room) return null;
-      const then = which === "then" && room.then, { carry, ...r } = then || room.room, where = (then && room.thenWhere) || room.where;
-      return { ...r, ...(carry && { carry }), ...(where && where !== "unknown" && { products: where }) };
+      const then = which === "then" && room.then, { carry, pace, ...r } = then || room.room, where = (then && room.thenWhere) || room.where;
+      return { ...r, ...(carry && { carry }), ...(pace && { pace }), ...(where && where !== "unknown" && { products: where }) };
     }
     // the answer's own crew (not a chart row: those may be at other packers) and when its last order is packed, in the form's words
     function crewOf(d) {
@@ -92,7 +92,7 @@
     function ofAddress() {
       files().then(() => {
         const rc = window.AskRoomLab.rc, d = window.AskRoom.decode(rc, page.params.get("room"));
-        if (d && !page.room()) page.setRoom({ room: { ...window.AskRoom.formOfRoom(rc, d.room), carry: d.room.carry }, unit: d.unit || "m", where: d.products });
+        if (d && !page.room()) page.setRoom({ room: { ...window.AskRoom.formOfRoom(rc, d.room), carry: d.room.carry, pace: d.room.pace }, unit: d.unit || "m", where: d.products });
       }, () => {});
     }
     return { form, people, ofAddress };

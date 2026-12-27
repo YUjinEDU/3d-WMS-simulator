@@ -7,7 +7,7 @@
 })(this, {
   raceHead: "The same orders, the same clock",
   raceTime: "Time of day",
-  racePreparing: "The same day with one picker fewer and one more is being played through for this picture; it comes here shortly.",
+  racePreparing: "The same day is being played through again for this picture, crew beside crew; it comes here shortly.",
   racePlay: "Play", racePause: "Pause", raceAgain: "Again",
   raceKey: { trip: "picking", wait: "waiting", idle: "nothing to do", packedKey: "orders packed", cameKey: "ordered, not packed yet" },
   racePacked: (k, total) => `${k}/${total}`,

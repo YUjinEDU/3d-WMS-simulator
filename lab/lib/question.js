@@ -14,9 +14,11 @@
 // input (what the user gave): start, cutoff, day, which ("normal" | "busiest"), deadline, columns, skuMapping, dateOrder, linesPerWave, waveWindowMin, unitSec;
 // room (the visitor's own room, docs/design/two-rooms.md "people in the visitor's own room"): text as the rooms tool's --now
 // ("aisles=8 length=12 shelves=5 carry=24", read by rooms.js readRoom) or a plain object { aisles, aisleLengthM, aisleWidthM,
-// levels, productsPerShelf, products, carry } checked by the same limits; products (a number): how many products are kept.
+// levels, productsPerShelf, products, carry, pace } checked by the same limits; products (a number): how many products are kept.
 // With a room the warehouse is the file's own products (roomFill.js; the one handed in is not used), each day gets day.room
-// (the placement and what is said about it) and base() builds the block layout with tripUnits = carry.
+// (the placement and what is said about it) and base() builds the block layout with tripUnits = carry. pace (order lines one
+// person picks in an hour) becomes the engine's seconds a pick (settings.pickSec) by the arithmetic of lab/lib/pace.js on the
+// day's count; without it the engine's own draws, and day.room.data.pace says what that is in lines an hour here.
 // One file of one day gives one ask, null, and the same text, clock and sentences the tools had before; a file of several days is cut by
 // orderDay.js, and crewDays.plan decides which days are answered.
 const { readOrders, readTable, DEFAULTS } = require("./orders");
@@ -30,6 +32,7 @@ const rc = require("./roomCount");
 const { TOTE_UNITS, ORDERS_A_TRIP } = rc;
 const { readLocations } = require("./locations");
 const { whereOf, placeList } = require("./roomWhere");
+const pace = require("./pace");
 
 // The object form's keys, as readRoom names them: the same limits and the same refusals as the text.
 const OBJECT_KEYS = { aisleLengthM: "length", aisleWidthM: "width", levels: "shelves", productsPerShelf: "perShelf" };
@@ -60,6 +63,21 @@ function listOf(source, input, text, read) {
   if (where.ask) throw new RoomError("listAsk", { ask: where.ask, question: where.question });
   return { where, way: numbering.way ?? WAYS[0], wayGiven: !!numbering.way };
 }
+/**
+ * The pace in a filled room (roomFill.js): the lines an hour asked (or null) and the seconds a pick they give, the engine's own
+ * lines an hour here, and the most and least the room allows with this carrier. A pace outside them is refused in words.
+ */
+const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
+function paceIn(fill, asked, carry, unitSec, fixed = null) {
+  const { parts, own: mean, ...b } = pace.paceHere(fill.day, fill.count, carry, unitSec), own = round(mean);
+  if (asked === undefined) return { given: false, perHour: own, pickSec: null, own, lo: round(b.lo), hi: round(b.hi) };
+  // The same people on every day answered: the seconds a pick found on the first day (the normal one) are kept for the next.
+  if (fixed !== null) return { given: true, perHour: asked, pickSec: fixed, own, lo: round(b.lo), hi: round(b.hi), on: round(pace.perHourFor(parts, fixed)) };
+  const s = pace.pickSecFor(parts, asked);
+  if (s === null) throw new RoomError(asked > b.hi ? "paceHigh" : "paceLow", { pace: asked, lo: Math.ceil(b.lo), hi: Math.floor(b.hi), carry }, false);
+  return { given: true, perHour: asked, pickSec: round(s, 2), own, lo: round(b.lo), hi: round(b.hi) };
+}
+
 // Where the products stand, as roomCount's rules: by the file's other days, or in no order on one map (a file of one day has no other days).
 const SCATTER_SEED = 1;
 function placesFor(products, oneDay) {
@@ -137,6 +155,8 @@ function open(source, input, warehouseIn) {
   const asks = chosen.asks.length ? chosen.asks : [null];
   const days = first.days;
   // The room filled with the whole file's products for one day (roomFill.js): its day of work as people's (start, cutoff), its trips by what people carry.
+  const paceOnce = (fill) => { const p = paceIn(fill, room.values.pace, carry, input.unitSec, pickSec); if (p.pickSec !== null) pickSec = p.pickSec; return p; };
+  let pickSec = null; // the visitor's pace as seconds a pick, found on the first day answered and kept (paceIn)
   const roomFor = (d) => {
     if (!room) return null;
     const kept = input.products ?? null, form = { ...room.room, ...(kept && { productsKept: kept }) };
@@ -147,7 +167,7 @@ function open(source, input, warehouseIn) {
     // A building given that the room does not fit is refused as the rooms tool refuses it (not run in a room that is not there).
     const f = fill.count.fit, g = fill.count.geometry;
     if (f.fitsBuilding === false) throw new RoomError("buildingFit", { unit: room.unit, fit: { ...f, leftM: f.building ? { across: f.building.widthM - g.widthM, depth: f.building.depthM - g.depthM } : null, change: fill.count.change?.best ?? null } });
-    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
+    return { layout: fill.layout, data: { form: room.values, unit: room.unit, notes: room.notes, carry, carryGiven: room.values.carry !== undefined, pace: paceOnce(fill), linesPerWave: options.linesPerWave, waveWindowMin: options.waveWindowMin,
       orderCap: ORDERS_A_TRIP, byOrders: fill.day.byOrders, trips: fill.day.trips.length, mostTrips: fill.count.occupancy.mostTrips,
       places: { rule: pl.rule, given: pl.given, oneDay: pl.oneDay, seed: pl.seed }, ...(placed && { where: whereData(listed, placed, form, fill) }), products: fill.count.fit.products, kept: kept && kept > fill.count.fit.products ? kept : null, slow: null } };
   };
@@ -196,7 +216,7 @@ function open(source, input, warehouseIn) {
     base(file, day, { packers, pickers } = {}) {
       return { orders: { file, ...options, ...(day.mapping && { skuMapping: "by-demand" }) }, release: { mode: day.timeColumn ? "arrivals" : "asap" }, packers, hours: day.hours, forklifts: 0,
         ...(pickers !== undefined && { pickers }), ...(day.room && { layout: day.room.layout }),
-        rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }), ...(day.room && { tripUnits: carry }) } };
+        rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }), ...(day.room && { tripUnits: carry }), ...(day.room?.data.pace.pickSec != null && { pickSec: day.room.data.pace.pickSec }) } };
     },
     /** The options the answer's sentences are about and the user did not give, as data: [{ option, example }]. The command line prints them as
      *  its last line ("You can also say: --start 08:00 ..."); the page has its own fields. In the order the sentences come. */

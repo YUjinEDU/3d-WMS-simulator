@@ -22,7 +22,7 @@ const SHARED = {
 const PAGES = {
   people: {
     what: "how many pickers you need, and when the last order is packed.",
-    options: [["deadline", "11:30", "the smallest crew with every order packed by then"], ["room", '"aisles=8 length=12 shelves=3"', "your own room, as rooms --now; carry= what one person carries"],
+    options: [["deadline", "11:30", "the smallest crew with every order packed by then"], ["room", '"aisles=8 length=12 shelves=3"', "your own room, as rooms --now; carry= what one person carries, pace= order lines one person picks in an hour"],
       ["products", "800", "with room: how many products you keep, if more than the file shows"], COLUMN, ...DAY, SHARED.start, SHARED.cutoff, ["packers", "3", "people packing (without it: the fewest that keep up)"],
       ["maxPickers", "6", "most pickers to try (8, the model's limit)"], ["minPickers", "2", "fewest pickers to try (1)"], SHARED.perShoeBox, SHARED.unitSec,
       ["seeds", "1,2,3,4,5", "the tries per crew, each with its own luck (1,2,3)"], ["little", "10", "minutes one more person must save to count (15)"],
@@ -43,7 +43,7 @@ const PAGES = {
   },
   rooms: {
     what: "does a change to your room make people walk less? Counted on your orders.",
-    options: [["now", '"aisles=8 length=12 shelves=5"', "your room: aisles, metres of shelving along one aisle, shelves one above the other; also per-shelf= (6), width= of the aisle (1.5), carry= shoe boxes on one trip (4), building=30x20, lengths in m or ft (40ft); products=beside-packing, fronts or scattered says where products stand"],
+    options: [["now", '"aisles=8 length=12 shelves=5"', "your room: aisles, metres of shelving along one aisle, shelves one above the other; also per-shelf= (6), width= of the aisle (1.5), carry= shoe boxes on one trip (4), pace= order lines one person picks in an hour, building=30x20, lengths in m or ft (40ft); products=beside-packing, fronts or scattered says where products stand"],
       ["then", '"aisles=9 length=10.8"', "only what changes; or products=fronts, products=closed-up"],
       ["where", "stock.csv", "your list of where each product stands: counted where they stand"],
       ["parts", '"aisle=1 bay=2 shelf=3"', "which part of a place code is which, counted from 1"],

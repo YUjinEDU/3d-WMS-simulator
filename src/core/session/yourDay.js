@@ -14,6 +14,8 @@
 // sim of that try, so it ends on the same tick with the same checkpoint (scripts/test_your_day.js).
 const { normalize } = require("./scenario");
 const { validate, normalizeDay, checkpoint } = require("./recording");
+const { buildBlockLayout } = require("../sim/blockLayout");
+const { BLOCK } = require("../sim/floorPlan");
 
 const FORMAT = "warehouse-day/1", KEY = "warehouse-day", RUN = "warehouse-run/1";
 // A moment the day is shown from (the third answer, "Why are we late?"): the tick, what is looked at there (the start, where pickers are waited for; the packing benches; an aisle) and
@@ -55,7 +57,7 @@ function unpack(a) {
 /** A sentence for the visitor when a job cannot be watched; null when it can. @param {any} job @param {any} record */
 function refusal(job, record) {
   if (job?.orders?.source !== "csv") return "Only a try with an order file of your own can be watched as your day in 3D.";
-  if (job.layout) return "Your own room is not in the 3D warehouse yet: it shows the example hall only.";
+  if (job.layout && job.layout.placement === undefined) return "A changed hall, or a room without your own products in it, is not played in 3D; only the example hall and your own room.";
   if (job.policy !== "shipped" || Object.keys(job.parameters || {}).length || job.fork || (job.commands || []).length)
     return "This try changes the model (a policy, parameters or commands), which the 3D page does not play.";
   if (!["arrivals", "asap"].includes(job.release?.mode)) return `Waves released "${job.release?.mode}" are not played in 3D; only as they come in.`;
@@ -65,17 +67,18 @@ function refusal(job, record) {
 
 /**
  * The payload of one try, as text. Throws a sentence when the try cannot be watched or the day is larger than the limit.
- * @param {{ job: any, orders: { skus: string[], waves: any[], times: number[] | null }, record: any, versions: { model: string, data: string },
+ * @param {{ job: any, inputs?: Record<string, string>, orders: { skus: string[], waves: any[], times: number[] | null }, record: any, versions: { model: string, data: string },
  *   origin?: number | null, said?: { mean: number, lo: number, hi: number, tries: number } | null,
  *   moment?: { tick: number, kind: "start" | "packing" | "aisle", place: string | null, deadline: number | null } | null }} input
- *   orders: lab/lib/orders.js ownOrders(job, inputs, warehouse), the day as the lab hands it to the engine; record: the try's lab record
+ *   inputs: the frozen job's inputs (a room's placement is one of them, by hash); orders: lab/lib/orders.js ownOrders(job, inputs, warehouse), the day as the lab hands it to the engine; record: the try's lab record
  *   (engine.js runJob); origin: minute 0 as minutes of the day (question.js forDay(...).origin, the answer's ctx.origin), null when the
  *   file has no clock; said: what the answer says of this crew, minutes after minute 0 (decision.crew.packed and its number of tries).
  */
-function makeDay({ job, orders, record, versions, origin = null, said = null, moment = null }) {
+function makeDay({ job, inputs = {}, orders, record, versions, origin = null, said = null, moment = null }) {
   const no = refusal(job, record);
   if (no) throw Error(no);
   if (moment && !(Number.isInteger(moment.tick) && moment.tick >= 0 && moment.tick < record.endTick && MOMENT_KINDS.includes(moment.kind))) throw Error("The moment to show is not inside the try.");
+  const room = job.layout ? roomOf(job.layout, inputs) : null;
   const scenario = normalize({ strategy: job.strategy, pickers: job.pickers, packers: job.packers, forklifts: job.forklifts, seed: job.seed, stockSeed: job.stockSeed,
     rngMode: "isolated", dispatchPolicy: "shipped", freezePlan: false, fifoBatch: false, settings: { ...job.rules, autoRelease: true } }); // as engine.js World
   // engine.js releases: "arrivals" lets wave i in at its own minute (those after the run's end never come); "asap" knows them all at the start.
@@ -84,6 +87,7 @@ function makeDay({ job, orders, record, versions, origin = null, said = null, mo
   const payload = {
     format: FORMAT, model: versions.model, data: versions.data, scenario,
     day: { skus: orders.skus, waves: orders.waves.map((w) => [w[0], pack(w[2]), w[3]]), arrive },
+    ...(room && { floor: room }),
     trial: { endTick: record.endTick, minute: record.metrics.finishedAtMin, origin, checkpoint: record.checkpoint, digest: record.state },
     said: said && { mean: said.mean, lo: said.lo, hi: said.hi, tries: said.tries },
     ...(moment && { moment: { tick: moment.tick, kind: moment.kind, place: moment.place ?? null, deadline: moment.deadline ?? null } }),
@@ -94,6 +98,37 @@ function makeDay({ job, orders, record, versions, origin = null, said = null, mo
   if (!back.ok) throw Error(back.sentence);
   return text;
 }
+
+// The visitor's own room (a block of shop shelving, sim/blockLayout.js) as the lab built it for the try: lab/lib/engine.js floor() with a placement,
+// compileBlock(...) = buildBlockLayout({ aisles, bays, aisleWidth, levels, productsPerShelf, tables: the job's packers }, products in placement order).
+// Held as the form's numbers, the products in the order of the placement and the shelf of each as its index among the block's shelves, run-length
+// coded (pack): a shelf of 6 products is two numbers. The 3D page builds the same layout from it (roomLayout), and so the same sim.
+const ROOM_KEYS = ["aisles", "aisleLengthM", "aisleWidthM", "levels", "productsPerShelf", "placement"];
+/** @param {any} layout the job's block layout (lab/lib/roomFill.js) @param {Record<string, string>} inputs the frozen job's inputs (placement by hash) */
+function roomOf(layout, inputs) {
+  const missing = ROOM_KEYS.filter((k) => layout[k] === undefined);
+  if (missing.length || (layout.packing ?? "front-middle") !== "front-middle") throw Error("This room is not one the 3D page can build (" + (missing.join(", ") || "packing") + ").");
+  const list = typeof layout.placement === "string" ? JSON.parse(inputs[layout.placement] ?? "null") : layout.placement;
+  if (!Array.isArray(list)) throw Error("The products of this room are not with the try, so its shelves cannot be shown.");
+  const spec = { aisles: layout.aisles, bays: Math.round(layout.aisleLengthM / BLOCK.bayLen), aisleWidth: layout.aisleWidthM, levels: layout.levels, productsPerShelf: layout.productsPerShelf };
+  const { layout: built } = buildBlockLayout({ ...spec, tables: 1 }, [], {}, "ROOM", list), index = new Map(built.locs.map((l, i) => [l.id, i]));
+  return { kind: "room", ...spec, products: list.map((x) => x[1]), at: pack(list.map((x) => /** @type {number} */ (index.get(x[0])))) };
+}
+/** The room of a payload as buildBlockLayout takes it, or throws. @param {any} f payload.floor @param {any} initial the scenario */
+function roomFloor(f, initial) {
+  const int = (/** @type {unknown} */ x, /** @type {number} */ lo, /** @type {number} */ hi) => Number.isInteger(x) && /** @type {number} */ (x) >= lo && /** @type {number} */ (x) <= hi;
+  if (!f || f.kind !== "room" || !int(f.aisles, 1, 40) || !int(f.bays, 1, 50) || !(f.aisleWidth >= 0.5 && f.aisleWidth <= 5) || !int(f.levels, 1, 6) || !int(f.productsPerShelf, 1, 40)
+    || !Array.isArray(f.products) || !f.products.every((/** @type {unknown} */ p) => typeof p === "string" && p)) throw Error("floor");
+  const at = unpack(f.at);
+  if (at.length !== f.products.length) throw Error("floor");
+  const spec = { aisles: f.aisles, bays: f.bays, aisleWidth: f.aisleWidth, levels: f.levels, productsPerShelf: f.productsPerShelf, tables: initial.packers };
+  const shelves = buildBlockLayout(spec, [], {}, "ROOM", []).layout.locs;
+  const placement = at.map((i, k) => { if (!shelves[i]) throw Error("floor"); return [shelves[i].id, f.products[k]]; });
+  roomLayout({ spec, placement }, initial.strategy); // throws on a placement the block does not take
+  return { kind: "room", spec, placement, carry: initial.settings?.tripUnits ?? 4 };
+}
+/** The sim's layout of a room (readDay's floor): what lab/lib/engine.js floor() hands the engine. @param {{ spec: any, placement: any[] }} floor @param {string} strategy */
+const roomLayout = (floor, strategy) => buildBlockLayout(floor.spec, [], {}, strategy, floor.placement);
 
 const NOT = {
   none: "No day of your own was handed to this page; it shows the example warehouse.",
@@ -134,8 +169,9 @@ function readDay(text, versions) {
     const m = p.moment ?? null;
     if (m !== null && (typeof m !== "object" || !Number.isInteger(m.tick) || m.tick < 0 || m.tick >= t.endTick || !MOMENT_KINDS.includes(m.kind) || !(m.place === null || typeof m.place === "string") ||
       !(m.deadline === null || typeof m.deadline === "number"))) throw Error("moment");
+    const floor = p.floor === undefined ? null : roomFloor(p.floor, file.initial);
     return { ok: /** @type {true} */ (true), initial: file.initial, day, file, minute: t.minute, origin: t.origin, digest: t.digest, said: s, moment: m,
-      crew: { pickers: file.initial.pickers, packers: file.initial.packers } };
+      crew: { pickers: file.initial.pickers, packers: file.initial.packers }, floor };
   } catch { return not("damaged"); }
 }
 
@@ -164,4 +200,4 @@ function endOf(sim, seen) {
 /** Which try to show: the one whose last order is packed nearest the answer's mean (the first of equals). @param {number[]} minutes @param {number} mean */
 const nearest = (minutes, mean) => minutes.reduce((best, m, i) => (Math.abs(m - mean) < Math.abs(minutes[best] - mean) ? i : best), 0);
 
-module.exports = { makeDay, readDay, endOf, refusal, nearest, clockOf, pack, unpack, FORMAT, KEY, MAX_CHARS, LIMIT, TICKS_PER_MIN, MOMENT_KINDS };
+module.exports = { makeDay, readDay, endOf, refusal, nearest, clockOf, pack, unpack, roomLayout, FORMAT, KEY, MAX_CHARS, LIMIT, TICKS_PER_MIN, MOMENT_KINDS };

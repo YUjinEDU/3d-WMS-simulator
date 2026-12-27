@@ -19,6 +19,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 
 | Page | Summary |
 |---|---|
+| [`design/pace.md`](design/pace.md) | The visitor's lines an hour: the rule pickSec, the arithmetic from the count, the check against the engine |
 | [`design/screen.md`](design/screen.md) | The answer page: what a visitor sees, the engine that runs in the browser, what CI checks |
 | [`design/why-late.md`](design/why-late.md) | Why orders are late: each order's stages, a cause tested by running its change on the same seeds |
 | [`design/people-review.md`](design/people-review.md) | Outside review of the people answer, and what was measured after it: pieces per shoe box, wave size, rest |
@@ -27,6 +28,7 @@ Paths are relative to `docs/`. Pages marked **(Korean)** exist only in Korean. `
 | [`design/two-rooms.md`](design/two-rooms.md), [`design/two-rooms-review.md`](design/two-rooms-review.md) | The third answer: your room beside your room with the shelves moved, on your own orders (the count is built, the simulated half is not); and an outside review |
 | [`design/what-to-ask.md`](design/what-to-ask.md) | Which facts about your warehouse change the number of people: what people carry and how fast they pick, hardly the shape of the room |
 | [`design/see-your-day.md`](design/see-your-day.md) | Watch this day in 3D: what the 3D page needs from an answer, how the day travels between the pages, what assumes `waves.json`, the proof, the smallest first version · 내 하루를 3D로 보기 |
+| [`design/room-in-3d.md`](design/room-in-3d.md) | The visitor's own room in 3D: the room in the payload, its sim, a player and scene of its own, the form drawing's numbers and sides, stock from the sim, people with a tote or a cart, three views, the proof · 우리 창고를 3D로 보기 |
 | [`design/layout-study.md`](design/layout-study.md), [`design/layout-study-review.md`](design/layout-study-review.md) | Every layout assumption built in, how to let users describe their own warehouse, and an outside review of the plan |
 | [`design/aisle-width.md`](design/aisle-width.md), [`design/aisle-width-review.md`](design/aisle-width-review.md) | When a picker waits at an occupied aisle, what sources say about passing at 0.9 to 3 m, and an outside review |
 

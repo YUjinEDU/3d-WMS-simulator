@@ -36,7 +36,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const rngStreams = require("../src/core/sim/rngStreams");
 const { WarehouseSim, buildHeadlessLayout } = require("../src/core/sim");
-const { buildDefaultParams } = require("../src/core/sim/parameters");
+const { buildDefaultParams, pickScale } = require("../src/core/sim/parameters");
 const data = require("../data/footwear.json");
 const { demand, waves, skus } = require("../data/waves.json");
 let cad = null;
@@ -188,8 +188,10 @@ function run(label, { pickerCount, packStationCount, forkliftCount, realism = {}
   const prev = sim.callbacks.onPickerPickComplete;
   sim.callbacks.onPickerPickComplete = (p, stop, ...rest) => {
     const c = p.pickComponents;
-    pushKeyed(`fp:pick.searchScan#${p.id}`, stop.taskKey, c.search * p.pickFactor);
-    pushKeyed(`fp:pick.searchScan#${p.id}`, stop.taskKey, c.scan * p.pickFactor);
+    // Divided by the pace rule's scale (pickSec; 1 without it): the draw itself, which the rule must leave alone.
+    const k = pickScale(sim.config);
+    pushKeyed(`fp:pick.searchScan#${p.id}`, stop.taskKey, c.search * p.pickFactor / k);
+    pushKeyed(`fp:pick.searchScan#${p.id}`, stop.taskKey, c.scan * p.pickFactor / k);
     if (prev) prev(p, stop, ...rest);
   };
 
@@ -292,6 +294,7 @@ const FACTORS = [
   { name: "carrier pickup intervals A 2400->1800, B 2700->2000, C 3000->2400 s",
     cfg: { ...BASE, pickupIntervals: { bayA: 1800, bayB: 2000, bayC: 2400 } } },
   { name: "realism exception probabilities x2 (" + EXCEPTION_KEYS.length + " keys)", cfg: { ...BASE, realism: doubled } },
+  { name: "pace rule pickSec 7.5 s (half of the draws' mean)", cfg: { ...BASE, realism: { pickSec: 7.5 } } },
   { name: "picker count 6 -> 5 (pickers P1-P5 must keep their sequences)", cfg: { ...BASE, pickerCount: 5 }, aggregateExempt: true },
 ];
 

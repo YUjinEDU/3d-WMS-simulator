@@ -143,6 +143,25 @@ async function run() {
         const ms = await moving(tag, 3);
         log.push(`${tag}: moves, then ${ms.join(", ")} ms between ticks that rise`);
         await shot(`${tag}-start`);
+        // the day opens behind the first picker, and says how to see the whole floor; the shelves are full (scenery where no order goes), two tiles say nothing and are gone
+        const look = await read("({ follows: !!__wms.nav.followAgent, who: __wms.nav.followAgent && __wms.nav.followAgent.id, note: document.querySelector('.fw_day .note').textContent, tiles: ['short', 'ira'].map((k) => getComputedStyle(document.querySelector(`[data-tile=${k}]`)).display), full: __wms.locs.filter((l) => l.cartons.length > 0).length / __wms.locs.length, scenery: Array.from(__wms.inventory.locations.values()).flat().filter((c) => __wms.stock.isScenery(c)).length, ordered: Array.from(__wms.inventory.locations.values()).flat().filter((c) => c.initial > 0).length })");
+        assert.equal(look.follows, true, "the day opens following a picker: " + JSON.stringify(look));
+        assert.match(look.note, lang === "en" ? /press 1 for the whole floor/ : /1번 키/, look.note);
+        assert.deepEqual(look.tiles, ["none", "none"], "stock accuracy and short pick lines say nothing on this day");
+        assert.ok(look.full > 0.9, `the shelves are full in the picture (${look.full} of the places hold boxes): ${JSON.stringify(look)}`);
+        assert.ok(look.scenery > 0 && look.ordered > 0, "places the orders use are real, the others scenery: " + JSON.stringify(look));
+        log.push(`${tag}: follows ${look.who}, ${Math.round(look.full * 100)} % of the places hold boxes (${look.ordered} cells from orders, ${look.scenery} scenery), the two tiles are gone`);
+        if (lang === "en" && width === 1440) {
+          // the camera: behind a picker five minutes in too (compared with the overview on 2026-12-27 at the start, 5 minutes and an hour: in every overview picture the floor
+          // is bare and far, in every follow picture somebody is working), and 1 (Overview) leaves the picker
+          for (let i = 0; i < 100 && (await tick()) < 1200; i++) await ev("__wms.timeline.update(1)");
+          await sleep(600);
+          await shot("cam-follow-5min");
+          await ev("__wms.goPreset(1)"); await sleep(1500);
+          assert.equal(await ev("!!__wms.nav.followAgent"), false, "1 (Overview) leaves the picker");
+          await shot("cam-overview-5min");
+          await ev("__wms.followFirstPicker()");
+        }
 
         if (width === 1440) {
           // 4. the jump to the end, and what the end says
@@ -247,6 +266,9 @@ async function run() {
       await waitFor(SEE, 180000);
       const back = await read("({ tick: __wms.timeline.sim.tickCount, paused: __wms.timeline.paused, see: document.querySelector('.fw_day .see').textContent })");
       assert.equal(back.tick, m.tick, "Reset stands at the moment"); assert.equal(back.paused, true);
+      // where pickers are waited for, the camera stands behind one that is out (and the card says how to see the whole floor); the other causes look at their place
+      assert.equal(await ev("!!__wms.nav.followAgent"), m.kind === "start", `${tag}: the camera of a ${m.kind} moment`);
+      if (m.kind === "start") assert.match(got.note, lang === "en" ? /press 1 for the whole floor/ : /1번 키/, got.note);
       const want = await ev(m.kind === "aisle" ? WAITING.aisle(m.place) : WAITING[m.kind]);
       assert.ok(want > 0, `${tag}: nothing waits in the sim at the moment the answer points at`);
       assert.ok(back.see.includes(String(want)), `${tag}: the card says "${back.see}", the sim has ${want} waiting`);
