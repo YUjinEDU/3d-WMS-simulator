@@ -702,9 +702,9 @@ test("locations: columns by the parts of their names (product, place, quantity),
   assert.equal(right, layouts.length - 1);
   // A column that is a warehouse is not the place; one place in every row is a warehouse; a product column that is a barcode and another that is an article number: one is read, and said.
   assert.match(readLocations(csv("Item,Location,Quantity", R(8, (i) => `S${i},Main,${i + 5}`))).errors[0], /every row has the same place \("Main" in "Location"\): that is a warehouse/);
-  const two = readLocations(csv("JAN,Name,Price,Stock,Location,SKU", R(8, (i) => `20834528${i},Shoe ${i},50,${i + 1},D-1${i}-33,S88${i}`)));
-  assert.deepEqual(cols(two), ["JAN", "Location", "Stock"]); assert.match(two.warnings.join(" "), /Two columns hold a product: "JAN" and "SKU"\. "JAN" is read; if your orders name products by "SKU", say so with --column "sku=SKU"/);
-  assert.deepEqual(cols(readLocations(csv("JAN,Name,Price,Stock,Location,SKU", R(8, (i) => `20834528${i},Shoe ${i},50,${i + 1},D-1${i}-33,S88${i}`)), { columns: { product: "SKU" } })), ["SKU", "Location", "Stock"], "the answer goes back in as columns");
+  const two = readLocations(csv("Barkod,Name,Price,Stock,Location,SKU", R(8, (i) => `20834528${i},Shoe ${i},50,${i + 1},D-1${i}-33,S88${i}`)));
+  assert.deepEqual(cols(two), ["Barkod", "Location", "Stock"]); assert.match(two.warnings.join(" "), /Two columns hold a product: "Barkod" and "SKU"\. "Barkod" is read; if your orders name products by "SKU", say so with --column "sku=SKU"/);
+  assert.deepEqual(cols(readLocations(csv("Barkod,Name,Price,Stock,Location,SKU", R(8, (i) => `20834528${i},Shoe ${i},50,${i + 1},D-1${i}-33,S88${i}`)), { columns: { product: "SKU" } })), ["SKU", "Location", "Stock"], "the answer goes back in as columns");
   assert.equal(cols(readLocations(csv("Handle,Location,Bin name,On hand (new)", R(8, (i) => `S${i},Shop location,Aisle${1 + (i % 3)}-Rack${i + 1},${i}`))))[0], "Handle", "Shopify calls the product its handle");
   // A quantity is no condition; a title above the header is skipped; rows without a place are left out and counted.
   const noQty = readLocations(["Stock list of March", "", "SKU;Lagerplatz;Bemerkung", ...R(6, (i) => `S${i};${i === 5 ? "" : `A-0${i}-01`};x`)].join("\n"));
@@ -751,9 +751,9 @@ test("locations: the one question about the parts of a code, its answer, and a f
   assert.deepEqual(c6b.parts["104011"], { aisle: "10", bay: "40", level: "11", position: null }); assert.equal(c6b.question, undefined);
   const mixed = readLocations(csv("SKU,Location", R(20, (i) => `S${i},0${1 + (i % 9)}A0${i % 9}01${i % 3}`))), kk = mixed.ask.find((x) => x.field === "places");
   assert.equal(kk.kind, "cut"); assert.deepEqual(kk.best.cut, [2, 1, 2, 2, 1], "a letter stands on its own, the numbers go in pairs");
-  // 4. Codes that carry their labels are read, with no question; one label alone is a name, not a part; a code that does not follow is listed and left out.
+  // 4. Codes that carry their labels are read, and confirmed with a question; one label alone is a name, not a part; a code that does not follow is listed and left out.
   const lab = R(12, (i) => `Aisle${1 + (i % 3)}-Rack${1 + i}`).concat(["Bin 1", "RECEIVING"]), l = readLocations(csv("Handle,Location,Bin name,On hand (new)", lab.map((c, i) => `S${i % 6},Main,${c},${i + 1}`)));
-  assert.equal(l.codes.how, "labels"); assert.equal(l.question, undefined); assert.deepEqual(l.parts["Aisle2-Rack2"], { aisle: "2", bay: "2", level: null, position: null });
+  assert.equal(l.codes.how, "labels"); assert.match(l.question, /^The codes carry their own labels, so I read "Aisle1-Rack1" as aisle\/bay\/shelf by them \(aisle = "1", bay = "1"\)\. Is that right\?/); assert.match(l.question, /aisle/); assert.deepEqual(l.parts["Aisle2-Rack2"], { aisle: "2", bay: "2", level: null, position: null });
   assert.deepEqual(l.codes.notFollowing, ["Bin 1", "RECEIVING"]); assert.match(l.warnings.join(" "), /2 of 14 codes do not look like the others: "Bin 1", "RECEIVING"\. They are left out of the parts/);
   assert.equal(l.room.aisles, 3); assert.match(l.room.said.join(" "), /2 codes do not look like the others \("Bin 1", "RECEIVING"\)/); assert.equal(l.items.length, 14, "their rows stay");
   const rm = readLocations(csv("Product code,Bin location,Physical QOH", R(6, (i) => `S${i},RM${1 + (i % 3)}-RACK${i + 2}-SHELF${1 + (i % 2)},${i + 1}`)));
