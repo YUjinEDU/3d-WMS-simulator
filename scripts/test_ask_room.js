@@ -83,13 +83,19 @@ const FILES = {
     ok(s2.note && s2.guessed && JSON.stringify(s2).indexOf("<") < 0 && !s2.change.aisles, `address ${bad}: not dropped and said`);
   }
   ok(Room.startState(rc, "?room=%E0%A4%A", 260).note, "address: a broken escape is dropped");
+  // the room behind the #, never in the query a host is sent; ?room= of an older link is taken out of it
+  const a = Room.addressWith(rc, { pathname: "/w/", search: "?lang=ko&room=old&then=old&x=1", hash: "#ask-step-room" }, st);
+  ok(a === "/w/?lang=ko&x=1#room=8-12-1.5-4-6-ft-f-c24-p72.5&then=9-10.8-1.5-4-6-u", `address behind the #: ${a}`);
+  ok(Room.addressWith(rc, { pathname: "/", search: "?room=old", hash: "" }, st).startsWith("/#room="), "address: an older link's query goes whole");
 }
 
 // ---------- the fake page ----------
 function page(name, { lang = "en", search = "", people = false, open = true, locale = "en-GB", whatIf = false } = {}) {
   const doc = makeDoc(), slot = doc.createElement("div"), queue = [], replaced = [], rooms = [], asked = [], before = doc.createElement("p");
   doc.body.appendChild(slot);
-  const location = { search, hash: "" }, history = { state: null, replaceState: (s, t, url) => { replaced.push(url); location.search = url; } };
+  // search: the query of an older link, or (from #) the address as the form writes it, the room behind the #
+  const location = search.startsWith("#") ? { pathname: "/", search: "", hash: search } : { pathname: "/", search, hash: "" };
+  const history = { state: null, replaceState: (s, t, url) => { replaced.push(url); const at = url.indexOf("#"), q = url.slice(0, at < 0 ? url.length : at); location.search = q.slice(q.indexOf("?") < 0 ? q.length : q.indexOf("?")); location.hash = at < 0 ? "" : url.slice(at); } };
   const api = Room.mount(slot, name ? { text: FILES[name] } : null, { lab, words: lang === "en" ? EN : KO, lang, document: doc, address: true, location, history,
     schedule: (f) => { queue.push(f); return () => {}; }, onRoom: (r) => rooms.push(r), locale, whatIf, ...(people && { onPeople: (r, which) => asked.push(which ? { ...r, which } : r), beforePeople: before, afterThen: doc.createElement("p") }) });
   const run = () => { while (queue.length) queue.shift()(); };
@@ -149,6 +155,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   // Too small (from the address): the products that do not fit and the single change that holds them; the changed room refused.
   {
     const p = page("example", { lang, search: "?room=4-3.6-1.5-1-6-m-u" }), w = lab.roomWords.words(lang);
+    ok(p.api.state().now.aisles === 4 && !/room=/.test(p.location.search) && /^#room=4-3\.6-/.test(p.location.hash), `${lang}: an older link's ?room= is read and written back behind the # (${p.location.search} ${p.location.hash})`);
     const fit = p.one("rm-fit").textContent;
     ok(fit.startsWith(W.fit.short("144", "260", "116")) && (fit.endsWith(W.fix.levels(1)) || fit.endsWith(W.fix.aisles(1)) || fit.includes(W.fix.length("").trim().slice(0, 6))), `${lang} too small: "${fit}"`);
     ok(/rm-short/.test(p.byClass("rm-figure")[0].attributes.class), `${lang} too small: the drawing is marked`);
@@ -211,7 +218,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     const p = page("example", { lang });
     p.press(p.doc.find((n) => n.attributes["data-unit"] === "ft"));
     p.type("rm-now-length", "40");
-    ok(p.doc.byId("rm-now-length").value === "39.4" && p.api.state().now.bays === 10 && /-ft-/.test(p.location.search), `${lang} feet: ${p.doc.byId("rm-now-length").value}, ${p.location.search}`);
+    ok(p.doc.byId("rm-now-length").value === "39.4" && p.api.state().now.bays === 10 && /-ft-/.test(p.location.hash), `${lang} feet: ${p.doc.byId("rm-now-length").value}, ${p.location.hash}`);
     ok(/ft/.test(p.one("rm-floor-line").textContent), `${lang} feet: the floor in feet`);
     p.type("rm-now-length", "4 0"); ok(p.doc.byId("rm-now-length").attributes["aria-invalid"] === "true" && p.api.state().now.bays === 10, `${lang} feet: a bad length is said and changes nothing`);
   }
@@ -221,7 +228,7 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     ok(p.text().includes(W.carry.unanswered(rc.TOTE_UNITS)), `${lang} carry: not chosen is said`);
     ok(p.api.payload().guessed === true, `${lang} the form's first room is sent as a guess`);
     const cart = p.doc.byId("rm-carry-cart"); cart.checked = true; cart.fire("change"); p.run();
-    ok(p.api.payload().room.carry === 24 && /-c24/.test(p.location.search) && p.rooms.at(-1).room.carry === 24, `${lang} carry: cart in the room, the address and the callback`);
+    ok(p.api.payload().room.carry === 24 && /-c24/.test(p.location.hash) && p.rooms.at(-1).room.carry === 24, `${lang} carry: cart in the room, the address and the callback`);
     ok(p.rooms.at(-1).guessed === false, `${lang} carry: chosen, the room is the visitor's and no longer a guess`);
     const carrier = p.doc.find((n) => n.attributes.class === "rm-carrier");
     ok(carrier && +carrier.attributes.height > 0.9, `${lang} carry: the person pushes a cart`);
@@ -245,20 +252,20 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
     const p = page("example", { lang, people: true }), input = p.doc.byId("rm-pace"), ask = () => p.doc.byId("rm-pace-ask").textContent, n = lab.roomWords.words(lang).num;
     const svg = () => JSON.stringify(p.byClass("rm-drawing").map((d) => d.children.map((c) => c.attributes)));
     const m = p.api.model().pace, drawn = svg();
-    ok(p.api.payload().room.pace === null && !/-p\d/.test(p.location.search) && ask() === "", `${lang} pace: not said, yet sent or asked back`);
+    ok(p.api.payload().room.pace === null && !/-p\d/.test(p.location.hash) && ask() === "", `${lang} pace: not said, yet sent or asked back`);
     ok(p.text().includes(W.pace.label) && p.text().includes(W.pace.help) && p.doc.find((n2) => n2.tagName === "label" && n2.attributes.for === "rm-pace"), `${lang} pace: the question, its help and its label`);
     ok(m.own > m.lo && m.own < m.hi && input.attributes.placeholder === W.pace.about(n(m.own)), `${lang} pace: the room's own as the placeholder: ${input.attributes.placeholder} (${m.lo} to ${m.hi})`);
     p.type("rm-pace", "80", false);
-    ok(p.api.payload().room.pace === 80 && /-p80(&|$)/.test(p.location.search) && p.rooms.at(-1).room.pace === 80 && p.rooms.at(-1).guessed === false && ask() === "", `${lang} pace: 80 in the room, the address and the callback, not asked back`);
+    ok(p.api.payload().room.pace === 80 && /-p80(&|$)/.test(p.location.hash) && p.rooms.at(-1).room.pace === 80 && p.rooms.at(-1).guessed === false && ask() === "", `${lang} pace: 80 in the room, the address and the callback, not asked back`);
     ok(svg() === drawn, `${lang} pace: the drawing changed with the pace`);
-    ok(page("example", { lang, search: p.location.search }).doc.byId("rm-pace").value === "80", `${lang} pace: not read back from the address`);
+    ok(page("example", { lang, search: p.location.hash }).doc.byId("rm-pace").value === "80", `${lang} pace: not read back from the address`);
     p.type("rm-pace", "152", false); ok(ask() === W.pace.fastBasket(n(152)), `${lang} pace: above 150 with a basket not asked back: "${ask()}"`);
     p.type("rm-pace", "160", false); ok(ask() === W.pace.roomHigh(n(160), n(m.hi)) && p.api.payload().room.pace === 160, `${lang} pace: beyond the room not said, or not kept: "${ask()}"`);
     p.type("rm-pace", "50", false); ok(/^\d+$/.test(ask().match(/(\d+)/g)[1]) && ask() === W.pace.slowPick(n(50), ask().match(/(\d+)/g)[1]) && p.api.payload().room.pace === 50, `${lang} pace: 50 here (over 60 s a pick) not asked back as slow, or not kept: "${ask()}"`);
     p.type("rm-pace", "30", false); ok(ask() === W.pace.roomLow(n(30), n(m.lo)), `${lang} pace: under the room's least (two minutes a pick) not said: "${ask()}"`);
     ok(p.doc.byId("rm-pace-lines").textContent === W.pace.lines(n(1574), n(208)), `${lang} pace: what a line is in this file not said: "${p.doc.byId("rm-pace-lines").textContent}"`);
     p.type("rm-pace", "7,5x", false);
-    ok(input.attributes["aria-invalid"] === "true" && ask() === W.pace.bad && p.api.payload().room.pace === null && !/-p\d/.test(p.location.search), `${lang} pace: a wrong number not said, or sent`);
+    ok(input.attributes["aria-invalid"] === "true" && ask() === W.pace.bad && p.api.payload().room.pace === null && !/-p\d/.test(p.location.hash), `${lang} pace: a wrong number not said, or sent`);
     p.type("rm-pace", "", false); ok(input.attributes["aria-invalid"] === "false" && ask() === "" && p.api.payload().room.pace === null, `${lang} pace: emptied, still said`);
     const cart = p.doc.byId("rm-carry-cart"); cart.checked = true; cart.fire("change"); p.run();
     ok(input.attributes.placeholder === W.pace.about(n(p.api.model().pace.own)) && p.api.model().pace.own > m.own, `${lang} pace: the placeholder does not follow what people carry`);
@@ -296,20 +303,20 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
 // ---------- "What if" closed, the unit, the carry field, the limits sentence ----------
 for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) {
   const p = page("example", { lang, open: false }), hidden = (n) => n.hidden === true;
-  ok(!p.api.open() && !/then=/.test(p.location.search) && p.api.payload().then === null && p.one("rm-line").textContent === "" && hidden(p.byClass("rm-figure")[1]) && hidden(p.one("rm-cols")), `${lang} closed: a changed room shown, sent or written`);
+  ok(!p.api.open() && !/then=/.test(p.location.hash) && p.api.payload().then === null && p.one("rm-line").textContent === "" && hidden(p.byClass("rm-figure")[1]) && hidden(p.one("rm-cols")), `${lang} closed: a changed room shown, sent or written`);
   ok(p.byClass("rm-hint").every((n) => n.textContent === "" || ["rm-carry-n-hint", "rm-pace-help", "rm-pace-lines"].includes(n.attributes.id)), `${lang}: a range said before anybody went beyond it`);
   ok(p.one("rm-cannot").textContent === W.cannot && !/\d/.test(W.cannot), `${lang}: the limits sentence holds numbers`);
   const toggle = p.one("rm-whatif");
   p.press(toggle);
   ok(p.api.open() && toggle.attributes["aria-expanded"] === "true" && !hidden(p.byClass("rm-figure")[1]) && p.one("rm-line").textContent === W.changeSomething, `${lang} open: the second room not shown`);
   p.press(p.ready()[0]);
-  ok(/then=/.test(p.location.search) && p.api.payload().then, `${lang} open: the change not in the address or the callback`);
+  ok(/then=/.test(p.location.hash) && p.api.payload().then, `${lang} open: the change not in the address or the callback`);
   p.press(toggle); const queued = p.queue.length;
-  ok(!p.api.open() && !/then=/.test(p.location.search) && p.api.payload().then === null && p.rooms.at(-1).then === null && queued === 0 && p.one("rm-line").textContent === "", `${lang} closed again: the changed room still sent or counted`);
+  ok(!p.api.open() && !/then=/.test(p.location.hash) && p.api.payload().then === null && p.rooms.at(-1).then === null && queued === 0 && p.one("rm-line").textContent === "", `${lang} closed again: the changed room still sent or counted`);
   p.press(toggle);
-  ok(p.ready()[0].attributes["aria-pressed"] === "true" && /then=/.test(p.location.search), `${lang} open again: the change was not kept`);
+  ok(p.ready()[0].attributes["aria-pressed"] === "true" && /then=/.test(p.location.hash), `${lang} open again: the change was not kept`);
   // The address with a changed room opens it.
-  ok(page("example", { lang, open: false, search: p.location.search }).api.open(), `${lang}: an address with then= did not open "What if"`);
+  ok(page("example", { lang, open: false, search: p.location.hash }).api.open(), `${lang}: an address with then= did not open "What if"`);
   // The page's "Try a change": the form opens with "What if" open, or opens it when the form is there already.
   { const w = page("example", { lang, open: false, whatIf: true }), c = page("example", { lang, open: false }), wasOpen = c.api.open(); c.api.whatIf();
     ok(w.api.open() && !wasOpen && c.api.open() && c.one("rm-whatif").attributes["aria-expanded"] === "true", `${lang}: "Try a change" does not open "What if"`); }
@@ -424,7 +431,7 @@ function rest() {
     for (const s of p.text()) ok(!/<img|<script|<svg/.test(s), `hostile: "${s.slice(0, 80)}" shown`);
     ok(p.text().includes(EN.addressNote), "hostile: the address that could not be read is said");
     ok(p.doc.log.attrs.every(([, k, v]) => !/<|>|onerror|onload/.test(v) || k === "d"), "hostile: an attribute holds hostile text");
-    ok(!/[<>"]/.test(p.location.search), `hostile: the address written back holds only the room: ${p.location.search}`);
+    ok(!/[<>"]/.test(p.location.hash), `hostile: the address written back holds only the room: ${p.location.hash}`);
   }
   {
     // Two changes, their counts run in the wrong order: the line is the later change's.

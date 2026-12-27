@@ -472,7 +472,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   const fetchFile = async (url) => { const at = local(url); return at && fs.existsSync(at) ? { ok: true, status: 200, json: async () => JSON.parse(fs.readFileSync(at, "utf8")), text: async () => fs.readFileSync(at, "utf8") } : { ok: false, status: 404 }; };
   let waiting = 0; // the page's timers and scripts still to come: settle() waits for them, not for a time (30 ms were too few on a slow CI computer)
   const later = (f) => { waiting++; return setImmediate(() => { waiting--; f(); }); };
-  const win = { document: doc, fetch: fetchFile, location: { search, href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
+  const win = { document: doc, fetch: fetchFile, location: { search: search.split("#")[0], hash: search.includes("#") ? search.slice(search.indexOf("#")) : "", href: PAGE_AT + search }, navigator: { language: "en-GB" }, history: { replaced: [], replaceState(_, __, url) { this.replaced.push(String(url)); } }, URLSearchParams, URL, AbortController,
     setTimeout: later, clearTimeout() {}, console, Promise, addEventListener() {} };
   // A script element added to the head runs the file it names, then says load or error. Only the page's words (and roomstep.js) run here: the
   // day played through (race.js, its words and style) needs a canvas, so it fails as if missing (the browser checks show it).
@@ -537,6 +537,13 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     await settle();
     const q = new URLSearchParams((win.history.replaced[0] || "").slice(1));
     ok(q.get("lang") === "ko" && q.get("room") === "r1=aisles:6" && q.get("then") === "more", `page: the language switch keeps the other parameters (${win.history.replaced[0]})`);
+  });
+  // The room behind the # (src/ask/room.js addressWith): the language switch keeps it there, out of the query.
+  await pageRun("?lang=en#room=4-3.6-1.5-1-6-m-u&then=5-3.6-1.5-1-6-u", async ({ win, find, settle }) => {
+    find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
+    await settle();
+    const url = win.history.replaced[0] || "";
+    ok(url === "?lang=ko#room=4-3.6-1.5-1-6-m-u&then=5-3.6-1.5-1-6-u", `page: the language switch keeps the room behind the # (${url})`);
   });
   // Step 2, the visitor's room: the line, the form opened under the answer (its files only then), the first guess not kept, a
   // change said in the line, closed back to the step. room.js itself runs in scripts/test_ask_room.js; here a stand-in.

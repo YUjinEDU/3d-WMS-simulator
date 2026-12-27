@@ -79,7 +79,7 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    a cart.", with the note that the answer cannot take it yet) and a button. The button opens the room form (`#ask-room`,
    `room.js`, `docs/design/two-rooms.md`) after the steps: on a phone directly under its button, from 900 px under the answer and the steps (which are as tall as each other) across the page, so the form takes its wide layout with the drawing beside the numbers; with the file the visitor chose (its
    text as the engine reads it, `AskEngine.text`) or none; "Close the form" closes it back to the line. The form's script,
-   count, style and words (`room.words.<lang>.js`) load only then, or at once for a room in the address (`?room=`), which the
+   count, style and words (`room.words.<lang>.js`) load only then, or at once for a room in the address (`#room=`, behind the # so that the host is never sent it; `?room=` of an older link is read and written back behind the #), which the
    line then says. The form's first guess is not the visitor's room: the page takes it out of the address again and the form guesses again
    for every file (the people button asks in a guess, but a later file is not asked in it); a changed number, what people
    carry or where products stand makes it the visitor's, and then it stays, also for a file it is too small for: that

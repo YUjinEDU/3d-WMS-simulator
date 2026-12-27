@@ -116,10 +116,10 @@
       fetch(page.exampleFile).then((r) => r.text()).then((text) => still() && page.run({ text, name: page.exampleName, exampleOrders: true, changed, options: { deadline: due, room, unit, ...w } }).then(kept),
         (e) => still() && page.show({ label: "yours", inRoom: true, exampleOrders: true, kind: "error", error: e.message }));
     }
-    /** A room in the address (?room=, the visitor's own, from a link or a reload): said in step 2 before the form opens. */
+    /** A room in the address (#room=, the visitor's own, from a link or a reload; ?room= of an older link): said in step 2 before the form opens. */
     function ofAddress() {
       files().then(() => {
-        const rc = window.AskRoomLab.rc, d = window.AskRoom.decode(rc, page.params.get("room"));
+        const rc = window.AskRoomLab.rc, d = window.AskRoom.decode(rc, new URLSearchParams(location.hash.slice(1)).get("room") || page.params.get("room")); // behind the #, or ?room= of an older link
         if (d && !page.room()) page.setRoom({ room: { ...window.AskRoom.formOfRoom(rc, d.room), carry: d.room.carry, pace: d.room.pace }, unit: d.unit || "m", where: d.products });
       }, () => {});
     }

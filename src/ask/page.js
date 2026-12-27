@@ -103,7 +103,7 @@
     roomForm(undefined, whatIf);
     document.getElementById(open ? "ask-room" : "ask-room-open").focus();
   }
-  const roomOfAddress = () => { if (params.get("room")) step().then((s) => s.ofAddress(), () => {}); };
+  const roomOfAddress = () => { if (/room=/.test(location.search + location.hash)) step().then((s) => s.ofAddress(), () => {}); };
   function loadRace() {
     Promise.all([raceFiles(lang), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
   }
@@ -194,7 +194,7 @@
     if (id === "room") return void toggleRoom(data.open, data.whatIf);
     if (id === "watch") return void watchGo("day", document.getElementById("ask-watch-day"), document.getElementById("ask-watch-note"));
     if (id === "moment") return void watchGo("why", data.button, data.note);
-    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
+    if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}${location.hash}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { asking++; if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }
     if (id === "retry" && request) return void run(request);

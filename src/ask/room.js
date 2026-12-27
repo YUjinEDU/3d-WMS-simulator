@@ -118,7 +118,13 @@
     if (products) c.products = products;
     return c;
   }
-  /** The address with this room in it; every other parameter is kept as it was. */
+  /** The address with this room behind the # (a host is never sent what stands there, docs/design/screen.md): the path, every other
+   * parameter as it was (?room= and ?then= of an older link taken out), then #room=...&then=.... */
+  function addressWith(rc, loc, st) {
+    const keep = String(loc.search || "").replace(/^\?/, "").split("&").filter((p) => p && !/^(room|then)(=|$)/.test(p));
+    return `${loc.pathname || ""}${keep.length ? "?" + keep.join("&") : ""}#${searchWith(rc, "", st).slice(1)}`;
+  }
+  /** The query with this room in it; every other parameter is kept as it was. */
   function searchWith(rc, search, st) {
     const keep = String(search || "").replace(/^\?/, "").split("&").filter((p) => p && !/^(room|then)(=|$)/.test(p));
     keep.push(`room=${encode(rc, st.now, [st.unit, CODE[st.where]])}`);
@@ -561,7 +567,8 @@
     }
     const rc = lab.rc, file = readOrders(lab, orders), ok = file && !file.error ? file : null;
     const nav = typeof navigator !== "undefined" ? navigator : null, locale = o.locale !== undefined ? o.locale : nav && ((nav.languages && nav.languages[0]) || nav.language);
-    const st = startState(rc, o.address && loc ? loc.search : "", ok ? ok.products : 0, unitOf(locale, lang));
+    // the room of the address: behind the # (addressWith), or ?room= of an older link; the # wins
+    const st = startState(rc, o.address && loc ? `${loc.search || ""}&${String(loc.hash || "").replace(/^#/, "")}` : "", ok ? ok.products : 0, unitOf(locale, lang));
     let token = 0, cancel = null, settled = Promise.resolve(), drawn = null;
     // "What if I change it?" is open when asked (or when the address holds a changed room); closed, the change is kept but not shown, counted or sent.
     let open = changed(st) || !!o.whatIf, otherOn = !!st.now.carry && !CARRY.some((c) => c.units === st.now.carry);
@@ -748,7 +755,7 @@
         f.node.setAttribute("class", `rm-figure${x.holds ? "" : " rm-short"}`);
       }
       drawn = m;
-      if (o.address && loc && hist && hist.replaceState) try { hist.replaceState(hist.state, "", searchWith(rc, loc.search, s) + (loc.hash || "")); } catch (_) { /* a page opened from a file may refuse */ }
+      if (o.address && loc && hist && hist.replaceState) try { hist.replaceState(hist.state, "", addressWith(rc, loc, s)); } catch (_) { /* a page opened from a file may refuse */ }
       if (o.onRoom) try { o.onRoom(payload()); } catch (_) { /* the page's own fault */ }
       askLine();
     }
@@ -779,5 +786,5 @@
     return api;
   }
 
-  return { mount, unitOf, tripPath, roundOf, formOfRoom: formOf, guess, encode, decode, startState, searchWith, readOrders, countBoth, lineOf, readyOf, drawingOf, viewOf, modelOf, readValue, stepped, limitsOf, fitLine, maker };
+  return { mount, unitOf, tripPath, roundOf, formOfRoom: formOf, guess, encode, decode, startState, searchWith, addressWith, readOrders, countBoth, lineOf, readyOf, drawingOf, viewOf, modelOf, readValue, stepped, limitsOf, fitLine, maker };
 });

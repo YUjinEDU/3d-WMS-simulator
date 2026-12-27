@@ -226,7 +226,7 @@ else (async () => {
     // Hostile address: ignored, said, and the guess shown; nothing of it in the page.
     await open(STATES.find((s) => s[0] === "hostile")[1], 360, "light");
     assert.ok(await ev("!document.body.textContent.includes('<img') && !document.body.textContent.includes('<script') && /could not be read/.test(document.body.textContent)"), "hostile address: shown or not said");
-    assert.ok(await ev("/[?&]room=\\d/.test(location.search) && !/%3C|</.test(location.search)"), `hostile address: the address was not replaced by the room (${await ev("location.search")})`);
+    assert.ok(await ev("/[#&]room=\\d/.test(location.hash) && !/room=/.test(location.search) && !/%3C|</.test(location.search + location.hash)"), `hostile address: the address was not replaced by the room (${await ev("location.search")})`);
 
     // + and - move the drawing and the address; the second room follows the first while it is unchanged.
     await open("?file=example", 1440, "light");
@@ -238,7 +238,7 @@ else (async () => {
     const after = await faces(), [a0, a1] = [before, after].map((x) => +x.split(" ")[0]);
     assert.equal(a1 - a0, 2 * bays, `aisles +: ${before} -> ${after} shelf faces`);
     assert.equal(after.split(" ")[0], after.split(" ")[1], "aisles +: the second room did not follow the first");
-    assert.ok(await ev("new URLSearchParams(location.search).get('room').startsWith(document.getElementById('rm-now-aisles').value + '-')"), "aisles +: the address does not hold the room");
+    assert.ok(await ev("new URLSearchParams(location.hash.slice(1)).get('room').startsWith(document.getElementById('rm-now-aisles').value + '-')"), "aisles +: the address does not hold the room");
     // A length typed in feet is counted in whole shelf bays and said back so.
     await click('.rm-unit-choice[data-unit="ft"]'); await waitFor(settled, 20000);
     await ev("(() => { const i = document.getElementById('rm-now-length'); i.focus(); i.value = '40'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()");
@@ -247,15 +247,15 @@ else (async () => {
     // A ready change fills the second room in and the line of the rooms tool comes; the first room is left as it is.
     await click(".rm-readies .rm-ready:nth-of-type(2)"); await waitFor(settled, 20000);
     assert.ok(await ev("/wide instead of/.test(document.querySelector('.rm-line').textContent) && document.querySelector('.rm-readies .rm-ready:nth-of-type(2)').getAttribute('aria-pressed') === 'true'"), "wider aisles: no line, or not pressed");
-    assert.ok(await ev("document.getElementById('rm-then-width').value !== document.getElementById('rm-now-width').value && new URLSearchParams(location.search).has('then')"), "wider aisles: the second room or the address did not change");
+    assert.ok(await ev("document.getElementById('rm-then-width').value !== document.getElementById('rm-now-width').value && new URLSearchParams(location.hash.slice(1)).has('then')"), "wider aisles: the second room or the address did not change");
     // How fast people pick: the room's own as the placeholder; typed, in the address, and the drawing does not move with it.
     const plan = () => ev("[...document.querySelectorAll('svg.rm-plan')].map((s) => s.outerHTML).join('')"), drawnBefore = await plan();
     assert.ok(await ev("/^about \\d+ here$/.test(document.getElementById('rm-pace').placeholder)"), `pace: the placeholder is "${await ev("document.getElementById('rm-pace').placeholder")}"`);
     await typeIn("rm-pace", "90"); await waitFor(settled, 20000);
-    assert.ok(await ev("/-p90$/.test(new URLSearchParams(location.search).get('room'))"), "pace: not in the address");
+    assert.ok(await ev("/-p90$/.test(new URLSearchParams(location.hash.slice(1)).get('room'))"), "pace: not in the address");
     assert.equal(await plan(), drawnBefore, "pace: the drawing changed with it");
-    // The address alone gives the same rooms again (sent to a colleague).
-    const sent = await ev("location.search"), line = await ev("document.querySelector('.rm-line').textContent");
+    // The address alone gives the same rooms again (sent to a colleague): the room behind the #, the rest in the query.
+    const sent = await ev("location.search + location.hash"), line = await ev("document.querySelector('.rm-line').textContent");
     await open(sent, 1440, "light");
     assert.equal(await ev("document.querySelector('.rm-line').textContent"), line, "the address does not give the same rooms again");
     assert.equal(await ev("document.getElementById('rm-pace').value"), "90", "the address does not give the pace again");

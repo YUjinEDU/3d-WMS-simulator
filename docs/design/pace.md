@@ -123,7 +123,7 @@ said under it and counts as not said.
   shelf) the line says the most or the least the room gives and that the people cannot be counted
   with it as it is; the people button stays and people refuse it in words. The number is kept either way.
 - **Where it goes.** `pace` (lines an hour, or null) in the room of `onRoom` and `payload()`, the same in the changed room
-  (the same people); `-p72` at the end of `?room=` (not in `?then=`); the rooms tool's line counts it in the room now
+  (the same people); `-p72` at the end of `#room=` (not in `then=`); the rooms tool's line counts it in the room now
   (section 3, rooms). `src/ask/roomstep.js` passes it to people only when said, and keeps it from the address.
 - **The drawing does not change with it**, nor the fit or the round.
 
