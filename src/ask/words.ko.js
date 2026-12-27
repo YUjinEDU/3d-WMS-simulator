@@ -16,7 +16,8 @@
     pastedName: "붙여 넣은 행",
     soFar: "아직 들어오는 중입니다: 모든 인원이 끝날 때까지 답이 바뀔 수 있습니다.",
 
-    chartTitle: "피커 수별, 마지막 주문이 포장되는 시각",
+    chartTitle: "피커 수별, 마지막 주문이 포장되는 시각.",
+    chartPackers: (n) => `포장 인원은 모두 ${n}명.`,
     chartKey: "점: 시도의 평균. 선: 가장 이른 시도부터 가장 늦은 시도까지. 빈 점: 시도 1번뿐. 빨간 점: 잘못된 시도 있음. 화살표: 눈금보다 늦음, 시각은 옆에.",
     duration: (min) => { const m = Math.round(min); return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간 ${String(m % 60).padStart(2, "0")}분`; },
     pickers: (n) => `피커 ${n}명`,
@@ -33,6 +34,8 @@
 
     assumedHead: "가정한 것",
     notCoveredHead: "이 답이 다루지 않는 것",
+    moreAssumed: (n) => `답을 덜 바꾸는 것 ${n}가지 더`,
+    moreNotCovered: (n) => `${n}가지, 대부분 위에서 말한 것`,
     notCovered: [
       "여러분의 창고. 배치는 예시의 신발 창고이고, 통로, 선반, 걷는 거리는 아직 넣을 수 없습니다.",
       "교대와 늦게 오는 사람: 모두 첫 주문부터 마지막 주문까지 있습니다. 피커의 휴식은 들어 있고(가정한 것 참조), 포장 인원의 휴식은 들어 있지 않습니다.",
@@ -68,6 +71,7 @@
     unsupported: (missing) => `이 브라우저에는 하루를 돌려 보는 데 필요한 ${missing}이(가) 없습니다. 최신 Chrome, Edge, Firefox, Safari에는 있습니다.`,
     crewsDone: (list) => `모든 시도를 마친 인원: ${list}.`,
     noneDone: "아직 끝난 인원이 없습니다.",
+    trying: (list) => `지금 해 보는 인원: ${list.map(([p, k, n]) => `피커 ${p}명과 포장 인원 ${k}명${n > 1 ? `(${n}번)` : ""}`).join(", ")}.`,
     firstResults: "첫 결과입니다. 인원마다 시도 1번에서 나왔고, 답 근처의 시도가 이어집니다.",
     cancel: "멈추기",
     cancelled: "멈췄습니다. 남긴 것은 없고, 파일은 어디에도 보내지 않았습니다.",

@@ -39,6 +39,14 @@
    ]
   ]
  },
+ "problems": [
+  "8 pickers, 4 packers, try 1: not finished when the run ended",
+  "7 pickers, 4 packers, try 1: not finished when the run ended",
+  "7 pickers, 4 packers, try 2: not finished when the run ended",
+  "7 pickers, 4 packers, try 3: not finished when the run ended",
+  "8 pickers, 4 packers, try 2: not finished when the run ended",
+  "8 pickers, 4 packers, try 3: not finished when the run ended"
+ ],
  "assumptions": [
   "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
@@ -53,15 +61,6 @@
   "\"Saves little\" means one more picker brings the finish less than 5 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
   "Crew sizes that clearly could not be the answer were not simulated."
  ],
- "problems": [
-  "8 pickers, 4 packers, try 1: not finished when the run ended",
-  "7 pickers, 4 packers, try 1: not finished when the run ended",
-  "7 pickers, 4 packers, try 2: not finished when the run ended",
-  "7 pickers, 4 packers, try 3: not finished when the run ended",
-  "8 pickers, 4 packers, try 2: not finished when the run ended",
-  "8 pickers, 4 packers, try 3: not finished when the run ended"
- ],
- "also": [],
  "decision": {
   "unpacked": null,
   "mode": "unfinished",
@@ -366,7 +365,20 @@
     "8 pickers, 4 packers, try 2: not finished when the run ended",
     "8 pickers, 4 packers, try 3: not finished when the run ended"
    ],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   },
   "ko": {
    "answer": "피커 8명으로도 시뮬레이션 10시간 안에 모든 주문을 포장하지 못합니다. 파일을 나누거나 check_orders로 확인하세요.",
@@ -431,7 +443,20 @@
     "피커 8명, 포장 인원 4명, 시도 2: 실행이 끝날 때까지 다 끝나지 않았습니다",
     "피커 8명, 포장 인원 4명, 시도 3: 실행이 끝날 때까지 다 끝나지 않았습니다"
    ],
-   "also": []
+   "open": [
+    false,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false
+   ]
   }
  },
  "synthetic": "a day that even 8 pickers do not finish within the run"

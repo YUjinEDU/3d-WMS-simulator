@@ -31,7 +31,9 @@ Where there is no page (Node: tests, the lab, the CLI; a worker; a context a tes
 - **The answer page's engine** (`dist/ask/engine.js`, `trial.js`) is built with `src/core/words/korean.js`, the same calls in Korean only (the engine says what it says
   on the command line, and a trial's record holds those sentences): 708,093 to 632,409 bytes and 635,525 to 559,843, where it was 557 and 485 KB before the words
   came into `src/core/session`. The 75 KB left is the whole Korean table; cutting it to the keys the engine can reach needs a list that grows stale
-  (keys are also made from variables), so it is not done. `scripts/test_words.js` checks `korean.js` against `index.js` for every key.
+  (keys are also made from variables), so it is not done. Looked at again 2026-12-27: the calls in the 18 modules the engine reaches name 542 distinct keys as text, and 19 calls pass a variable (`labels.js`, `congestion.js`,
+  `shipment.js`, `orderTimeline.js`, `findings.js`, `floorPlan.js`, `roleView.js`); keeping only the 542 would save about half of the 75 KB (about 15 KB gzip, in a script that is only needed when a file is dropped), and one key
+  missed there changes a sentence a record stores, and with it the digest. Not worth that risk. `scripts/test_words.js` checks `korean.js` against `index.js` for every key.
 
 ## Words in code
 

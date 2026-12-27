@@ -198,7 +198,7 @@ test("pencil: best sellers at the fronts of all aisles, against the aisles besid
   //   into the aisle, against 0.6 m in and 2.5 m across for aisle 2 or 4), so the trip is in and out of aisle 3 to bay 4's
   //   middle, x 5.7: 2 x (8.75 - 5.7) = 6.1 m.
   // Fronts: P48 goes to the next front bay, the aisles 2.5 m across first, shelf 2 first, the id first: 02-N-05-2. The trip:
-  //   2.5 across to aisle 2, 2 x (8.75 - 6.9) = 3.7 in and out, 2.5 back to aisle 3, 3.7 in and out: 12.4 m.
+  //   2.5 across to aisle 2, 2 x (8.75 - 6.9) = 3.7 in and out, 2.5 back to aisle 3, 3.7 in and out: 12.4 m. Each with one trip's packing legs.
   const rows = Array.from({ length: 49 }, (_, k) => [`H${k}`, `P${k}`, 100 - k, "2026-01-04", k]);
   rows.push(["A1", "P0", 1, "2026-01-05", 0], ["A1", "P48", 1, "2026-01-05", 0]);
   const day = prep(rows), at = (r, p) => rc.placesOf(r.room, r.geometry).locs[Math.floor(r.slotOf.get(p) / r.room.productsPerShelf)].id;

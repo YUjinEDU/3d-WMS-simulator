@@ -137,9 +137,11 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   #ask-answer { grid-column: 1; grid-row: 1; }
   .yours { grid-column: 2; grid-row: 1 / span 2; }
-  #ask-more { grid-column: 1; grid-row: 2; }
+  #ask-race { grid-column: 1; grid-row: 2; }
+  #ask-more { grid-column: 1; grid-row: 3; }
   #ask-why { grid-column: 1 / -1; }
 }
+
 @media (forced-colors: active) {
   .dot, .range { forced-color-adjust: none; background: CanvasText; }
   .deadline { border-left-color: CanvasText; }

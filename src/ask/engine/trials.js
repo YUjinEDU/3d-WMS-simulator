@@ -17,11 +17,11 @@ const versions = () => VERSIONS;
 let made = 0;
 const stats = { workers: () => made };
 
-function runOne(key, job, inputs, timeoutSec, signal) {
+function runOne(key, job, inputs, timeoutSec, signal, trace = false) {
   return new Promise((resolve) => {
     const worker = idle.pop() || (made++, makeWorker());
     let settled = false;
-    const end = (failure, text) => {
+    const end = (failure, text, traced = null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -33,14 +33,14 @@ function runOne(key, job, inputs, timeoutSec, signal) {
       }
       idle.push(worker);
       store.save(store.trialFile(key), text);
-      resolve({ ...store.load(store.trialFile(key)), cached: false });
+      resolve({ ...store.load(store.trialFile(key)), cached: false, ...(trace && { trace: traced }) });
     };
     const timer = setTimeout(() => end(`stopped after ${timeoutSec} s`), timeoutSec * 1000);
     const abort = () => end("cancelled");
     if (signal) signal.addEventListener("abort", abort);
-    worker.onmessage = ({ data }) => end(data.failure, data.text);
+    worker.onmessage = ({ data }) => end(data.failure, data.text, data.trace);
     worker.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); end(`the simulation worker stopped: ${(e && e.message) || "no reason given"}`); };
-    worker.postMessage({ key, job, inputs, versions: VERSIONS });
+    worker.postMessage({ key, job, inputs, versions: VERSIONS, trace });
   });
 }
 
@@ -66,4 +66,15 @@ async function runTrials(frozen, { jobs = defaultJobs, timeoutSec = 900, onProgr
   if (signal && signal.aborted) throw Error("cancelled; finished trials are kept");
   return { version, records: keys.map((k) => records.get(k)) };
 }
-module.exports = { runTrials, configure, versions, stats, MAX_JOBS, DEFAULT_JOBS: 1 };
+/** The same trials run again, read as they go (trace.js): [{ ...record, trace }] in the order asked, never from the saved ones. */
+async function traceTrials(frozen, { jobs = defaultJobs, timeoutSec = 900, signal } = {}) {
+  if (!makeWorker) throw Error("the engine has not set up its workers");
+  const out = new Array(frozen.length), queue = frozen.map((f, i) => [i, f]);
+  const lane = async () => {
+    for (let item; !(signal && signal.aborted) && (item = queue.shift());) out[item[0]] = await runOne(store.trialKey(item[1].job, VERSIONS), item[1].job, item[1].inputs, timeoutSec, signal, true);
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, jobs), MAX_JOBS, queue.length) }, lane));
+  if (signal && signal.aborted) throw Error("cancelled");
+  return out;
+}
+module.exports = { traceTrials, runTrials, configure, versions, stats, MAX_JOBS, DEFAULT_JOBS: 1 };

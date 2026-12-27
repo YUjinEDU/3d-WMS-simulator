@@ -62,7 +62,7 @@
       for (const r of near.length >= 2 ? near : drawn) values.push(r.min, r.max);
       const deadline = d.deadlineMin === null || d.deadlineMin === undefined ? null : { at: o + d.deadlineMin };
       if (deadline) values.push(deadline.at);
-      charts.push({ title, rows, drawn, deadline });
+      charts.push({ title, rows, drawn, deadline, packers: d.chartPackers ?? null });
     }
     if (!values.length) return list.map(() => null);
     const at = (t) => (timed ? clock(t) : W.duration(t)), lo = Math.min(...values), top = Math.max(...values), span = top - lo;
@@ -76,7 +76,7 @@
     return charts.map((c, i) => {
       if (!c) return null;
       for (const r of c.drawn) Object.assign(r, { meanText: at(r.mean), beyond: r.max > to, note: r.kind === "scout" ? W.oneTry : r.kind === "failed" ? W.failed : r.chosen ? W.chosen : "", title: W.rowTitle(r.pickers, at(r.mean), at(r.min), at(r.max)) });
-      return { title: c.title, key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
+      return { title: c.title, packers: c.packers === null ? null : W.chartPackers(c.packers), key: i === list.length - 1 ? W.chartKey : null, rows: c.rows, deadline: c.deadline && { at: c.deadline.at, text: W.deadline(at(c.deadline.at)) }, axis: { from, to, ticks } };
     });
   }
   const chartOf = (answer, W, running) => chartsOf([{ decision: answer.decision, title: W.chartTitle }], W, running)[0];
@@ -100,13 +100,15 @@
    * deadline. With ask (what the reader is not sure of) it is a question with one button per column that could be meant.
    */
   function refusalOf(answer, W) {
-    const lines = answer.refused.split("\n"), reasons = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+    // Which kind of refusal is read from the reader's own sentences; what is shown, from the page's words of them when there are.
+    const own = answer.words && answer.words[W.lang] && answer.words[W.lang].refused, kind = answer.refused.split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+    const lines = (own || answer.refused).split("\n"), reasons = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const more = reasons.length && /^and \d+ more$/.test(reasons.at(-1)) ? Number(/\d+/.exec(reasons.pop())[0]) : 0;
     const list = reasons.length ? reasons : [answer.refused];
     // A needed column nothing in the file looks like cannot be asked with buttons: then the form with the whole header asks for both.
     const open = answer.ask || [], blank = open.some((x) => (x.field === "order" || x.field === "sku") && !(x.candidates && x.candidates.length));
     const asks = blank ? [] : open.filter((x) => x.candidates && x.candidates.length);
-    const columns = blank || (!asks.length && list.length > 0 && list.every((r) => /^no (order number|product) column found: /.test(r)));
+    const columns = blank || (!asks.length && kind.length > 0 && kind.every((r) => /^no (order number|product) column found: /.test(r)));
     const ask = asks.length ? { intro: W.askIntro, questions: asks.map((x) => ({ text: W.askQuestion(W.fields[x.label === "date" ? "date" : x.field] || String(x.label)),
       choices: x.candidates.map((c) => ({ text: W.askUse(String(c.column)), why: W.askWhy(String(c.why || "")), samples: Array.isArray(c.samples) && c.samples.length ? W.samples(c.samples.slice(0, 4).map(String)) : null,
         option: { ...(x.option || {}), [x.field]: String(c.column) } })) })) } : null;
@@ -119,6 +121,10 @@
   const TONE = { none: "warn", unfinished: "bad", untrusted: "bad" }, RANK = { ok: 0, warn: 1, bad: 2 };
   const toneOf = (d) => TONE[d.mode] || (d.limit && d.limit.kind === "most-pickers" && d.shown === 8 ? "warn" : "ok");
   const unique = (lists) => [...new Set(lists.flat())];
+  // What was assumed: open, the sentences that could change the decision (answerWords.js open); the rest behind one line.
+  // An answer without open flags (saved before them) shows every sentence open.
+  const folded = (open, more, W) => ({ open, more, moreText: more.length ? W.moreAssumed(more.length) : null });
+  const foldOf = (w, W) => folded(w.assumptions.filter((_, i) => !w.open || w.open[i]), w.open ? w.assumptions.filter((_, i) => !w.open[i]) : [], W);
   /** The day select: the file's days; for an answer of two days, or a file with enough days for one, also "a normal day and the busiest day" (no day). */
   function daysOf(answer, W, both) {
     const day = answer.orders && answer.orders.day;
@@ -140,13 +146,14 @@
     // The engine's partial is { estimate, rounds: [{ role, day, decision }] }; the stand-in's is one { decision }.
     const roundsOf = (p) => (!p ? [] : p.rounds ? p.rounds : p.decision ? [p] : []);
     // Crews with every try done; before any, tries already in are first results (one try each), not nothing.
+    const trying = (a) => (a && a.trying ? W.trying(a.trying) : null); // engine partial.trying
     const crewsDone = (answer) => { const last = roundsOf(answer).at(-1), rows = (last && last.decision.rows) || [], c = rows.filter((r) => r.complete).map((r) => r.pickers); return c.length ? W.crewsDone(c.join(", ")) : rows.some((r) => r.packed) ? W.firstResults : W.noneDone; };
     if (state.kind === "running" && !(state.answer && (state.answer.words || state.answer.answer))) {
       // Rows so far, and no sentence yet: the answer is worded when the search ends. One chart per day, on one scale.
       const rounds = roundsOf(state.answer), e = state.answer && state.answer.estimate;
       const charts = chartsOf(rounds.map((r) => ({ decision: r.decision, title: r.role && rounds.length > 1 ? W.partTitle(r.role, String(r.day)) : W.chartTitle })), W, true).filter(Boolean);
       return { ...base, tone: "busy", label, chart: charts[0] || null, charts: charts.length > 1 ? charts : null, actions: ["cancel"], status: W.running,
-        progress: { text: progressText, crews: crewsDone(state.answer), estimate: e ? W.estimate(W.seconds(e.lowSec), W.seconds(e.highSec), e.rows, e.jobs) : null, background: e ? W.background : null } };
+        progress: { text: progressText, crews: crewsDone(state.answer), trying: trying(state.answer), estimate: e ? W.estimate(W.seconds(e.lowSec), W.seconds(e.highSec), e.rows, e.jobs) : null, background: e ? W.background : null } };
     }
     const answer = state.answer;
     if (answer.refused !== undefined) {
@@ -154,7 +161,7 @@
       return { ...base, tone: "bad", label, ...r, actions: ["back"], status: r.refusal.head };
     }
     const { words, notice } = wordsFor(answer, W), partial = state.kind === "partial" || state.kind === "running";
-    const done = { label, reading: readingOf(answer, W), caution: W.caution, notCovered: W.notCovered, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
+    const done = { label, reading: readingOf(answer, W), caution: W.caution, notCovered: { open: [], more: W.notCovered, moreText: W.moreNotCovered(W.notCovered.length) }, actions: partial ? ["cancel"] : state.label === "yours" ? ["back"] : [],
       status: partial ? W.status.partial : state.label === "yours" ? W.status.final : W.status.example };
     if (answer.parts) {
       // A file of several days: one headline over the days, then each day's answer and chart (one scale); what is assumed is said once.
@@ -167,24 +174,28 @@
       return { ...base, ...done, tone: parts.reduce((t, p) => (RANK[p.tone] > RANK[t] ? p.tone : t), "ok"), headline: words.answer, notice, parts,
         tables: simulated.map(({ w }) => ({ caption: W.tableFor(w.title), columns: w.table.columns, rows: w.table.rows, note: w.table.note, closed: true })),
         // What both days assume is said once; what differs (the day, its clock) under the day's title.
-        assumed: (() => { const all = simulated.map((x) => x.w.assumptions), common = all[0].filter((a) => all.every((l) => l.includes(a)));
-          return [...common, ...simulated.flatMap((x) => x.w.assumptions.filter((a) => !common.includes(a)).map((a) => W.forDay(x.w.title, a)))]; })(), problems: problems.length ? problems : null, days: daysOf(answer, W, true) };
+        assumed: (() => {
+          const all = simulated.map((x) => x.w.assumptions), common = all[0].filter((a) => all.every((l) => l.includes(a)));
+          const isOpen = (x, a) => { const i = x.w.assumptions.indexOf(a); return !x.w.open || !!x.w.open[i]; };
+          const pick = (open) => [...common.filter((a) => isOpen(simulated[0], a) === open),
+            ...simulated.flatMap((x) => x.w.assumptions.filter((a) => !common.includes(a) && isOpen(x, a) === open).map((a) => W.forDay(x.w.title, a)))];
+          return folded(pick(true), pick(false), W); })(), problems: problems.length ? problems : null, days: daysOf(answer, W, true) };
     }
     const d = answer.decision, [headline, rest] = firstSentence(words.answer);
     const out = { ...base, ...done, tone: toneOf(d), headline, rest, limit: words.limit || null,
       notice: [partial ? W.soFar : null, notice].filter(Boolean).join(" ") || null, chart: chartOf(answer, W, partial),
       // behind a closed <details>: its summary says what it is, so the caption is for screen readers only
       table: { caption: W.tableCaption, columns: words.table.columns, rows: words.table.rows, note: words.table.note, closed: true },
-      assumed: words.assumptions, problems: words.problems.length ? words.problems : null, days: daysOf(answer, W, false) };
-    if (partial) out.progress = { text: progressText, crews: crewsDone(answer) };
+      assumed: foldOf(words, W), problems: words.problems.length ? words.problems : null, days: daysOf(answer, W, false) };
+    if (partial) out.progress = { text: progressText, crews: crewsDone(answer), trying: trying(answer) };
     return out;
   }
   /** The why answer below the example: the question, the cause in one sentence, the rest, the stages as a table. */
   function whyOf(why, W) {
-    const [headline, rest] = firstSentence(why.answer);
-    return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: why.causes || null, moment: why.moment ? W.whyMoment : null,
-      notice: why.lang === W.lang ? null : W.englishOnly, table: { caption: why.table.columns[0], columns: why.table.columns, rows: why.table.rows, note: why.table.note, hideCaption: true }, // the first column says it already
-      assumed: { head: W.whyAssumed, items: why.assumptions }, problems: why.problems && why.problems.length ? why.problems : null };
+    const own = why.words && why.words[W.lang], s = own || why, [headline, rest] = firstSentence(s.answer);
+    return { head: W.whyHead(why.pickers), intro: W.whyIntro(why.pickers, why.deadline), headline, rest, causes: s.causes || null, moment: why.moment ? W.whyMoment : null, lang: own ? W.lang : why.lang || "en",
+      notice: own || why.lang === W.lang ? null : W.englishOnly, table: { caption: s.table.columns[0], columns: s.table.columns, rows: s.table.rows, note: s.table.note, hideCaption: true }, // the first column says it already
+      assumed: { head: W.whyAssumed, items: s.assumptions }, problems: s.problems && s.problems.length ? s.problems : null };
   }
   return { contentOf, whyOf, firstSentence, chartOf, chartsOf, refusalOf, clock, textKey };
 });

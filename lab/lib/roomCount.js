@@ -45,6 +45,7 @@
 // waiting for others. The time each aisle is occupied (occupancy: visits,
 // further units and the least walking inside it) is counted apart, with the seconds at a place that prepareDay is given.
 
+const { workdays } = require("./orderDay"); // the day of work of an order: one definition (docs/design/workday.md)
 const PILOT = Object.freeze({
   faceDepth: 0.5,       // m, one shelf face (floorPlan.js BLOCK.faceDepth)
   bayLen: 1.2,          // m, one shelf bay along the aisle (BLOCK.bayLen; lab/lib/layout.js BAY_LEN_M)
@@ -163,24 +164,24 @@ function placesOf(room, g) {
 
 /**
  * readTable(text).items -> { days: [{ day, orders, units }], sales: Map product -> Map day -> { units, lines, first }, ordersByDay: Map day -> orders,
- * products: [all product keys] }. An order belongs to the day of its latest row (orderDay.js does the same); a file without
- * dates is one day, null.
+ * products: [all product keys], workday }. The day of an order is the shop's day of work, from orderDay.js (workdays, the one
+ * definition people, why and check_orders use): the day of its last row, or the next one when it was placed after the
+ * cutoff; a file whose orders come in round the clock is cut at 08:00. A file without dates is one day, null.
+ * workday: { start, cutoff } (minutes, as splitDays takes them) -> also returned: { start, cutoff, assumed, roundTheClock, late }.
  */
-function dayInputs(items) {
+function dayInputs(items, workday = {}) {
+  const wd = workdays(items, { start: workday.start ?? null, cutoff: workday.cutoff ?? null });
   const byOrder = new Map();
   for (const it of items) {
     let o = byOrder.get(it.order);
-    if (!o) byOrder.set(it.order, o = { id: String(it.order), time: null, last: null, day: null, lines: [] });
+    if (!o) { const w = wd.orders.get(it.order); byOrder.set(it.order, o = { id: String(it.order), time: null, day: w && w.time !== null && w.time !== undefined ? w.day ?? null : null, late: !!(w && w.late), lines: [] }); }
     o.lines.push({ sku: it.sku, qty: it.qty, time: it.time ?? null });
-    if (it.time !== null && it.time !== undefined) {
-      if (o.time === null || it.time < o.time) o.time = it.time;
-      if (o.last === null || it.time >= o.last) { o.last = it.time; o.day = it.day ?? null; }
-    }
+    if (it.time !== null && it.time !== undefined && (o.time === null || it.time < o.time)) o.time = it.time;
   }
   const sales = new Map(), ordersByDay = new Map();
   for (const o of byOrder.values()) {
     if (!ordersByDay.has(o.day)) ordersByDay.set(o.day, []);
-    ordersByDay.get(o.day).push({ id: o.id, time: o.time, lines: o.lines.map(({ sku, qty }) => ({ sku, qty })) });
+    ordersByDay.get(o.day).push({ id: o.id, time: o.time, late: o.late, lines: o.lines.map(({ sku, qty }) => ({ sku, qty })) });
     for (const l of o.lines) {
       let m = sales.get(l.sku);
       if (!m) sales.set(l.sku, m = new Map());
@@ -192,7 +193,9 @@ function dayInputs(items) {
   }
   const days = [...ordersByDay.entries()].map(([day, orders]) => ({ day, orders: orders.length, units: orders.reduce((n, o) => n + o.lines.reduce((u, l) => u + l.qty, 0), 0) }))
     .sort((a, b) => (a.day === b.day ? 0 : a.day === null ? -1 : b.day === null ? 1 : a.day < b.day ? -1 : 1));
-  return { days, sales, ordersByDay, products: [...sales.keys()].sort(byKey) };
+  let late = 0;
+  for (const o of byOrder.values()) if (o.late) late++;
+  return { days, sales, ordersByDay, products: [...sales.keys()].sort(byKey), workday: { start: wd.start, cutoff: wd.cutoff, assumed: wd.assumed, roundTheClock: wd.roundTheClock, nightPct: Math.round(wd.night * 1000) / 10, late } };
 }
 
 /**
@@ -233,8 +236,9 @@ function prepareDay(inputs, day, { toteUnits = TOTE_UNITS, visitSec = VISIT_SEC,
   if (!Number.isInteger(toteUnits) || toteUnits < 1) throw Error(`toteUnits is ${JSON.stringify(toteUnits)}; it must be a whole number of shoe boxes, 1 or more`);
   const raw = inputs.ordersByDay.get(day ?? null);
   if (!raw || !raw.length) throw Error(`the file has no orders on ${day ?? "its one day"}`);
-  const orders = raw.map((o) => ({ id: o.id, time: o.time, units: o.lines.reduce((n, l) => n + l.qty, 0), lines: o.lines }))
-    .sort((a, b) => (a.time ?? 0) - (b.time ?? 0) || byNatural(a.id, b.id));
+  // In time order; orders placed after the last cutoff waited for the start, so they go first (workdays: late).
+  const orders = raw.map((o) => ({ id: o.id, time: o.time, late: !!o.late, units: o.lines.reduce((n, l) => n + l.qty, 0), lines: o.lines }))
+    .sort((a, b) => (b.late ? 1 : 0) - (a.late ? 1 : 0) || (a.time ?? 0) - (b.time ?? 0) || byNatural(a.id, b.id));
   // Next fit over tote-sized pieces (routing.js batchStops): a piece is [order index, first unit, units].
   const trips = [];
   let cur = [], used = 0;

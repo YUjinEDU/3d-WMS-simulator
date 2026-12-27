@@ -14,7 +14,7 @@ const { stateDigest } = require("../../scripts/research/sim_clone");
 const { recordPlacements } = require("./observed");
 const { OrderClock } = require("./orderClock");
 const { orderOutcomes } = require("../../src/core/session/orderOutcome");
-const { readOrders, engineWaves } = require("./orders");
+const { ownOrders } = require("./orders");
 const { compileLayout, compileBlock, isBlock, geometryProblems } = require("./layout");
 const { loadUserPolicy, builtIn } = require("./policy");
 const { quantile, round } = require("./stats");
@@ -41,8 +41,7 @@ function versions() {
 }
 
 // A block may hold the file's own products (layout.placement, lab/lib/roomFill.js): product p is the engine's ref p with no
-// size, its stock key "p|". The orders are then read against those products and nothing is mapped (ordersFor).
-const ownKey = (p) => p + "|";
+// size, its stock key "p|" (orders.js ownKey). The orders are then read against those products and nothing is mapped (ordersFor).
 function floor(job, inputs) {
   const d = dataset();
   let data = d.footwear, cad = d.cad, report = null, layout = null;
@@ -88,17 +87,7 @@ function ordersFor(job, inputs, warehouse) {
     if (!waves.length) throw Error(`orders: the lab uses dataset waves 0 to ${DATASET_WAVES - 1}`);
     return { skus: d.waves.skus, waves, times: null, report: { summary: { source: "public dataset", waves: waves.length }, assumptions: ["Waves keep the dataset's order; its dates are not used."] } };
   }
-  const { source, file, from = 0, count = Infinity, ...options } = job.orders;
-  if (warehouse.own && options.skuMapping === "by-demand") throw Error('orders: skuMapping "by-demand" has nothing to map: the shelves hold the file\'s own products (layout.placement). Leave it out (question.js open() takes the room\'s warehouse, roomFill.js fill.warehouse)');
-  const read = readOrders(inputs[file], warehouse, { ...options, countBy: job.rules?.lineRule === "visit" ? "visits" : "units" }); // the size limit counts what the engine expands
-  if (!read.ok) throw Error("orders: " + read.errors.join("; "));
-  const { waves: read0, ...report } = read, t0 = 0;
-  // Own products: the engine's keys are "p|" (floor above); the reader saw the products as the file writes them.
-  const all = warehouse.own ? read0.map((w) => ({ ...w, orders: w.orders.map((o) => ({ ...o, lines: o.lines.map(ownKey) })) })) : read0;
-  const used = all.slice(from, from + count), start = used[0]?.atMin ?? t0;
-  if (!used.length) throw Error(`orders: no waves from ${from}; the file has ${all.length}`);
-  const orderMin = new Map(used.flatMap((w) => w.orders.map((o) => [String(o.id), o.atMin - start]))); // an order's own time, from minute 0
-  return { ...engineWaves(used), times: used.map((w) => w.atMin - start), orderMin, report: { ...report, summary: { ...report.summary, wavesUsed: used.length } } };
+  return ownOrders(job, inputs, warehouse);
 }
 
 // The clock's part in the release of waves: one command per wave, "release", or "arrive" when it then waits for a free picker.
@@ -304,7 +293,8 @@ function intervals(picks, gapSec = 600) {
 }
 
 /** Runs one job. onEnd(world) sees the finished simulator, for callers that need more than the record. */
-function runJob(job, inputs = {}, onEnd) {
+// onStep(world): called after every step, to read the run as it happens (trace.js); it must change nothing.
+function runJob(job, inputs = {}, onEnd, onStep) {
   const world = new World(job, inputs), { sim } = world, fork = job.fork;
   const commands = [...job.commands, ...releases(job, world.orders)].sort((a, b) => a.tick - b.tick), later = fork ? fork.commands : [];
   let next = 0, nextLater = 0, from = world.totals(), forkState = null;
@@ -324,6 +314,7 @@ function runJob(job, inputs = {}, onEnd) {
       break;
     }
     world.step();
+    if (onStep) onStep(world);
   }
   const record = { ...world.outcome(from), fork: forkState, orders: world.orders.report, layout: world.layoutReport };
   // A run the browser can open: same meaning as its own files only without the lab's extras.

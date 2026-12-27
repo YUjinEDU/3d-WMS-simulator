@@ -9,6 +9,10 @@
 // footwear depots through the loader of the browser against that server. No browser. Run after `npm run build`.
 //   node scripts/test_static_site.js            check
 //   node scripts/test_static_site.js --sizes    also print what a visitor downloads (raw, gzip)
+//   node scripts/test_static_site.js --no-public  without the second build below (a minute less)
+// Then the dry run of .github/workflows/pages.yml: dist/ built as the workflow builds it (PAGES_BASE_URL set to an address with a sub-path), into a folder of its own, served
+// under that sub-path, and the same checks run on it, with every absolute address of the pages required to be the site's. With PAGES_BASE_URL set in the environment (what
+// pages.yml does for its own test step) the dist/ that was built is that build, and only the sub-path of the address is served.
 const assert = require("assert");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -19,7 +23,9 @@ const L = require("../src/core/footwearLayout");
 const { startStaticServer } = require("./lib/staticServer");
 
 const root = path.join(__dirname, "..");
-const dist = path.join(root, "dist");
+const dist = process.env.WMS_TEST_DIST ? path.resolve(process.env.WMS_TEST_DIST) : path.join(root, "dist");
+// the public address of the site this build was made for (a build with PAGES_BASE_URL), or null: a build whose addresses are all relative
+const PUBLIC = process.env.PAGES_BASE_URL ? require("./lib/pagesMeta").siteFrom(process.env.PAGES_BASE_URL) : null;
 const showSizes = process.argv.includes("--sizes");
 const recorded = JSON.parse(fs.readFileSync(path.join(__dirname, "golden", "footwear_layout_api.json"), "utf8")).depots;
 if (!fs.existsSync(path.join(dist, "index.html"))) { console.error("dist/ is not built: run `npm run build` first."); process.exit(2); }
@@ -91,7 +97,12 @@ async function previewOf(page, html, pageAddress, base, get, prefix) {
   if (!image) { fail(`${where}: no og:image`); return; }
   // relative: from the page's own address, never from its <base>; a program that reads the preview does not know the base either
   // absolute: the build was given PAGES_BASE_URL (pages.yml); the picture is then the file of this build under that address
-  const stamped = process.env.PAGES_BASE_URL ? require("./lib/pagesMeta").siteFrom(process.env.PAGES_BASE_URL) : null;
+  const stamped = PUBLIC;
+  if (stamped) {
+    for (const m of meta) for (const [k, v] of Object.entries(m)) if (/^https?:\/\//i.test(v) && !v.startsWith(stamped)) fail(`${where}: ${k}="${v}" is an address outside the site ${stamped}`);
+    const canonical = meta.find((m) => m.rel === "canonical")?.href;
+    if (canonical !== stamped + page) fail(`${where}: canonical is ${canonical}, expected ${stamped + page}`);
+  } else if (meta.some((m) => m.rel === "canonical" || m.property === "og:url")) fail(`${where}: a canonical or og:url address in a build that was given no PAGES_BASE_URL`);
   let url;
   if (/^https?:/i.test(image)) {
     if (!stamped || !image.startsWith(stamped)) { fail(`${where}: the picture ${image} is absolute but not under PAGES_BASE_URL${stamped ? " " + stamped : " (not set)"}`); return; }
@@ -108,16 +119,36 @@ async function previewOf(page, html, pageAddress, base, get, prefix) {
   if (!url.startsWith(base)) fail(`${where}: the picture is outside the site (${url})`);
 }
 
+// The sign of the site: an SVG for the tab, a 180 px PNG for the home screen of a phone (not on the page that only forwards), both files of this build
+async function iconsOf(page, html, pageUrl, get, prefix) {
+  const where = `${prefix} ${page || "/"}`, links = headTags(html).filter((m) => m.tag === "link" && /icon/.test(m.rel || ""));
+  const svg = links.find((m) => m.rel === "icon" && m.type === "image/svg+xml"), touch = links.find((m) => m.rel === "apple-touch-icon");
+  if (!svg) fail(`${where}: no <link rel="icon" type="image/svg+xml">`);
+  else { const b = await get(new URL(svg.href, pageUrl).href, `the sign of ${where}`); if (b && !/<svg\b/.test(b.toString("utf8"))) fail(`${where}: the sign is not an SVG`); }
+  if (FORWARD.has(page)) return;
+  if (!touch) { fail(`${where}: no apple-touch-icon`); return; }
+  const b = await get(new URL(touch.href, pageUrl).href, `the home screen icon of ${where}`);
+  const size = b && imageSize(b);
+  if (b && (!size || size.join("x") !== "180x180" || b[0] !== 0x89)) fail(`${where}: apple-touch-icon is ${size ? size.join("x") : "not a PNG"}, not a 180x180 PNG`);
+}
+
 // 404.html: for any address that is not a file, at that address, so it has to be self-contained and its links cannot be relative
 async function notFoundPage(base, get, prefix) {
   const buf = await get(base + "404.html", "the host's page for a missing address");
   if (!buf) return;
   const html = buf.toString("utf8");
   if (!/<title\b[^>]*>[^<]+<\/title>/i.test(html)) fail(`${prefix} 404.html: no title`);
-  if (/\b(?:src)=/i.test(html) || headTags(html).some((m) => m.tag === "link" && m.rel !== "canonical")) fail(`${prefix} 404.html: a script, picture or stylesheet to load; it must be self-contained`);
+  if (/\b(?:src)=/i.test(html) || headTags(html).some((m) => m.tag === "link" && m.rel !== "canonical" && !/icon/.test(m.rel || ""))) fail(`${prefix} 404.html: a script, picture or stylesheet to load; it must be self-contained`);
+  // its sign is the site's own, by an address that does not depend on where the page is shown
+  const icons = headTags(html).filter((m) => m.tag === "link" && /icon/.test(m.rel || ""));
+  if (icons.length < 2) fail(`${prefix} 404.html: no sign (icon and apple-touch-icon)`);
+  for (const m of icons) if (!/^(\/|https?:\/\/)/.test(m.href)) fail(`${prefix} 404.html: the sign ${m.href} is relative, so it breaks at any other depth`);
   const links = [...html.matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
   if (!links.length) fail(`${prefix} 404.html: no way back`);
   for (const l of links) if (!/^(\/|https?:\/\/)/.test(l)) fail(`${prefix} 404.html: the link ${l} is relative, so it breaks at any other depth`);
+  // the host shows this page at any address, so its links and its sign are the site's own: the public address, or the root of a host that was told none
+  const own = PUBLIC || "/";
+  for (const a of [...links, ...icons.map((m) => m.href)]) if (!a.startsWith(own)) fail(`${prefix} 404.html: ${a} is not under ${own}`);
 }
 
 async function checkSite(prefix) {
@@ -158,6 +189,7 @@ async function checkSite(prefix) {
       if (FORWARD.has(page)) { assert.ok(/location\.replace\(\s*["'`]\.\.\//.test(html), `${file}: no forward to the root`); assert.ok(!tags.length || tags.every((r) => r.startsWith("../")), `${file}: a forwarding page holds only a link to the root`); }
       for (const ref of tags) { const u = resolve(ref, file, pageUrl); if (u) pending.push([u, file, pageUrl]); }
       if (!FORWARD.has(page)) await previewOf(page, html, pageAddress, base, get, prefix);
+      await iconsOf(page, html, pageUrl, get, prefix);
     }
     await notFoundPage(base, get, prefix);
     // the answers and the example the answer page can ask for by name
@@ -225,7 +257,7 @@ const FORWARD = new Set(["ask/"]);
 // answers/<name>.json for every answer, the examples, and the words of each language (page.js loads words.<lang>.js itself):
 // page.js puts these names together, so no scan finds them.
 const ASK_FILES = () => fs.readdirSync(path.join(root, "src/ask/answers")).filter((f) => f.endsWith(".json")).map((f) => "ask/answers/" + f)
-  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f), ["ask/words.en.js", "ask/words.ko.js"]);
+  .concat(fs.readdirSync(path.join(root, "src/ask/examples")).map((f) => "ask/examples/" + f), ["ask/words.en.js", "ask/words.ko.js", "ask/race.js", "ask/race.css", "ask/race.words.en.js", "ask/race.words.ko.js", "ask/engine.js"]);
 
 // Names the scan of the bundles may meet that are not requests of the page. Each with its reason.
 const ENGINE_BUNDLES = ["ask/engine.js", "ask/trial.js"];
@@ -251,6 +283,13 @@ async function localServer() {
     if (!(await (await fetch(origin + "/3d/")).text()).includes("<title")) fail("serve.js: /3d/ is not the 3D page");
     const bare = await fetch(origin + "/3d?lang=ko", { redirect: "manual" });
     if (bare.status !== 301 || bare.headers.get("location") !== "/3d/?lang=ko") fail(`serve.js: /3d?lang=ko is answered with ${bare.status} ${bare.headers.get("location")}, not a redirect to /3d/?lang=ko`);
+    // a missing address gets the page a static host shows (404.html), with the status 404
+    const gone = await fetch(origin + "/nope/");
+    if (gone.status !== 404 || !(await gone.text()).includes("This page does not exist")) fail(`serve.js: a missing address is not answered with the 404 page (${gone.status})`);
+    for (const [f, type] of [["favicon.svg", "image/svg+xml"], ["apple-touch-icon.png", "image/png"]]) {
+      const r = await fetch(origin + "/" + f);
+      if (!r.ok || r.headers.get("content-type") !== type) fail(`serve.js: /${f} is sent as ${r.headers.get("content-type")}, not ${type}`);
+    }
     for (const bad of ["/api/GetDepots", "/package.json", "/%2e%2e/package.json", "/..%2fpackage.json", "/nope.json"]) {
       const res = await fetch(origin + bad);
       if (res.status !== 404) fail(`serve.js answers ${bad} with ${res.status}, not 404`);
@@ -357,18 +396,38 @@ function workflowChecks() {
   if (!/actions\/configure-pages@/.test(text) || !/PAGES_BASE_URL:\s*\$\{\{\s*steps\.\w+\.outputs\.base_url\s*\}\}/.test(text)) fail("pages.yml must give the build PAGES_BASE_URL from the base_url of configure-pages (the picture of a link preview needs an absolute address)");
 }
 
+// The dry run of pages.yml: the build it makes (PAGES_BASE_URL with a sub-path), into a folder of its own, and these checks on it, served under that sub-path.
+// It is what was once tried by hand: the real build with the variable set, the test with the variable set, the sub-path, the absolute addresses and the 404 page.
+// What it cannot show is the host: GitHub's own headers and compression, the redirect of /3d to /3d/, and what configure-pages really answers (its base_url is taken
+// to be the address of the site, with or without a closing slash).
+function publicBuild() {
+  const { spawnSync } = require("child_process"), os = require("os");
+  const site = "https://owner.github.io/some-repo/", out = fs.mkdtempSync(path.join(os.tmpdir(), "wms-pages-"));
+  try {
+    const env = { ...process.env, PAGES_BASE_URL: site.slice(0, -1), WMS_OUT_DIR: out }; // without the closing slash, as a user's own page may be given
+    const built = spawnSync(process.execPath, [require.resolve("webpack-cli/bin/cli.js")], { cwd: root, env, encoding: "utf8", maxBuffer: 1 << 28 });
+    if (built.status !== 0) { fail(`the build for Pages (PAGES_BASE_URL=${site}) failed: ${(built.stderr || built.stdout || "").split("\n").filter((l) => /error/i.test(l)).slice(0, 3).join(" | ")}`); return; }
+    const run = spawnSync(process.execPath, [__filename], { cwd: root, env: { ...env, WMS_TEST_DIST: out }, encoding: "utf8", maxBuffer: 1 << 26 });
+    for (const line of (run.stdout || "").split("\n").filter((l) => /^(PASS|FAIL) /.test(l))) { console.log(`  Pages build: ${line}`); if (line.startsWith("FAIL ")) fail(`Pages build: ${line.slice(5)}`); }
+    if (run.status !== 0 && !problems.some((p) => p.startsWith("Pages build"))) fail(`the test of the Pages build exited with ${run.status}: ${(run.stderr || "").slice(0, 300)}`);
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+}
+
 (async () => {
   let last;
-  for (const prefix of ["/", "/some-repo/", "/a-user/Some_Repo.v2/"]) {
+  for (const prefix of PUBLIC ? [new URL(PUBLIC).pathname] : ["/", "/some-repo/", "/a-user/Some_Repo.v2/"]) {
     const before = problems.length;
     try { last = await checkSite(prefix); console.log(`${problems.length === before ? "PASS" : "FAIL"} ${prefix}: ${last.files} files asked for, ${problems.length - before} problem(s)`); }
     catch (e) { fail(`${prefix}: ${e.message}`); }
   }
-  workflowChecks();
-  try { stampTests(); } catch (e) { fail("previews: " + e.message); }
-  pageLinks();
-  try { languageFiles(); } catch (e) { fail("language files: " + e.message); }
-  try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
+  if (!PUBLIC) { // what is about the source and the relative build is checked once; the Pages build is only served and asked for its files
+    workflowChecks();
+    try { stampTests(); } catch (e) { fail("previews: " + e.message); }
+    pageLinks();
+    try { languageFiles(); } catch (e) { fail("language files: " + e.message); }
+    try { await localServer(); } catch (e) { fail("serve.js: " + e.message); }
+    if (!process.argv.includes("--no-public")) publicBuild();
+  }
   if (showSizes && last) {
     const gz = (b) => zlib.gzipSync(b, { level: 9 }).length;
     const rows = last.sizes.filter(([n]) => !n.startsWith("type/woff2")).map(([n, b]) => [n, b.length, gz(b)]);

@@ -12,6 +12,7 @@ const { open, hhmm, PER_SHOE_BOX } = require("../lib/question");
 const { secondQuestion, headline, joinText, dayWords } = require("../lib/crewDays");
 const store = require("../lib/store");
 const { record } = require("../lib/sayLater");
+const { raceOf } = require("../lib/race");
 
 // The day of work assumed, as a question the page can ask (the reader's ask shape, docs/design/workday.md): one entry per option assumed.
 const askOf = (wd) => [["start", "when work starts"], ["cutoff", "when the day's orders close"]].filter(([k]) => wd.assumed[k])
@@ -59,6 +60,7 @@ const PEOPLE = {
       const seen = [], records = [];
       for (let next = nextTrials(question, seen); next.length; next = nextTrials(question, seen)) {
         const frozen = next.map((t) => freeze({ ...base, pickers: t.pickers, packers: t.packers, seed: t.seed }, baseDir));
+        ctx.onTrying?.(next.map((t) => ({ pickers: t.pickers, packers: t.packers }))); // the page says what runs now
         const before = records.length, done = await runTrials(frozen, { ...ctx, onProgress: (n) => ctx.onProgress?.(before + n, before + frozen.length) });
         version = done.version;
         done.records.forEach((r, i) => { records.push(r); seen.push({ ...next[i], summary: summarize(r, day.arrivals, day.pairsOf) }); });
@@ -72,8 +74,14 @@ const PEOPLE = {
       const words = render(decision, { ...wordsCtx, file: fileOf }, input.lang);
       const output = { answer: words.answer, limit: words.limit, table: words.table, problems: words.problems, assumptions: words.assumptions,
         decision: { ...decision, deadlineMin: deadline, originClock: day.origin === null ? null : hhmm(day.origin) }, ctx: wordsCtx, ...(day.workday && { workday: day.workday, ask: askOf(day.workday) }), orders: { ...day.read.summary, wavesUsed: day.read.waves.length, columns: day.read.columns, day: day.day },
-        trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status })) };
+        trials: seen.map((t, i) => ({ pickers: t.pickers, packers: t.packers, seed: t.seed, id: records[i].key ?? null, status: t.summary.status, packedAt: t.summary.packedAt ?? null })) };
       words.reading = output.reading = day.reading; // the first line of the answer: which column was read as what
+      // The page's three rooms (lab/lib/race.js): which tries to trace again, as jobs, and the day to time them by. Only when asked:
+      // the command line gives nothing more.
+      if (ctx.onRace) {
+        const plan = raceOf(output);
+        if (plan) ctx.onRace(parts.length, { plan, day, frozen: plan.crews.map((c) => freeze({ ...base, pickers: c.pickers, packers: c.packers, seed: plan.seed }, baseDir)) });
+      }
       parts.push({ ask, day, decision, words, output });
     }
 

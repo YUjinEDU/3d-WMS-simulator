@@ -97,7 +97,7 @@ MORE.strong = W(`barkod barkodu`);
 for (const tag of Object.keys(MORE)) LEX[tag] = [...(LEX[tag] ?? []), ...MORE[tag]];
 const TAGS = Object.keys(LEX);
 const ITEMISH = new Set(W(`item items reference referencia riferimento`));
-const JOIN = [["stock", "code", "stockcode"], ["stok", "kodu", "stockcode"], ["stok", "kod", "stockcode"], ["stock", "kode", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"], ["don", "hang", "donhang"], ["dat", "hang", "dathang"], ["san", "pham", "sanpham"], ["hang", "hoa", "hanghoa"], ["so", "luong", "soluong"], ["khach", "hang", "khachhang"], ["don", "gia", "dongia"], ["on", "hand", "onhand"], ["vi", "tri", "vitri"]]; // two words that mean one
+const JOIN = [["stock", "code", "stockcode"], ["stok", "kodu", "stockcode"], ["stok", "kod", "stockcode"], ["stock", "kode", "stockcode"], ["part", "no", "partno"], ["part", "number", "partno"], ["part", "num", "partno"], ["don", "hang", "donhang"], ["dat", "hang", "dathang"], ["san", "pham", "sanpham"], ["hang", "hoa", "hanghoa"], ["so", "luong", "soluong"], ["khach", "hang", "khachhang"], ["don", "gia", "dongia"], ["on", "hand", "onhand"], ["uo", "m", "uom"], ["vi", "tri", "vitri"]]; // two words that mean one
 // A word as it is: lower case, accents off, ß as ss (German), dotless i (Turkish), đ, æ, ø, ł.
 const fold = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").replace(/ß/g, "ss").replace(/ı/g, "i").replace(/ø/g, "o").replace(/ł/g, "l").replace(/đ/g, "d").replace(/æ/g, "ae").toLowerCase();
 const OF = new Map(); // word -> tags (the words as fold() writes them)
@@ -432,10 +432,11 @@ function readColumns(header, rows, { chosen = {}, known = {}, when, profile = "o
     if (!usable(j) || j === at.sku || st.digit < 0.8 || st.spaced >= 0.5 || st.long > 0.3 || st.distinct < 0.1 || (st.numeric >= 0.9 && st.small >= 0.9)) return 0;
     return st.codeLike >= 0.8 ? 0.6 : 0.4;
   };
+  // a customer id, a country or a note repeats in neighbouring rows too and is no order number: left out of the question when another column could be (never when it is the only one)
   const cellCandidates = (f) => {
     if (f !== "order" && f !== "sku" && f !== "place") return [];
     const score = f === "order" ? orderByCells : f === "place" ? placeByCells : productByCells;
-    return header.map((_, j) => ({ j, s: score(j) })).filter((x) => x.s >= 0.3).sort((x, y) => y.s - x.s || x.j - y.j).slice(0, 3).map((x) => ({
+    return header.map((_, j) => ({ j, s: score(j) })).filter((x) => x.s >= 0.3).filter((x, _, all) => !(f === "order" && tags[x.j].attr && all.some((y) => !tags[y.j].attr))).sort((x, y) => y.s - x.s || x.j - y.j).slice(0, 3).map((x) => ({
       i: x.j, why: f === "order" ? "its cells repeat in neighbouring rows, as an order number does" : f === "place" ? "its cells are codes with numbers in them, as a place is written" : cells[x.j].codeLike >= 0.8 ? "its cells are codes that change from row to row of an order" : "its cells change from row to row of an order" }));
   };
   // What is not read: a field the engine needs, and the columns that looked as if they mattered.

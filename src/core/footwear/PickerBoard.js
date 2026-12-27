@@ -10,13 +10,19 @@ export function bindPickerBoard(w, monitor, panel, expand) {
   board.innerHTML = `
     <header><strong>${t("pb.title")}</strong><span data-size></span>
       <button data-waiting title="${t("pb.waiting.tip")}"></button>
-      <button data-dock></button><button data-list>${t("pb.list")}</button>
+      <button data-dock></button><button data-run></button><button data-list>${t("pb.list")}</button>
     </header>
     <div class="crew_list"></div>`;
   const q = s=>board.querySelector(s);
   const list = q(".crew_list");
   const waiting = q("[data-waiting]");
   const dock = q("[data-dock]");
+  // On a phone the controls are behind "Tools" and the warehouse starts paused: the board says Play (or Pause) too, as the button of the panel does (shown at 720px and less, studio.css)
+  const run = q("[data-run]"), playButton = panel.querySelector("[data-play]");
+  run.onclick = () => playButton.click();
+  const syncRun = () => { if (run.textContent !== playButton.textContent) run.textContent = playButton.textContent; };
+  new MutationObserver(syncRun).observe(playButton, { childList: true, subtree: true, characterData: true });
+  syncRun();
   let right = true;
   try { right = localStorage.getItem("wms.pickerDock")!=="bottom"; } catch {}
   const desktop = matchMedia("(min-width: 1001px)");

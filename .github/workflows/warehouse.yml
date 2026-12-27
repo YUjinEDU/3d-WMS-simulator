@@ -182,6 +182,8 @@ jobs:
           export CHROME_PATH="$(which google-chrome)"
           export APPEARANCE_OUT="$GITHUB_WORKSPACE/appearance"
           npm run test:appearance
+          # the first visit to the answer page in bytes, requests and time (docs/design/static-site.md); a measurement, so it does not fail the job
+          npm run test:visit || echo "::warning::the first visit was not measured"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -209,3 +211,58 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run test:package
+
+  # Films of the 3D warehouse for the front page (scripts/e2e/film_3d.js), one job per shot, side by side. Only when the
+  # commit message has [film] in it: about 15 minutes, on runners of its own; no other check waits for it.
+  film-3d:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # A film over its limits shows in its artifact (film3d.json), not as a red run.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: [arrival, picker, wait]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - name: ffmpeg (GIF, JPEG, MP4) and Pillow (WebP)
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          python3 -m venv "$RUNNER_TEMP/film-py" && "$RUNNER_TEMP/film-py/bin/pip" install --quiet pillow
+      - name: Film the shot in Chrome
+        run: |
+          export TMPDIR="$(mktemp -d)"
+          export CHROME_PATH="$(which google-chrome)"
+          export PYTHON="$RUNNER_TEMP/film-py/bin/python"
+          node scripts/e2e/film_3d.js --shot=${{ matrix.shot }} scripts/e2e/out/film3d
+      - name: Keep the film
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film-3d-${{ matrix.shot }}
+          path: |
+            scripts/e2e/out/film3d/3d-*
+            scripts/e2e/out/film3d/sheet-*
+            scripts/e2e/out/film3d/film3d.json
+            scripts/e2e/out/film3d/frames-*/frames.json
+            scripts/e2e/out/film3d/src-*/*.jpg
+          if-no-files-found: warn
+          retention-days: 14
+  film-3d-all:
+    needs: film-3d
+    if: always() && github.event_name == 'push' && contains(github.event.head_commit.message, '[film]')
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: One artifact with every shot
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: film-3d
+          pattern: film-3d-*
+          separate-directories: true
