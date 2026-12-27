@@ -20,7 +20,8 @@
     remove.addEventListener("click", () => { ctx.onRemove(); box.replaceChildren(); api.setList(null); });
     box.replaceChildren(say(L.reading));
     let text;
-    try { text = await ctx.read(file); } catch (e) { box.replaceChildren(say(L.unread(String((e && e.message) || e)), "rm-list-no"), remove); return null; }
+    try { text = await ctx.read(file); } catch (e) { if (ctx.live()) box.replaceChildren(say(L.unread(String((e && e.message) || e)), "rm-list-no"), remove); return null; }
+    if (!ctx.live()) return null; // another file was chosen while this one was read
     const settings = {}, picks = {};
     let asked = null, shown = null;
     // Read again with the settings; the parts asked the first time are read by the reader's own guess, shown checked to change.

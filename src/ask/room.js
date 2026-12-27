@@ -581,7 +581,7 @@
     const st = startState(rc, o.address && loc ? loc.search : "", ok ? ok.products : 0, unitOf(locale, lang));
     let token = 0, cancel = null, settled = Promise.resolve(), drawn = null;
     // The visitor's list (setList): { form: listForm's answer, lw: listWhere's or null }; not in the address.
-    let list = null, listView = null; // listView: roomlist.js's part, drawn again on every update
+    let list = null, listView = null, listTurn = 0; // listView: roomlist.js's part, drawn again on every update; listTurn: the last file chosen
     const lwOf = () => (list && list.lw) || null;
     // "What if I change it?" is open when asked (or when the address holds a changed room); closed, the change is kept but not shown, counted or sent.
     let open = changed(st) || !!o.whatIf, otherOn = !!st.now.carry && !CARRY.some((c) => c.units === st.now.carry);
@@ -669,9 +669,10 @@
     const listFile = el("input", { type: "file", id: "rm-list-file", accept: ".csv,.txt,.tsv,.xlsx" }), listBox = el("div", { class: "rm-list-box", "aria-live": "polite" });
     const listSet = ok && el("div", { class: "rm-list" }, el("label", { for: "rm-list-file", class: "rm-field-label" }, W.list.label), el("p", { class: "rm-hint", id: "rm-list-help" }, W.list.help), listFile, listBox);
     listFile.addEventListener("change", () => {
-      const fl = listFile.files && listFile.files[0], E = globalThis.AskEngine;
-      if (fl) beside(doc, "roomlist.js", "script").then(() => globalThis.AskRoomList.show(listBox, fl, { api, W, lang, lab, el, current: () => list && list.form,
-        read: o.readFile || (E && E.text) || ((x) => x.text()), onRemove: () => { listView = null; listFile.value = ""; } })).then((r) => { listView = r; });
+      const fl = listFile.files && listFile.files[0], E = globalThis.AskEngine, turn = ++listTurn, live = () => turn === listTurn;
+      listView = null; if (list) setList(null); // another file: the one before is no longer the room's
+      if (fl) beside(doc, "roomlist.js", "script").then(() => globalThis.AskRoomList.show(listBox, fl, { api, W, lang, lab, el, live, current: () => list && list.form,
+        read: o.readFile || (E && E.text) || ((x) => x.text()), onRemove: () => { listView = null; listFile.value = ""; } })).then((r) => { if (live()) listView = r; });
     });
     const oneDay = el("p", { class: "rm-note" });
     const ready = readyOf(rc, st, ok).map(() => el("button", { type: "button", class: "rm-ready" }));

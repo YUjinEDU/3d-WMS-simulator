@@ -568,8 +568,17 @@ async function listUi() {
     const second = cols.doc.byId("rm-list-place-1"); second.checked = true; second.fire("change"); cols.run();
     const used = cols.api.payload().list;
     ok(used && used.columns && used.columns.place === "slot b" && cols.api.state().now.aisles === 2, `${lang} list: the place column chosen, not read with it (${JSON.stringify(used && used.columns)})`);
-    const bad = page("webshop", { lang, more: { readFile: async () => { throw Error("bad bytes"); } } });
+    const bad = page("webshop", { lang, more: { readFile: async (f) => { if (!f.content) throw Error("bad bytes"); return f.content; } } });
+    await choose(bad, { name: "places.csv", content: LIST });
+    ok(bad.api.payload().list, `${lang} list: the first list not used`);
     await choose(bad, { name: "x.csv" });
-    ok(bad.text().includes(W.list.unread("bad bytes")) && !bad.api.payload().list && bad.one("rm-list-remove"), `${lang} list: a file that cannot be read, not said`);
+    ok(bad.text().includes(W.list.unread("bad bytes")) && !bad.api.payload().list && bad.one("rm-list-remove"), `${lang} list: a file that cannot be read, not said, or the list before it still sent`);
+    // two files chosen one after the other, the first read last: the second is the room's
+    let release; const slow = page("webshop", { lang, more: { readFile: (f) => (f.name === "late.csv" ? new Promise((r) => { release = () => r(f.content); }) : Promise.resolve(f.content)) } });
+    const input2 = slow.doc.byId("rm-list-file");
+    input2.files = [{ name: "late.csv", content: LIST }]; input2.fire("change"); await flush();
+    await choose(slow, { name: "two.csv", content: "article,slot a,slot b\nTEA-001,A-01-1,C-01-1" });
+    release(); await flush(); await flush(); slow.run();
+    ok(slow.text().includes(W.list.named("two.csv")) && !slow.text().includes(W.list.named("late.csv")) && !slow.api.payload().list, `${lang} list: a file read late took the place of the one chosen after it`);
   }
 }
