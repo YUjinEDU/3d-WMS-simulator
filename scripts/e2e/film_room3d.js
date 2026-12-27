@@ -188,14 +188,16 @@ async function film(cdp, url, lang, text, day, moment, keep) {
     const top = Math.min(plan().getBoundingClientRect().top, row().getBoundingClientRect().top) + scrollY;
     scrollTo(0, Math.max(0, top - 24));
     const s = plan().getBoundingClientRect(), r = row().getBoundingClientRect();
-    return { stage: { x: s.left, y: s.top, w: s.width, h: s.height }, row: { x: r.left, y: r.top, w: r.width, h: r.height }, scroll: scrollY, side: r.right <= s.left || s.right <= r.left }; })()`);
+    const fm = document.querySelector('#ask-room-form').getBoundingClientRect();
+    return { form: { x: fm.left }, stage: { x: s.left, y: s.top, w: s.width, h: s.height }, row: { x: r.left, y: r.top, w: r.width, h: r.height }, scroll: scrollY, side: r.right <= s.left || s.right <= r.left }; })()`);
   await settle();
   if (!at.side) throw Error(`room3d ${lang}: the drawing and the aisles do not stand side by side at ${VW} px (${JSON.stringify(at)})`);
   const pad = 24, x0 = Math.min(at.stage.x, at.row.x) - pad, x1 = Math.max(at.stage.x + at.stage.w, at.row.x + at.row.w) + pad;
   const y0 = Math.min(at.stage.y, at.row.y) - pad, y1 = Math.max(at.stage.y + at.stage.h, at.row.y + at.row.h) + pad;
   const w = Math.min(VW, (VH * FW) / FH, Math.max(640, x1 - x0, ((y1 - y0) * FW) / FH)), h = (w * FH) / FW;
   // from the form's left edge (the column left of it, the file's, stays out), what the 16:9 box has over to the right of the drawing
-  const box = { x: Math.max(0, Math.min(VW - w, x0)), y: Math.max(0, Math.min(VH - h, y1 - y0 > h ? y0 : (y0 + y1) / 2 - h / 2)), w, h };
+  // (no closer than the form's own edge, so no half words of the file's column show; the row and the drawing still whole)
+  const box = { x: Math.max(0, Math.min(VW - w, x0 + pad, Math.max(x0, at.form.x))), y: Math.max(0, Math.min(VH - h, y1 - y0 > h ? y0 : (y0 + y1) / 2 - h / 2)), w, h };
   if (x1 - x0 > w + 1 || y1 - y0 > h + 1) throw Error(`room3d ${lang}: the drawing and the aisles do not fit one picture (${Math.round(x1 - x0)} x ${Math.round(y1 - y0)})`);
   const clip = () => ({ x: box.x, y: at.scroll + box.y, width: box.w, height: box.h, scale: FW / box.w });
   const plus = await read("(() => { const r = document.querySelector('#rm-now-aisles ~ .rm-plus').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
