@@ -14,6 +14,9 @@
 
 <sub>내장 예시는 실제 신발 창고의 하루(2023년 1월 12일, 주문 208건)입니다. 답은 <b>피커 3명이면 충분하고, 마지막 주문은 12:20에 포장되며(세 번 돌려 12:13~12:29), 네 번째 피커를 더 두어도 7분 앞당겨질 뿐</b>입니다(<code>src/ask/answers/example.json</code>).</sub>
 
+<!-- 영상: 답 화면과 사이트가 병합된 뒤 CI 아티팩트 ask-film(npm run test:ask:film)의 ask-ko.gif를 docs/img/ask/film-ko.gif로
+     그림 아래에 두고, film.json의 "readme" 문장("Shortened: ...")을 한국어로 옮겨 그 아래에 적는다. -->
+
 ## 내 파일로 해 보기
 
 [Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 터미널을 열고 아래를

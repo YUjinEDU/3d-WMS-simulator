@@ -14,6 +14,9 @@ simulation runs in your browser or in Node, and nothing is uploaded.
 
 <sub>The built-in example, one real day of a shoe warehouse (12 January 2023, 208 orders): <b>3 pickers are enough, the last order is packed at 12:20 (12:13 to 12:29 over 3 tries), and a fourth picker would save 7 min</b> (<code>src/ask/answers/example.json</code>).</sub>
 
+<!-- Film, after the answer page and the site are merged: ask-en.gif of the CI artifact ask-film (npm run test:ask:film) as
+     docs/img/ask/film-en.gif under the picture, and under it the "readme" sentence of its film.json ("Shortened: ..."). -->
+
 ## Try it with your own file
 
 You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 20 or newer. Open a terminal (on Windows:
