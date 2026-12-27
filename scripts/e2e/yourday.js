@@ -19,7 +19,10 @@ async function run() {
   fs.mkdirSync(OUT, { recursive: true });
   const errors = [];
   const b = await launch({ bundleOrigin: base.origin, windowSize: "1440,900",
-    onEvent: (m) => { if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); } });
+    onEvent: (m) => {
+      if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+      if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push("console.error: " + m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").split("\n").slice(0, 4).join(" | "));
+    } });
   const { send, ev, waitFor, sleep } = b;
   const answerAt = (lang) => { const u = new URL(front.href); u.searchParams.set("lang", lang); return u.href; };
   const dayAt = (lang, extra = {}) => { const u = new URL(base); u.searchParams.set("debug", "1"); u.searchParams.set("lang", lang); for (const [k, v] of Object.entries(extra)) u.searchParams.set(k, v); return u.href; };
@@ -153,6 +156,11 @@ async function run() {
     for (const e of errors) assert.fail("exception: " + String(e).split("\n")[0]);
     console.log(log.join("\n"));
     console.log("your day: the example's answer, the button, the 3D page playing the answer's try, the end equal to the payload's, Reset and Replay, a day that cannot be read, reduced motion");
+  } catch (e) {
+    // what the page said before it failed: the reason is usually there
+    console.error("page errors before the failure:\n" + [...new Set(errors)].slice(0, 12).join("\n"));
+    console.error("state: " + await ev("window.__wms ? JSON.stringify({ tick: __wms.timeline.sim.tickCount, paused: __wms.timeline.paused, running: __wms.timeline.running, ended: __wms.timeline.dayEnded }) : 'no __wms'").catch(() => "unreadable"));
+    throw e;
   } finally { await b.close(); }
 }
 run().catch((e) => { console.error(e); process.exit(1); });
