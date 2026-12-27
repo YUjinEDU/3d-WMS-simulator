@@ -114,7 +114,7 @@ async function run() {
         const t0 = seen.facts.tick;
         await sleep(2500);
         const t1 = Number(await ev("__room.player.sim.tickCount"));
-        assert.ok(t1 > t0, `${tag}: the day does not move (${t0} -> ${t1})`);
+        assert.ok(t1 > t0, `${tag}: the day does not move (${t0} -> ${t1}); the page threw: ${errors.map((e) => String(e).split("\n").slice(0, 3).join(" / ")).join(" | ") || "nothing"}`);
         await ev("__room.jump(1200), true"); // twenty minutes in: people out in the aisles
         await shot(`${tag}-over`); room3d.shots.push(`${tag}-over`);
         await ev("__room.view('follow', 0), true"); await sleep(600);
