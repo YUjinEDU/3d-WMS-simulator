@@ -94,7 +94,7 @@
     "test:mix": "node scripts/test_disruption_mix.js",
     "test:operations": "node scripts/e2e/operations.js",
     "test:handling": "node scripts/e2e/handling.js",
-    "test:lab": "node lab/test/test_room_count.js && node lab/test/test_lab.js",
+    "test:lab": "node lab/test/test_room_count.js && node lab/test/test_rooms.js && node lab/test/test_lab.js",
     "test:layouts": "node scripts/test_layouts.js --quick --jobs=2",
     "test:layouts:full": "node scripts/test_layouts.js --full",
     "lab": "node lab/cli.js",

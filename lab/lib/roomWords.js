@@ -93,11 +93,11 @@ const EN = {
   ],
   places: "Places = aisles x 2 sides x (length / 1.2 m) x shelves x per-shelf.",
   tryIt: (w, cmd, file) => `For example: ${cmd} rooms ${file} --now "aisles=8 length=12 shelves=3" --then "aisles=9 length=10.8"`,
-  alone: (w, f) => `Your room has places for ${num(f.places)} products and your file has ${num(f.products)}: ${num(f.spare)} to spare. Say what you would change with --then, for example --then "aisles=9 length=10.8" or --then products=fronts.`,
+  alone: (w, f, ex) => `Your room has places for ${num(f.places)} products and your file has ${num(f.products)}: ${num(f.spare)} to spare. Say what you would change with --then, for example --then "${ex}" or --then products=fronts.`,
 
   // refusals
-  refusedHolds: (w, which, f, change, unit) => `The room ${which === "now" ? "as you gave it" : "after the change"} cannot hold your products: it has places for ${num(f.places)} and the file has ${num(f.products)}, ${num(-f.spare)} missing.${change ? ` The smallest change that holds them: ${w.fix(w, change, unit)}.` : ""}`,
-  refusedBuilding: (w, which, f, change, unit) => `The shelves ${which === "now" ? "as you gave them" : "after the change"} do not fit your building: they need ${w.len(f.floor.widthM, unit)} across and ${w.len(f.floor.depthM, unit)} in depth with packing, the building is ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}.${change ? ` The smallest change that fits: ${w.fix(w, change, unit)}.` : ""}`,
+  refusedHolds: (w, which, f, change, unit) => `The room ${which === "now" ? "as you gave it" : "after the change"} cannot hold your products: it has places for ${num(f.places)} and the file has ${num(f.products)}, ${num(-f.spare)} missing.${change ? ` The smallest change that holds them: ${w.fix(w, change, unit)}.` : " No single change of aisles, shelves or length holds them within what the count takes: change two at once."}`,
+  refusedBuilding: (w, which, f, change, unit) => `The shelves ${which === "now" ? "as you gave them" : "after the change"} do not fit your building: they need ${w.len(f.floor.widthM, unit)} across and ${w.len(f.floor.depthM, unit)} in depth with packing, the building is ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}.${change ? ` The smallest change that fits: ${w.fix(w, change, unit)}.` : " No single change of aisles, length or width makes them fit and still hold your products: change two at once, or measure the building again."}`,
   fix: (w, c, unit) => ({ aisleLengthM: `aisles of ${w.len(c.to, unit)}`, aisleWidthM: `aisles ${w.len(c.to, unit)} wide`, levels: `${c.to} shelves one above the other`, aisles: `${c.to} aisles` }[c.key]) + ` (${num(c.places)} places)`,
   error: {
     notLength: (w, v) => `${v.key}=${v.value} is not a length: write metres (12 or 12m) or feet (40ft).`,
@@ -164,7 +164,10 @@ function render(d, ctx = {}, lang = "en") {
   if (!d.then) {
     const f = d.now.fit;
     if (f.leftM) limit.push(w.fits(w, "now", f, unit));
-    return { answer: w.alone(w, f), limit, table: null, assumptions };
+    // The example change is one of this room: an aisle more (fewer at 12), each a shelf bay shorter (longer at 3.6 m).
+    const v = d.now.form, bays = Math.round(v.length / 1.2), m = (bays > 3 ? bays - 1 : bays + 1) * 1.2;
+    const ex = `aisles=${v.aisles < 12 ? v.aisles + 1 : v.aisles - 1} length=${unit === "ft" ? Math.round(m / FT) + "ft" : +m.toFixed(1)}`;
+    return { answer: w.alone(w, f, ex), limit, table: null, assumptions };
   }
   const answer = answerLine(w, d), n = d.days.length;
   const f = d.then.fit;

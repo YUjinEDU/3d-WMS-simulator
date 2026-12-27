@@ -86,10 +86,10 @@ module.exports = {
   ],
   places: "자리 = 통로 수 x 양쪽 2 x (길이 / 1.2m) x 단 수 x 한 칸의 상품 수.",
   tryIt: (w, cmd, file) => `예: ${cmd} rooms ${file} --now "aisles=8 length=12 shelves=3" --then "aisles=9 length=10.8"`,
-  alone: (w, f) => `방에는 상품 ${num(f.places)}개 자리가 있고 파일의 상품은 ${num(f.products)}가지라서 ${num(f.spare)}자리가 남습니다. 무엇을 바꿀지 --then으로 알려 주세요. 예: --then "aisles=9 length=10.8" 또는 --then products=fronts.`,
+  alone: (w, f, ex) => `방에는 상품 ${num(f.places)}개 자리가 있고 파일의 상품은 ${num(f.products)}가지라서 ${num(f.spare)}자리가 남습니다. 무엇을 바꿀지 --then으로 알려 주세요. 예: --then "${ex}" 또는 --then products=fronts.`,
 
-  refusedHolds: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 방에는 상품이 다 들어가지 않습니다: 자리는 ${num(f.places)}개, 파일의 상품은 ${num(f.products)}가지라서 ${num(-f.spare)}자리가 모자랍니다.${change ? ` 다 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : ""}`,
-  refusedBuilding: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 선반은 건물에 들어가지 않습니다: 포장대까지 가로 ${w.len(f.floor.widthM, unit)}, 깊이 ${w.len(f.floor.depthM, unit)}가 필요한데 건물은 ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}입니다.${change ? ` 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : ""}`,
+  refusedHolds: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 방에는 상품이 다 들어가지 않습니다: 자리는 ${num(f.places)}개, 파일의 상품은 ${num(f.products)}가지라서 ${num(-f.spare)}자리가 모자랍니다.${change ? ` 다 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : " 통로 수, 선반 단수, 길이 가운데 하나만 바꾸어서는 계산이 받는 범위 안에서 다 들어가지 않습니다: 두 가지를 함께 바꾸어 보세요."}`,
+  refusedBuilding: (w, which, f, change, unit) => `${which === "now" ? "알려 준" : "바꾼 뒤의"} 선반은 건물에 들어가지 않습니다: 포장대까지 가로 ${w.len(f.floor.widthM, unit)}, 깊이 ${w.len(f.floor.depthM, unit)}가 필요한데 건물은 ${w.len(f.building.widthM, unit)} x ${w.len(f.building.depthM, unit)}입니다.${change ? ` 들어가게 하는 가장 작은 변경: ${w.fix(w, change, unit)}.` : " 통로 수, 길이, 폭 가운데 하나만 바꾸어서는 건물에 들어가면서 상품도 다 들어가게 할 수 없습니다: 두 가지를 함께 바꾸거나 건물을 다시 재어 보세요."}`,
   fix: (w, c, unit) => ({ aisleLengthM: `통로 길이 ${w.len(c.to, unit)}`, aisleWidthM: `통로 폭 ${w.len(c.to, unit)}`, levels: `선반 ${c.to}단`, aisles: `통로 ${c.to}개` }[c.key]) + `(자리 ${num(c.places)}개)`,
   error: {
     notLength: (w, v) => `${v.key}=${v.value}는 길이가 아닙니다: 미터(12 또는 12m)나 피트(40ft)로 쓰세요.`,
