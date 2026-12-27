@@ -9,6 +9,8 @@
 //   node scripts/room_decisions.js --count                 the count's verdicts for every pair (no simulation)
 //   node scripts/room_decisions.js --run [--jobs=2]        everything, in the plan's order, until the CPU budget is spent
 //   node scripts/room_decisions.js --report                the table from the results so far
+//   node scripts/room_decisions.js --crew=<day>:<pickers>:<packers>   every room of a day at one crew, 10 seeds (exploratory)
+//   node scripts/room_decisions.js --one=<day>:<pickers>:<packers>    one trial in the room now, timed
 //   --out=<folder>  where the trials and results are kept (default: room-decisions/ under the system's temp folder)
 //
 // Each trial is kept by its key (day, rule, room, pickers, packers, seed), so a stopped run goes on where it stopped.
@@ -180,6 +182,9 @@ if (process.argv.includes("--count")) {
     console.log(`${d.key}: ${D.products} products, ${D.rooms[0].fill.day.orders.length} orders, ${D.rooms[0].fill.day.units} units; room now ${roomKey(D.now)}`);
     for (const p of D.pairs) console.log(p.refused ? `  ${p.key}: refused (${p.refused})` : `  ${p.key} (${roomKey(p.changed)}): ${p.count.nowM.toFixed(0)} -> ${p.count.changedM.toFixed(0)} m, ${(100 * p.count.share).toFixed(1)} %: ${p.count.verdict}`);
   }
+} else if (arg("crew") !== undefined) { // --crew=<day index>:<pickers>:<packers>: every room of the day at that crew, 10 seeds (exploratory)
+  const [k, p, n] = arg("crew").split(":").map(Number), D = dayOf(DAYS[k]);
+  for (const R of D.rooms) { const xs = SEEDS.map((seed) => runTrial(D, R, { pickers: p, packers: n, seed }).summary); console.log(`${DAYS[k].key} ${R.key} ${p}+${n}: ${xs.map((x) => x.finished ? x.packedAt.toFixed(1) : "unfinished").join(" ")}; mean ${mean(xs.map((x) => x.packedAt ?? NaN)).toFixed(1)}`); }
 } else if (arg("one") !== undefined) { // --one=<day index>:<pickers>:<packers>: one trial in the room now, timed
   const [k, p, n] = arg("one").split(":").map(Number), D = dayOf(DAYS[k]), r = runTrial(D, D.rooms[0], { pickers: p, packers: n, seed: SEEDS[0] });
   console.log(JSON.stringify({ day: DAYS[k].key, cpuSec: r.cpuSec, packedAt: r.summary.packedAt, finished: r.summary.finished, status: r.summary.status }));
