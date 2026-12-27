@@ -287,6 +287,14 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     const keep = (r) => JSON.stringify({ origin: r.origin, seed: r.seed, seeds: r.seeds, answer: r.answer, packers: r.packers, crews: r.crews });
     if (!got || keep(got) !== keep(want)) bad.push(`the page's race is not race.json: ${got ? differences(JSON.parse(keep(want)), JSON.parse(keep(got))) : "none"}`);
     console.log(`  race: ${got ? got.crews.map((c) => c.pickers).join(", ") : "none"} pickers traced in ${((performance.now() - t) / 1000).toFixed(1)} s`);
+    // "Watch this day in 3D": the page's own answer has a day, and the text it leaves for the 3D page is the example's days/example.json, character for character (src/ask/make/day.js)
+    const w = performance.now();
+    if (!engine.canWatch()) bad.push("the engine has no day to watch after answering the example");
+    else {
+      const day = await engine.watch(), file = fs.readFileSync(path.join(ROOT, "src/ask/days/example.json"), "utf8").replace(/\r\n/g, "\n").replace(/\n$/, ""); // the file ends in a line end
+      if (day !== file) bad.push(`the page's day is not days/example.json (${day.length} against ${file.length} characters)`);
+      console.log(`  day to watch: ${day.length} characters in ${((performance.now() - w) / 1000).toFixed(1)} s`);
+    }
   }
   const head = answer && (answer.answer || answer.refused || "").split("\n")[0];
   if (expectDifferent) ok(bad.length > 0, `${name}: the page agrees with the command line on a file with one number changed, so this check proves nothing`);

@@ -338,7 +338,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // 2026-12-27: + 800 bytes for the web shop's working day: the slot under the answer's sentences and the lines that load
   // times.js and its words (times.words.<lang>.js) for an answer that has a day of work; the fields and their words are
   // there, not counted here.
-  const LIMIT = 72000 + 7437 + 800;
+  // 2026-12-27: + 3,000 bytes for "Watch this day in 3D": the button, its words in both languages and the hand-over (page.js watchDay: the example's
+  // days/example.json, or the engine's own day, under the key the 3D page reads), which the example needs without the engine.
+  const LIMIT = 72000 + 7437 + 800 + 3000;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -427,8 +429,18 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
     ok(asked.every((u) => u.startsWith(FILES_AT)) && asked.includes(FILES_AT + "words.en.js") && !asked.includes(FILES_AT + "words.ko.js"), `page: only its own language, every address beside the script: ${asked.join(", ")}`);
     const href = (cls) => (find((n) => n.tagName === "a" && n.attributes.class === cls) || { attributes: {} }).attributes.href;
-    ok(href("button") === "http://site.test/3d/" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the 3D link and the example file from the script's address (${href("button")})`);
+    ok(href("button secondary") === "http://site.test/3d/" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the 3D link and the example file from the script's address (${href("button secondary")})`);
     ok(doc.getElementById("ask-app").attributes["data-ready"] === "example", "page: marks the drawn state for the screenshots");
+    // "Watch this day in 3D": the example's day under the key the 3D page reads, then the 3D page; a browser that keeps nothing says so and the page stays
+    const watch = doc.getElementById("ask-watch-day"), kept = {}, went = [], key = require("../src/core/session/yourDay").KEY;
+    ok(watch.hidden === false && doc.getElementById("ask-watch-what").textContent === EN.watchWhat && doc.getElementById("ask-watch-room").textContent === "", "page: the example offers its day, in words that say what it plays and that nothing is sent");
+    win.location.assign = (u) => went.push(u);
+    win.localStorage = { setItem(k, v) { kept[k] = v; } };
+    watch.listeners.click[0](); await settle();
+    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/example.json"), "utf8") && went.join() === "http://site.test/3d/?lang=en" && watch.disabled === false, `page: the button leaves days/example.json under "${key}" and opens the 3D page (${Object.keys(kept)}, ${went})`);
+    win.localStorage = { setItem() { throw new Error("QuotaExceededError"); } }; went.length = 0;
+    watch.listeners.click[0](); await settle();
+    ok(doc.getElementById("ask-watch-note").textContent === EN.watchBlocked && !went.length, "page: storage refused or full is said, and the page stays");
     ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
     ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
@@ -469,14 +481,24 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
   {
     const calls = [], file = { name: "주문.csv", size: 2000, text() { throw Error("the page read the file as text"); }, arrayBuffer() { throw Error("the page read the bytes itself"); } };
     let reply = null;
-    const engine = { ask(f, options, onProgress) { calls.push({ f, options }); onProgress(0, null); onProgress(1, null); return reply(options); } };
+    let canWatch = false, watched = null; // the engine's own day (engine/index.js canWatch, watch)
+    const engine = { ask(f, options, onProgress) { calls.push({ f, options }); onProgress(0, null); onProgress(1, null); return reply(options); }, canWatch: () => canWatch, watch: async (p) => { watched = p; return "DAY TEXT"; } };
     const pick = (find) => { const input = find((n) => n.attributes && n.attributes.id === "ask-file"); input.files = [file]; input.listeners.change[0](); };
-    await pageRun("?lang=en", async ({ head, find, settle, status }) => {
+    await pageRun("?lang=en", async ({ doc: document_, win: win_, head, find, settle, status }) => {
       ok(!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page with engine: no stand-in note");
       reply = () => Promise.resolve(JSON.parse(JSON.stringify({ ...SAVED.example, words: { en: SAVED.example.words.en } })));
       pick(find); await settle();
       ok(calls.length === 1 && calls[0].f.file === file && calls[0].f.text === undefined, "page with engine: the chosen File goes to the engine, no text");
       ok(head() === EXAMPLE_HEAD && status() === EN.status.final, `page with engine: its answer is drawn, not "${head()}"`);
+      // the visitor's own answer offers its day only when the engine has one (one day, the shoe warehouse); the engine's text goes under the key
+      const watch = () => document_.getElementById("ask-watch-day"), kept = {}, went = [];
+      ok(watch().hidden === true && document_.getElementById("ask-watch-what").textContent === "", "page with engine: an answer with no day to play offers no button, and says nothing of one");
+      canWatch = true; pick(find); await settle();
+      win_.location.assign = (u) => went.push(u); win_.localStorage = { setItem(k, v) { kept[k] = v; } };
+      ok(watch().hidden === false, "page with engine: an answer with a day offers the button");
+      watch().listeners.click[0](); await settle();
+      ok(kept["warehouse-day"] === "DAY TEXT" && went.join() === "http://site.test/3d/?lang=en", `page with engine: the engine's day is left under the key and the 3D page opens (${JSON.stringify(kept)}, ${went})`);
+      canWatch = false;
       reply = () => Promise.resolve({ refused: SAVED.refused.refused, header: SAVED.refused.header });
       pick(find); await settle();
       ok(head() === EN.refusedHead, `page with engine: a refusal is the refused state, not "${head()}"`);
@@ -536,7 +558,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       ok(calls.length === 1 && calls[0].f.name === "footwear-2023-01-12.csv" && /^order_id,/.test(calls[0].f.text) && JSON.stringify(calls[0].options.room) === JSON.stringify({ ...cart, products: "fronts" }),
         `page: the people button asks the example's orders in the room as people takes it (${JSON.stringify(calls[0] && calls[0].options.room)})`);
       const label = () => find((n) => n.attributes && n.attributes.class === "label").textContent;
-      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === EN.watchRoom,
+      ok(label() === EN.exampleRoomLabel && find((n) => n.tagName === "a" && n.attributes.href === "#ask-step-room").textContent === EN.cautionRoom && id("ask-room-note").textContent === "" && id("ask-watch-room").textContent === EN.watchRoom && id("ask-watch-day").hidden === true,
         `page: an answer in the room says so (label "${label()}"), its caution, no "not played" note, the 3D note`);
       pick(find); await settle();
       ok(calls.length === 2 && calls[1].f.file === file && JSON.stringify(calls[1].options.room) === JSON.stringify(calls[0].options.room) && label() === EN.roomLabel("주문.csv"), `page: a later file is asked in the room too (${calls.length}, ${calls[1] && JSON.stringify(calls[1].options.room)}, "${label()}")`);
