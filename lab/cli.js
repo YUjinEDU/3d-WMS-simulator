@@ -1,41 +1,143 @@
 #!/usr/bin/env node
 "use strict";
 // The lab's one entry point. See lab/README.md.
+// Exit codes: 0 an answer; 1 it could not be answered (the tool refused the file or failed; the message is "Error: " and the
+// tool's own words, which scripts/test_ask_engine.js compares with the page); 2 wrong use (an unknown tool or option, a file
+// that is not there or not an order file, input that does not fit the tool). The Python client only tells 0 from the rest.
 const fs = require("node:fs");
 const path = require("node:path");
 const readline = require("node:readline");
 const { TOOLS, call } = require("./lib/tools");
+const { check } = require("./lib/schema");
+const { checkText } = require("./lib/checkWords");
 const store = require("./lib/store");
 // the command as the person started it: `npx <package>` from the package command (bin/cli.js), else the script of a checkout
 const CMD = process.env.WAREHOUSE_LAB_CMD || "node lab/cli.js";
+const PACKAGE = require("../package.json");
 
-const HELP = `Warehouse lab: simulate a shift, compare settings, keep the evidence.
+class WrongUse extends Error {} // exit 2; anything else a tool throws is exit 1
+const wrong = (message) => new WrongUse(message);
 
-  ${CMD} <tool> [input] [--jobs N] [--out answer.json]
-  ${CMD} people orders.csv [--deadline 11:30]   a tool that takes a file takes it alone; --<field> <value> sets one more field
-  ${CMD} <tool> --help        the tool's input, as a JSON Schema
-  ${CMD} mcp                  MCP server on standard input and output
-  ${CMD} wms-connect <name>   keep a WMS session open: one message per line in, one answer per line out
+// Tool descriptions wrapped to the window (80 columns when the output goes into a file), beside their names.
+function toolList() {
+  const width = Math.max(50, Math.min(process.stdout.columns || 80, 120) - 1), indent = 16, out = [];
+  for (const t of TOOLS) {
+    let line = `  ${t.name.padEnd(indent - 3)} `;
+    for (const word of t.description.split(" ")) {
+      if (line.length + word.length + 1 > width && line.trim().length > t.name.length) { out.push(line.trimEnd()); line = " ".repeat(indent); }
+      line += word + " ";
+    }
+    out.push(line.trimEnd());
+  }
+  return out.join("\n");
+}
+const help = () => `Warehouse lab: drop in a day of orders, see what happens before you hire people.
 
-Results are kept on this computer: in lab/out of a checkout of the repository; from the npm package in ./lab-results of the folder you
-run it in. WAREHOUSE_LAB_OUT="<folder>" puts them elsewhere.
-input is a JSON file, "-" for standard input, or JSON text. Files named inside a JSON file are looked up beside that file.
-A tool given a plain file (people, check_orders) prints its answer as text; --json prints the whole answer.
+  ${CMD} people orders.csv
+      how many pickers you need, and when the last order is packed
+  ${CMD} check_orders orders.csv
+      how the file is read, before anything runs
+  ${CMD} why orders.csv --pickers 2
+      why the last order is packed when it is
 
-Tools:
-${TOOLS.map((t) => `  ${t.name.padEnd(13)} ${t.description}`).join("\n")}
+The file is CSV or Excel, one row per order line. Options:
+  --column "order=Order No"   which column is which: order, sku, qty, time
+  --deadline 11:30, --start 08:00, --maxPickers 6, ...
+                              any field of the tool (people --help lists them)
+  --json                      the whole answer as JSON
+  --out answer.txt            the answer into a file (JSON if it ends in .json)
+  --jobs N                    trials at once, 1 to 5 (3)
+
+  ${CMD} --version
+      the versions of the package, the engine and its data, for a bug report
+  ${CMD} <tool> input.json
+      every other tool: JSON in a file, - for standard input, or the text itself
+  ${CMD} <tool> --help
+      a tool's input, as a JSON Schema
+  ${CMD} mcp
+      the tools for an MCP client, on standard input and output
+  ${CMD} wms-connect <name>
+      keep a WMS session open: one message per line in, one answer per line out
+
+Results stay on this computer: in lab/out of a checkout of the repository; from
+the npm package in ./lab-results of the folder you run it in.
+WAREHOUSE_LAB_OUT="<folder>" puts them elsewhere. Files named inside a JSON file
+are looked up beside that file.
+Exit code: 0 an answer, 1 it could not be answered, 2 wrong use.
+
+All tools:
+${toolList()}
 `;
+
+function versionsNow() {
+  const { model, data, lab } = require("./lib/engine").versions();
+  return { package: PACKAGE.version, model, data, lab };
+}
+const versionLine = (v) => `${PACKAGE.name} ${v.package} (engine ${v.model.slice(0, 12)}, data ${v.data.slice(0, 12)}, lab ${v.lab.slice(0, 12)})\n`;
+
+// The nearest tool name: one letter wrong, missing, extra or two swapped.
+function nearest(name) {
+  const d = (a, b) => {
+    const m = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) m[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+      m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) m[i][j] = Math.min(m[i][j], m[i - 2][j - 2] + 1);
+    }
+    return m[a.length][b.length];
+  };
+  const lower = name.toLowerCase().replace(/-/g, "_"), best = TOOLS.map((t) => [d(lower, t.name), t.name]).sort((a, b) => a[0] - b[0])[0];
+  if (best[0] <= Math.max(1, Math.floor(name.length / 4))) return best[1];
+  return lower.length >= 4 ? TOOLS.find((t) => t.name.startsWith(lower))?.name ?? null : null; // "check" is check_orders
+}
+
+const ORDER_FILE = /\.(csv|tsv|txt|xlsx|xlsm)$/i;
+const filesIn = (dir) => { try { return fs.readdirSync(dir).filter((f) => ORDER_FILE.test(f)).slice(0, 5); } catch { return []; } };
+const PICTURES = [["PNG", [0x89, 0x50, 0x4e, 0x47]], ["JPEG", [0xff, 0xd8, 0xff]], ["GIF", [0x47, 0x49, 0x46, 0x38]], ["PDF", [0x25, 0x50, 0x44, 0x46]], ["WebP", [0x52, 0x49, 0x46, 0x46]]];
+/** Before a tool reads the file: is it there, a file, not empty, not a picture, readable? Each answer names the next step. */
+function checkFile(arg) {
+  const full = path.resolve(arg), here = path.dirname(full);
+  let stat;
+  try { stat = fs.statSync(full); } catch {
+    const near = filesIn(here);
+    throw wrong(`there is no file ${JSON.stringify(arg)} in ${here}.\n` + (near.length ? `Order files there: ${near.join(", ")}.` : "Check the name, or give the whole path; put it in quotes if it has spaces."));
+  }
+  if (stat.isDirectory()) {
+    const inside = filesIn(full);
+    throw wrong(`${JSON.stringify(arg)} is a folder; give an order file${inside.length ? `, e.g. ${CMD} people ${JSON.stringify(path.join(arg, inside[0]))}` : " in it"}.`);
+  }
+  if (stat.size === 0) throw wrong(`${JSON.stringify(arg)} is empty (0 bytes). If it is still open in Excel, save it there first.`);
+  let head = Buffer.alloc(0);
+  try { const fd = fs.openSync(full, "r"); try { head = Buffer.alloc(8); fs.readSync(fd, head, 0, 8, 0); } finally { fs.closeSync(fd); } }
+  catch (e) { throw plainError(e, arg); }
+  const picture = PICTURES.find(([, magic]) => magic.every((b, i) => head[i] === b));
+  if (picture) throw wrong(`${JSON.stringify(arg)} is a ${picture[0]} file, not a list of orders. Export the orders from your shop or spreadsheet as CSV or Excel and give that file.`);
+}
+
+// A file error in words: what is wrong and what to do (no stack, no error code alone).
+function plainError(e, file) {
+  const name = JSON.stringify(e.path ? path.basename(e.path) : file ?? "the file");
+  if (e.code === "EBUSY" || (process.platform === "win32" && e.code === "EPERM" && !e.syscall?.startsWith("mkdir")))
+    return Error(`${name} is open in another program (Excel?) that keeps others out. Close it there, or save a copy under another name, and try again.`);
+  if (e.code === "EACCES" || e.code === "EPERM") return Error(`${name} cannot be opened: this user may not read or write it. Copy it to a folder of your own and try again.`);
+  if (e.code === "ENOENT") return wrong(`there is no file or folder ${JSON.stringify(e.path ?? file)}. Check the name.`);
+  if (e.code === "EISDIR") return wrong(`${name} is a folder; give a file.`);
+  if (e.code === "ENOSPC") return Error("the disk is full: there is no room for the results.");
+  return e;
+}
 
 function readInput(arg, tool) {
   if (arg === undefined) return { input: {}, baseDir: process.cwd() };
   if (tool?.fromFile && arg !== "-" && !arg.trim().startsWith("{") && !/\.json$/i.test(arg)) return { input: null, baseDir: process.cwd(), plain: true };
-  const inline = arg.trim().startsWith("{"), text = arg === "-" ? fs.readFileSync(0, "utf8") : inline ? arg : fs.readFileSync(arg, "utf8");
+  const inline = arg.trim().startsWith("{");
+  if (!inline && arg !== "-") checkFile(arg);
+  const text = arg === "-" ? fs.readFileSync(0, "utf8") : inline ? arg : fs.readFileSync(arg, "utf8");
   try { return { input: JSON.parse(text.replace(/^\uFEFF/, "")), baseDir: inline || arg === "-" ? process.cwd() : path.dirname(path.resolve(arg)) }; }
-  catch (e) { throw Error(`the input is not valid JSON (${e.message}).${inline ? " Some shells change quotes; put the JSON in a file instead." : ""}`); }
+  catch (e) { throw wrong(`the input is not valid JSON (${e.message}).${inline ? " Some shells change quotes; put the JSON in a file instead." : ""}`); }
 }
 
 function connectWms(name) {
-  if (!name) throw Error(`give the session a name: ${CMD} wms-connect <name>`);
+  if (!name) throw wrong(`give the session a name: ${CMD} wms-connect <name>`);
   const { sendTo } = require("./tools/outside"), lines = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
   console.log = console.error;
   lines.on("line", (line) => {
@@ -47,37 +149,87 @@ function connectWms(name) {
   });
 }
 
+const OWN = ["jobs", "out", "help", "json", "column", "version"];
+const known = (tool) => Object.keys(tool.schema.properties || {}).filter((k) => !(tool.fromFile && k === "file")).map((k) => "--" + k).join(", ");
+/** --column order=Nr: one column of the file, the part before the first = names what it holds, the rest is the header. */
+function column(text) {
+  const at = text.indexOf("=");
+  const key = at < 0 ? "" : text.slice(0, at).trim(), header = at < 0 ? "" : text.slice(at + 1).trim();
+  if (!key || !header) throw wrong(`--column takes what=header, e.g. --column order=Nr or --column "sku=Item No" (got ${JSON.stringify(text)}).`);
+  return [key, header];
+}
+
 async function main(argv) {
-  const args = [], flags = {}, fields = {}, tool = TOOLS.find((t) => t.name === argv[0]);
+  const args = [], flags = {}, fields = {}, columns = {}, tool = TOOLS.find((t) => t.name === argv[0]);
   for (let i = 0; i < argv.length; i++) {
-    const key = argv[i].slice(2), field = argv[i].startsWith("--") && tool && !["jobs", "out", "help", "json"].includes(key) && argv[i + 1] !== undefined && !argv[i + 1].startsWith("--");
-    if (argv[i] === "--jobs" || argv[i] === "--out" || field) {
-      if (argv[i + 1] === undefined) throw Error(`${argv[i]} needs a value`);
-      if (field) fields[key] = value(argv[++i]); else flags[key] = argv[++i];
-    } else if (argv[i] === "--help" || argv[i] === "-h") flags.help = true;
-    else if (argv[i] === "--json") flags.json = true;
-    else if (argv[i].startsWith("--")) throw Error(`unknown option ${argv[i]}${tool ? `; ${tool.name} takes ${Object.keys(tool.schema.properties || {}).map((k) => "--" + k).join(", ")}` : ""}`);
-    else args.push(argv[i]);
+    let arg = argv[i], given;
+    const eq = arg.startsWith("--") ? arg.indexOf("=") : -1; // --deadline=11:30 is --deadline 11:30
+    if (eq > 2) [arg, given] = [arg.slice(0, eq), arg.slice(eq + 1)];
+    const key = arg.slice(2), next = given ?? argv[i + 1];
+    const takes = arg === "--jobs" || arg === "--out" || arg === "--column", field = arg.startsWith("--") && tool && !OWN.includes(key) && next !== undefined && (given !== undefined || !next.startsWith("--"));
+    if (takes || field) {
+      if (next === undefined || (given === undefined && next.startsWith("--"))) throw wrong(`${arg} needs a value, e.g. ${arg === "--column" ? "--column order=Nr" : arg === "--jobs" ? "--jobs 2" : arg === "--out" ? "--out answer.txt" : `${arg} <value>`}.`);
+      if (given === undefined) i++;
+      if (arg === "--column") { const [k, v] = column(next); columns[k] = v; }
+      else if (field) fields[key] = value(next); else flags[key] = next;
+    } else if (arg === "--help" || arg === "-h" || arg === "/?") flags.help = true;
+    else if (arg === "--json") flags.json = true;
+    else if (arg === "--version" || arg === "-v") flags.version = true;
+    else if (arg.startsWith("--") || (arg.startsWith("-") && arg.length > 1 && arg !== "-")) {
+      throw wrong(`unknown option ${arg}.${tool ? ` ${tool.name} takes ${known(tool)}` : ""}${!tool && args.length === 0 ? ` Start with a tool: ${CMD} people orders.csv` : ""}`);
+    } else args.push(arg);
   }
   const [name, arg] = args;
-  if (!name || (flags.help && !tool)) return void process.stdout.write(HELP);
-  if (flags.help) return void process.stdout.write(`${tool.name}: ${tool.description}\n\n${JSON.stringify(tool.schema, null, 2)}\n`);
+  if (flags.version) return void process.stdout.write(versionLine(versionsNow()));
+  if (!name || (flags.help && !tool)) return void process.stdout.write(help());
   if (name === "mcp") return require("./mcp").serve();
   if (name === "wms-connect") return connectWms(arg);
-  if (args.length > 2) throw Error("one input at most");
+  if (!tool) {
+    const near = nearest(name);
+    if (near) throw wrong(`there is no tool "${name}". Did you mean ${near}? ${CMD} ${near}${arg ? " " + arg : ""}`);
+    if (ORDER_FILE.test(name) || fs.existsSync(name)) throw wrong(`say what to do with the file first: ${CMD} people ${JSON.stringify(name)} (or check_orders, why).`);
+    throw wrong(`there is no tool "${name}". The tools are listed by ${CMD} --help; most people want ${CMD} people orders.csv`);
+  }
+  if (flags.help) return void process.stdout.write(`${tool.name}: ${tool.description}\n\n${JSON.stringify(tool.schema, null, 2)}\n`);
+  if (args.length > 2) throw wrong(`one input at most, got ${args.length - 1}: ${args.slice(1).map((a) => JSON.stringify(a)).join(" ")}. Put a file name with spaces in quotes.`);
   const jobs = flags.jobs === undefined ? undefined : Number(flags.jobs);
-  if (jobs !== undefined && !(Number.isInteger(jobs) && jobs >= 1 && jobs <= 5)) throw Error("--jobs must be from 1 to 5");
+  if (jobs !== undefined && !(Number.isInteger(jobs) && jobs >= 1 && jobs <= 5)) throw wrong("--jobs must be a whole number from 1 to 5.");
   const { input, baseDir, plain } = readInput(arg, tool);
-  // With a plain file the tool places the options itself (check_orders puts them under orders); otherwise they are top-level fields.
-  const unknown = plain ? [] : Object.keys(fields).filter((k) => !Object.hasOwn(tool?.schema.properties || {}, k));
-  if (unknown.length) throw Error(`unknown option --${unknown[0]}${tool ? `; ${tool.name} takes ${Object.keys(tool.schema.properties || {}).map((k) => "--" + k).join(", ")}` : ""}`);
-  const answer = await call(name, plain ? tool.fromFile(arg, fields) : { ...input, ...fields }, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} trials\n`) });
-  const text = plain && !flags.json && !flags.out ? (typeof answer.text === "string" ? answer.text : JSON.stringify(answer, null, 2) + "\n") : JSON.stringify(answer, null, 2) + "\n";
-  if (flags.out) fs.writeFileSync(flags.out, text); else process.stdout.write(text);
+  // --column fills columns: for a plain file the tool places it (check_orders puts it under orders); in JSON it is a top-level field.
+  if (Object.keys(columns).length) {
+    if (!plain && !Object.hasOwn(tool.schema.properties || {}, "columns")) throw wrong(`--column goes with an order file: ${CMD} ${tool.fromFile ? tool.name : "people"} orders.csv --column order=Nr`);
+    const json = fields.columns ?? input?.columns;
+    if (json !== undefined && (typeof json !== "object" || json === null || Array.isArray(json))) throw wrong('--columns must be JSON like {"order": "Nr"}; --column order=Nr is the same without quotes inside.');
+    fields.columns = { ...json, ...columns };
+  }
+  if (plain) checkFile(arg);
+  else if (arg === undefined && tool.fromFile) throw wrong(`${tool.name} needs an order file: ${CMD} ${tool.name} orders.csv`);
+  // With a plain file the tool places the options itself; otherwise they are top-level fields.
+  const unknown = plain ? [] : Object.keys(fields).filter((k) => !Object.hasOwn(tool.schema.properties || {}, k));
+  if (unknown.length) throw wrong(`unknown option --${unknown[0]}. ${tool.name} takes ${known(tool)}`);
+  const request = plain ? tool.fromFile(arg, fields) : { ...input, ...fields };
+  try { check(tool.schema, request, name); } catch (e) { throw wrong(`${e.message}. ${CMD} ${name} --help shows what it takes.`); }
+  // Ctrl+C: say what is kept. Trials that finished are saved one by one and are not run again when the same is asked.
+  process.once("SIGINT", () => { process.stderr.write("\nStopped. Trials that finished are kept; ask the same again and it goes on from there.\n"); process.exit(130); });
+  const answer = await call(name, request, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} trials\n`) });
+  // Text for a plain file (people and why write their own; check_orders in checkWords.js); JSON with --json, an --out ending in .json, or JSON input.
+  const asJson = !plain || flags.json || /\.json$/i.test(flags.out ?? "");
+  const words = typeof answer.text === "string" ? answer.text : name === "check_orders" ? checkText(answer, { cmd: CMD, file: arg, columns: fields.columns }) : null;
+  const text = asJson || words === null ? JSON.stringify(plain || flags.json ? { ...answer, versions: answer.versions ?? versionsNow() } : answer, null, 2) + "\n" : words;
+  if (flags.out) { try { fs.writeFileSync(flags.out, text); } catch (e) { throw plainError(e, flags.out); } process.stderr.write(`The answer is in ${path.resolve(flags.out)}\n`); }
+  else process.stdout.write(text);
   if (store.installed()) process.stderr.write(`Results are kept in ${store.home()} (WAREHOUSE_LAB_OUT changes the place).\n`);
 }
 // A field's value on the command line: JSON if it reads as JSON, 1,2,3 as a list of numbers, otherwise the text itself.
 function value(text) {
   try { return JSON.parse(text); } catch { return /^\d+(,\d+)+$/.test(text) ? text.split(",").map(Number) : text; }
 }
-main(process.argv.slice(2)).catch((e) => { process.stderr.write(`Error: ${e.message}\n`); process.exitCode = 1; });
+
+// Output into a pipe that closes early (| more, | head): stop quietly.
+process.stdout.on("error", (e) => { if (e.code === "EPIPE") process.exit(0); throw e; });
+main(process.argv.slice(2)).catch((e) => {
+  const shown = e instanceof WrongUse ? e : plainError(e);
+  process.stderr.write(`Error: ${shown.message}\n`);
+  process.exitCode = shown instanceof WrongUse ? 2 : 1;
+});
+module.exports = { WrongUse };

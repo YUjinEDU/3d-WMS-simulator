@@ -1216,7 +1216,55 @@ test("people: the command line takes the file alone and prints the answer", () =
   assert.match(bad.stderr, /nonsense is unknown\. Known: file, deadline/);
   const check = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, file("foreign_cli.csv", "order,sku\nO1,TEA-1\n")), "--skuMapping", "by-demand"], { encoding: "utf8", env: process.env });
   assert.equal(check.status, 0, check.stderr);
-  assert.equal(JSON.parse(check.stdout).ok, true);
+  assert.match(check.stdout, /^Your file was read as: .*\n\n1 row: 1 order, 1 product, 1 unit, without dates\.\n[^]*The file can be used\. Next: .* people /);
+  const checkJson = spawnSync(process.execPath, [CLI, "check_orders", path.join(home, "foreign_cli.csv"), "--skuMapping", "by-demand", "--json"], { encoding: "utf8", env: process.env });
+  assert.deepEqual([JSON.parse(checkJson.stdout).ok, typeof JSON.parse(checkJson.stdout).versions.data], [true, "string"]);
+});
+
+// The command line as a newcomer meets it: each mistake is exit 2 with one or two lines saying what to type, never a stack.
+test("command line: --column, text from check_orders, exit codes and messages for wrong use", () => {
+  const cli = (...args) => { const r = spawnSync(process.execPath, [CLI, ...args], { cwd: home, encoding: "utf8", env: process.env }); return { ...r, lines: r.stderr.trim().split("\n") }; };
+  const odd = file("odd_cli.csv", "Nr,Teil,Anzahl,Wann\nA1,W25EZN|9.5,1,2025-12-01 08:31\nA2,XUZJ74|9,2,2025-12-01 09:10\n"), spaced = file("odd spaced.csv", "Order No,Item,Anzahl\nA1,W25EZN|9.5,1\n");
+  // --column, repeatable, also as --column=..., beside --columns JSON (same key: --column wins); the header may hold spaces.
+  const json = (...args) => { const r = cli("check_orders", ...args, "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+  assert.deepEqual(json(odd, "--column", "order=Nr", "--column=sku=Teil", "--column", "time=Wann").columns, { order: "Nr", sku: "Teil", qty: "Anzahl", time: "Wann" });
+  assert.deepEqual(json(odd, "--columns", '{"order":"Teil","sku":"Teil"}', "--column", "order=Nr").columns.order, "Nr");
+  assert.deepEqual(json(spaced, "--column", "order=Order No", "--column", "sku=Item").columns, { order: "Order No", sku: "Item", qty: "Anzahl" });
+  const v = json(odd, "--column", "order=Nr", "--column", "sku=Teil", "--column", "time=Wann");
+  assert.deepEqual([v.clock, Object.keys(v.versions)], [{ first: "08:31", last: "09:10" }, ["package", "model", "data", "lab"]]);
+  // A file that is not clear is an answer (exit 0, as the Python client expects): what is wrong, then the command to type next with what the reader proposes.
+  const unclear = cli("check_orders", odd);
+  assert.equal(unclear.status, 0, unclear.stderr);
+  assert.match(unclear.stdout, /This file cannot be used yet \(\d problems?\):\n- /);
+  assert.match(unclear.stdout, /\nNext, to say which column is which: .* check_orders odd_cli\.csv --column order=Nr/);
+  // The text goes into a file with --out (as JSON if the name ends in .json).
+  assert.equal(cli("check_orders", odd, "--column", "order=Nr", "--column", "sku=Teil", "--out", "check.txt").status, 0);
+  assert.match(fs.readFileSync(path.join(home, "check.txt"), "utf8"), /^Your file was read as: order number = "Nr"/);
+  assert.equal(cli("check_orders", odd, "--out", "check.json").status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home, "check.json"), "utf8")).ok, false);
+  // Wrong use: exit 2, "Error: " and one or two lines, no stack trace.
+  fs.mkdirSync(path.join(home, "a folder"), { recursive: true });
+  file("empty.csv", ""); fs.writeFileSync(path.join(home, "picture.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
+  for (const [args, said] of [[["peple", odd], /Did you mean people\?/], [["check", odd], /Did you mean check_orders\?/], [[odd], /people "odd_cli\.csv"/], [["nonsense"], /no tool "nonsense"/],
+    [["people"], /people needs an order file/], [["people", "missing.csv"], /no file "missing\.csv"/], [["people", "a folder"], /is a folder/], [["people", "empty.csv"], /is empty/],
+    [["people", "picture.png"], /PNG file, not a list of orders/], [["people", odd, "--nonsense", "1"], /nonsense is unknown/], [["people", odd, "-x"], /unknown option -x/],
+    [["people", odd, "--maxPickers", "99"], /maxPickers/], [["people", odd, "--column", "order"], /--column takes what=header/], [["people", odd, "--column"], /--column needs a value/],
+    [["people", odd, "x.csv"], /one input at most/], [["people", odd, "--jobs", "9"], /--jobs must be/], [["run", "{bad json"], /not valid JSON/], [["run", "--column", "order=Nr"], /--column goes with an order file/]]) {
+    const r = cli(...args);
+    assert.equal(r.status, 2, `${args.join(" ")}: exit ${r.status}\n${r.stderr}`);
+    assert.match(r.stderr, said, args.join(" "));
+    assert.ok(r.lines.length <= 2 && r.lines[0].startsWith("Error: ") && !/\n\s+at /.test(r.stderr), `${args.join(" ")}:\n${r.stderr}`);
+  }
+  // A file the reader refuses is exit 1, with the reader's words as they are (the page compares them).
+  const refused = cli("people", odd);
+  assert.deepEqual([refused.status, refused.stderr.startsWith("Error: "), /\n\s+at /.test(refused.stderr)], [1, true, false]);
+  // --version, and --help starts with what most people want.
+  assert.match(cli("--version").stdout, /^warehouse-whatif \d+\.\d+\.\d+ \(engine [0-9a-f]{12}, data [0-9a-f]{12}, lab [0-9a-f]{12}\)\n$/);
+  assert.match(cli("--help").stdout, /^Warehouse lab: .*\n\n {2}.* people orders\.csv\n/);
+  assert.ok(cli().stdout === cli("--help").stdout && cli("--help").status === 0);
+  // A tool's --help: one line of words, a blank line, then only the schema (the Python client's schema() reads it so).
+  const toolHelp = cli("people", "--help").stdout;
+  assert.equal(JSON.parse(toolHelp.slice(toolHelp.indexOf("\n\n") + 2)).required[0], "file");
 });
 
 (async () => {
