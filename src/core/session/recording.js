@@ -35,6 +35,7 @@ function normalizePatch(patch) {
   if (Object.hasOwn(result,"packFlow")) throw Error("포장 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"moveRule")) throw Error("이동 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"scanRule")) throw Error("스캔 방식은 실행 중에 바꿀 수 없습니다.");
+  if (Object.hasOwn(result,"cartonRule")) throw Error("포장 공간 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"unitsPerBox")) throw Error("트롤리 칸당 개수는 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"lineRule")) throw Error("피킹 단위 방식은 실행 중에 바꿀 수 없습니다.");
   if (Object.hasOwn(result,"breakRule")) throw Error("휴식 방식은 실행 중에 바꿀 수 없습니다.");

@@ -42,15 +42,14 @@ function readTimes(textIn, warehouse, options) {
   return { read, mapping };
 }
 
-// How big a typical item is, in the words a manager can answer, and the engine's unitsPerBox behind each word: how
-// many pieces fit where one shoe box (33 x 20 x 12 cm, 7.9 L) fits on the trolley. Only "shoebox" is measured (the model
-// was built for it); "hand" and "bigger" are guesses: a hand-sized piece is up to about 12 x 8 x 8 cm (0.8 L), loose
-// pieces fill a place to about 55 %, so 7.9 x 0.55 / 0.8 is about 5 to 6 (4 to 10 is as likely); a bigger item takes
-// two places. A wave closes at 24 shoe boxes' worth (the dataset's own trips), a trip at the trolley's 27.
-const ITEM_SIZES = Object.freeze({ hand: 6, shoebox: 1, bigger: 0.5 });
+// How many of a typical item fit where one shoe box (33 x 20 x 12 cm) fits on the trolley: the engine's unitsPerBox,
+// asked as such (a manager can answer it; docs/design/people-review.md). 0.5: an item takes two places; 1 when not
+// given (the model's own shoe box). Parcels and cartons hold the same multiple (cartonRule "space"). A wave closes at
+// 24 shoe boxes' worth (the dataset's own trips), a trip at the trolley's 27.
+const PER_SHOE_BOX = Object.freeze([0.5, ...Array.from({ length: 24 }, (_, i) => i + 1)]);
 function itemSpace(input) {
-  const unitsPerBox = ITEM_SIZES[input.itemSize ?? "shoebox"];
-  return { itemSize: input.itemSize ?? null, unitsPerBox, linesPerWave: input.linesPerWave ?? Math.min(500, Math.round(DEFAULTS.linesPerWave * unitsPerBox)) };
+  const unitsPerBox = input.perShoeBox ?? 1;
+  return { perShoeBox: input.perShoeBox ?? null, unitsPerBox, linesPerWave: input.linesPerWave ?? Math.min(500, Math.round(DEFAULTS.linesPerWave * unitsPerBox)) };
 }
 
 function open(source, input, warehouse) {
@@ -110,7 +109,7 @@ function open(source, input, warehouse) {
     /** The job for freeze(): the orders are the day's text (file: where it is kept), a row is one visit, nobody refills (the user gives orders, not stock). */
     base(file, day, { packers, pickers } = {}) {
       return { orders: { file, ...options, ...(day.mapping && { skuMapping: "by-demand" }) }, release: { mode: day.timeColumn ? "arrivals" : "asap" }, packers, hours: day.hours, forklifts: 0,
-        ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
+        ...(pickers !== undefined && { pickers }), rules: { stockRule: "enough", lineRule: "visit", breakRule: "due", cartonRule: "space", ...(input.unitSec !== undefined && { unitSec: input.unitSec }), ...(size.unitsPerBox !== 1 && { unitsPerBox: size.unitsPerBox }) } };
     },
     /** What the answer says about the file (after the stock and layout sentences): the sheet, the day, the clock, the start, the SKUs, the encoding, the reader's warnings, units, waves. */
     fileSentences(w, day, { noStart = false, at } = {}) {
@@ -119,9 +118,9 @@ function open(source, input, warehouse) {
         day.dateOnly ? w.dateOnly(day.timeColumn) : day.timeColumn ? w.timesFrom(day.timeColumn, clock(0)) : w.noTimes(input.start ?? null),
         ...(day.clamped ? [w.startClamp(input.start, day.clamped)] : noStart && day.timeColumn && k && !input.start ? [w.noStart(clock(0))] : []),
         ...(day.mapping ? [w.mapping] : []), ...(encoding ? [w.encoding(encoding)] : []), ...day.warnings.filter((x) => !/^No time column|^Orders span/.test(x)),
-        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), w.space(size.itemSize, size.unitsPerBox), w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)];
+        ...(day.read.columns.qty !== undefined ? [w.units(input.unitSec ?? VISIT_UNIT_SEC, input.unitSec !== undefined)] : []), w.space(size.perShoeBox, size.unitsPerBox), w.waves(options.linesPerWave, options.waveWindowMin, size.unitsPerBox)];
     },
   };
 }
 
-module.exports = { open, readTimes, clockMin, hhmm, itemSpace, ITEM_SIZES };
+module.exports = { open, readTimes, clockMin, hhmm, itemSpace, PER_SHOE_BOX };
