@@ -1165,6 +1165,57 @@ move it. `test_people_where.js` checks one code of each of the three lists by ha
 
 The list it gives `ask()` places every product where the command line's input places it (checked on the three lists).
 `src/ask/room.js` is not touched: the field is built there from this shape.
+
+### Does the list move the crew? (measured 2026-12-27, before any promise on the page)
+
+`node scripts/room_lists.js --week week.csv` (its header has the method, fixed before the first run). `people --room` runs
+as it comes: crews 1 to 8, 3 tries, packers found, no deadline. The files are webshop's busiest day, single_lines' one day
+and the page's example week (its normal and its busiest day). Each file has one room of about twice the places its
+products need:
+- webshop: 3 aisles of 6 m, 2 shelves, 2 products a shelf;
+- single_lines: 4 aisles of 7.2 m, 3 shelves, 3 a shelf;
+- week: 6 aisles of 12 m, 3 shelves, 3 a shelf.
+
+Our rule (no list) is best sellers by the other days beside packing, or scattered for a file of one day. It is compared with
+three lists written by the script, each filling the room in one order:
+- **by sales**: the file's own units, most first, on the places nearest packing. It knows the day answered, so this is its
+  best case.
+- **scattered**: a seeded draw over the whole room.
+- **grouped**: by family, as small shops shelve. Footwear keeps a style's sizes together; webshop goes by SKU number. The
+  families run in the shop's order of places with the free places spread between them.
+
+Each cell: the crew people names (pickers + packers), when the last order is packed (mean of 3 tries), and the count's
+walking that day.
+
+| File, day | Our rule | By sales | Scattered | Grouped |
+|---|---|---|---|---|
+| webshop, busiest | 1+1, 10:03, 1.0 km | 1+1, 10:03, 1.0 km | 1+1, 10:08, 1.3 km | 1+1, 10:07, 1.3 km |
+| single_lines | 2+1, 341 min, 4.4 km | **1+1**, 395 min (2+1: 341), 3.5 km | 2+1, 341 min, 4.6 km | 2+1, 341 min, 4.6 km |
+| week, normal | 3+2, 13:54, 11.9 km | 3+2, 13:54, 7.3 km | 3+2, 13:55, 12.6 km | 3+2, 13:54, 10.2 km |
+| week, busiest | 4+2, 12:20, 12.6 km | 4+2, 12:17, 10.4 km | **5+2**, 12:09 (4 pickers: 12:44), 18.1 km | **5+2**, 12:10 (4 pickers: 12:32), 17.3 km |
+
+**What it says.**
+- **Walking moves a lot.** Against our rule it runs from 38 % less to 44 % more.
+- **The crew mostly does not move.** In 9 of the 12 lists the crew is our rule's, and the finish moves by at most 5 min. Nothing moves on webshop or the week's normal day.
+- **On the week's busiest day it moves by one picker.** With the products scattered or grouped, 4 pickers finish 12 to 24 min
+  later than under our rule, and a fifth saves 22 to 36 min. That is more than the 15 min below which one more saves little,
+  so people names 5. Under our rule the fifth saves 9 min.
+- **On single_lines the list decides whether one picker manages the day.** Under our rule, one of the three tries with a
+  single picker does not finish in the run's hours. With the products by sales all three finish (348 to 475 min), so people
+  names 1 picker. The crew stays 2+1 for the other two lists.
+
+**So this is mostly about trust and about walking, not about the crew.** The page should say it that way: where the products
+stand changes the walking a lot, the crew only on a busy day and then by one picker. A visitor whose shelves are not as our
+rule guesses should give the list before trusting a crew of a busy day.
+
+**Weak.**
+- One room per file and one draw for scattered.
+- By sales knows the day answered.
+- The crew moves at thresholds: the 15 min "little", and whether a try finishes in the run's hours. A walking difference
+  that crosses one of them moves a whole person; one that does not moves nothing.
+
+Found on the way: filled from aisle 1, the grouped list left webshop's third aisle empty. people refuses a list with fewer
+aisles than the room (as `rooms --where` does), so a shop with an empty aisle has to leave it out of the room.
 Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
 
 ## Order of work

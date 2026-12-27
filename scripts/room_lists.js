@@ -26,6 +26,8 @@
 //                   webshop's third aisle empty, and people refuses a list with fewer aisles than the room, as rooms does)
 // - Reported per day: the crew named (pickers + packers) and its finish (the mean last order packed, over the 3 tries), and
 //   the count's walking for that day in the room as played (km). The table says whether a list changes the crew.
+//   Added after the first full run (it showed crews that move): for a list, the finish at the crew our rule names on that
+//   day, when the search tried it, and on how many of the 3 tries it did not finish.
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -106,16 +108,18 @@ async function main() {
       for (const d of days) {
         const dec = d.decision, row = dec.rows.find((x) => x.pickers === dec.shown && x.packers === dec.packers) ?? dec.rows.find((x) => x.pickers === dec.shown);
         const w = walkOf(d.ask);
+        const ours = rows.find((x) => x.file === f.name && x.day === (d.role ?? "the day") && x.arm === "rule"), atOurs = ours && dec.rows.find((x) => x.pickers === ours.pickers && x.packers === ours.packers);
         rows.push({ file: f.name, day: d.role ?? "the day", arm, pickers: dec.shown, packers: dec.packers, packedMin: row?.packed.mean ?? null, packedAt: row ? clock(dec.originClock, row.packed.mean) : null, walkKm: +w.km.toFixed(2),
+          unfinished: row?.unfinished ?? null, atRule: arm === "rule" || !atOurs ? null : { crew: `${ours.pickers} + ${ours.packers}`, packedAt: clock(dec.originClock, atOurs.packed.mean), packedMin: atOurs.packed.mean, unfinished: atOurs.unfinished },
           placed: w.where?.placed ?? null, moved: w.where?.moved ?? null });
         console.error(`${f.name} ${d.role ?? ""} ${arm}: ${dec.shown} + ${dec.packers}, packed ${rows.at(-1).packedAt}, ${rows.at(-1).walkKm} km`);
       }
     }
   }
   if (JSON_OUT) { process.stdout.write(JSON.stringify(rows, null, 2) + "\n"); return; }
-  console.log("| file | day | products | crew | last order packed | walking (count) |");
-  console.log("|---|---|---|---|---|---|");
-  for (const r of rows) console.log(`| ${r.file} | ${r.day} | ${r.arm} | ${r.pickers} + ${r.packers} | ${r.packedAt} | ${r.walkKm} km |`);
+  console.log("| file | day | products | crew | last order packed | walking (count) | at our rule's crew |");
+  console.log("|---|---|---|---|---|---|---|");
+  for (const r of rows) console.log(`| ${r.file} | ${r.day} | ${r.arm} | ${r.pickers} + ${r.packers} | ${r.packedAt} | ${r.walkKm} km | ${r.atRule ? `${r.atRule.crew}: ${r.atRule.packedAt}${r.atRule.unfinished ? `, ${r.atRule.unfinished} of 3 not done` : ""}` : ""} |`);
 }
 module.exports = { FILES, listsOf, PARTS, NUMBERING };
 if (require.main === module) main().then(() => fs.rmSync(out, { recursive: true, force: true }), (e) => { console.error(e); process.exit(1); });
