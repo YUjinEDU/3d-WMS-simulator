@@ -1,56 +1,72 @@
-# warehouse-whatif
+<h1 align="center">warehouse-whatif</h1>
 
-[English](README.md) · **한국어**
+<p align="center"><b>내 주문 파일만 넣으면, 사람을 더 뽑거나 선반을 옮기기 전에 결과를 미리 보여줍니다.</b></p>
 
-**내 주문 파일만 넣으면, 사람을 더 뽑거나 선반을 옮기기 전에 결과를 미리 보여줍니다.**
+<p align="center">
+  <a href="#내-주문으로-해-보기">해 보기</a> ·
+  <a href="#창고-안을-걸어-보기">3D 창고</a> ·
+  <a href="#얼마나-믿어도-되나">얼마나 믿어도 되나</a> ·
+  <a href="docs/README.md">문서</a> ·
+  <a href="README.md">English</a>
+</p>
 
-손으로 피킹하는 작은 물류센터나 중간 규모 창고를 운영하면서, 오늘 몇 명이 필요한지를 엑셀로 가늠하는 분을 위한
-도구입니다. 쇼핑몰이나 WMS에서 내려받은 주문 파일(CSV, 엑셀)을 넣으면 피커가 몇 명 필요한지, 주문이 왜 늦어지는지
-알려 줍니다. 파일은 내 컴퓨터 밖으로 나가지 않습니다. 계산은 브라우저나 Node 안에서 끝나고 어디에도 올리지 않습니다.
+<!-- 그림: CI 아티팩트 "appearance"(words/en-1440-scene.png)에서 3D 화면만 잘라냄. -->
+<img src="docs/img/readme/hall.jpg" alt="지붕을 걷어 낸 신발 창고: 선반, 포장대, 팔레트, 출고 도어와 야드" width="100%">
 
-<!-- 그림: YUjinEDU/selkie 브랜치 CI의 ask-page-screenshots 아티팩트(gh run download <id> -n ask-page-screenshots)에서
-     example-ko-1440-light.png를 Pillow로 (120, 0, 1310, 645) 영역만 잘라 PNG로 저장. -->
-<img src="docs/img/ask/answer-ko.png" alt="답 화면: 하루치 주문에 피커가 몇 명 필요한지, 피커 1명부터 8명까지 점 하나씩, 옆에는 가정한 것" width="100%">
+### 세 번째 사람은 99분을 줄여 줍니다. 네 번째는 7분입니다.
 
-<sub>내장 예시는 실제 신발 창고의 하루(2023년 1월 12일, 주문 208건)입니다. 답은 <b>피커 3명이면 충분하고, 마지막 주문은 12:20에 포장되며(세 번 돌려 12:13~12:29), 네 번째 피커를 더 두어도 7분 앞당겨질 뿐</b>입니다(<code>src/ask/answers/example.json</code>).</sub>
+실제 신발 창고의 하루, 주문 208건을 사람 한 명 한 명까지 움직여 본 결과입니다. **우리 창고**에서는 몇 번째 사람까지
+뽑을 만할까요? 하루치 주문을 넣으면 1분 안팎에, 내 컴퓨터 안에서 알려 줍니다.
 
-## 내 파일로 해 보기
+| 피커 | 끝나는 시각 | 한 명 더해 줄인 시간 | 통로 대기 |
+|:---:|:---:|:---:|:---:|
+| 2명 | 14:00 | | 2 % |
+| **3명** | **12:20** | **99분** | 5 % |
+| 4명 | 12:14 | 7분 | 8 % |
+| 8명 | 12:06 | | 24 % |
 
-[Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 터미널을 열고 아래를
-입력합니다. 윈도우에서는 시작 메뉴에서 `cmd`를 입력해 명령 프롬프트를 엽니다.
+<sub>세 번 돌린 평균(8명은 한 번), 통로가 좁은 창고 기준입니다. <a href="src/ask/answers/example.json">전체 답</a></sub>
+
+## 파일을 놓으면 답이 나옵니다
+
+<!-- 영상: CI 아티팩트 "ask-film"(npm run test:ask:film). 화면이 바뀌면 다시 찍습니다. -->
+<img src="docs/img/readme/ask-ko.gif" alt="주문 파일을 화면에 놓으면 인원별 결과가 차례로 나타나고, 피커 3명이면 충분하다는 답이 나온다" width="100%">
+
+<sub>이 화면이 처음 보는 날의 주문입니다. 시간을 줄여 보여 드립니다. 실제로는 16초 걸렸고 영상에서는 6초입니다. 내 파일에 대한 답은 아직 영어로 나오며, 한국어 답을 만들고 있습니다.</sub>
+
+쇼핑몰이나 WMS에서 내려받은 CSV, 엑셀 파일이면 됩니다. **파일은 내 컴퓨터 밖으로 나가지 않습니다.** 계산이 브라우저 탭
+안에서 모두 끝나기 때문에 서버도, 회원 가입도 없습니다.
+
+## 엑셀로는 안 보이는 것
+
+<img src="docs/img/readme/wait.webp" alt="카트를 끄는 피커 두 명이 같은 통로에 들어가려 하고, 뒤에 온 사람은 앞사람이 나올 때까지 밖에서 기다린다" width="100%">
+
+엑셀은 거리와 시간을 더할 수 있습니다. 하지만 좁은 통로에 두 사람이 동시에 들어가려는 순간, 11:30에 한꺼번에 들어오는
+주문 49건, 하필 그 직전에 쉬러 간 사람은 보지 못합니다. 여기서는 피커 한 명 한 명이 걷고, 기다리고, 집고, 포장대까지
+가져오는 과정을 하루 내내 따라갑니다.
+
+| 이렇게 물으면 | 예시 하루에 대한 답 | |
+|---|---|---|
+| **몇 명이 필요한가?** | *3명이면 충분합니다. 마지막 주문은 12:20에 포장됩니다.* | 됩니다 |
+| **주문이 왜 늦나?** | *2명이면 늦는 주문은 시간의 93 %를 피커를 기다리는 데 씁니다. 3명이면 늦는 주문이 없습니다.* | 됩니다 |
+| **선반을 옮기면?** | 지금 창고와 바꾼 창고를 내 주문으로 나란히 비교합니다. | [만드는 중](docs/design/two-rooms.md) |
+
+## 내 주문으로 해 보기
+
+[Git](https://git-scm.com/downloads)과 [Node.js](https://nodejs.org/) 20 이상이 필요합니다. 윈도우에서는 시작을 누르고
+`cmd`를 입력해 명령 프롬프트를 엽니다.
 
 ```bash
 git clone https://github.com/YUjinEDU/3d-WMS-simulator.git
 cd 3d-WMS-simulator
-```
-
-내려받은 주문 파일을 새로 생긴 `3d-WMS-simulator` 폴더(터미널이 처음 열린 폴더 안)에 `orders.csv`라는 이름으로
-복사합니다. 엑셀 파일이면 `orders.xlsx`로 두고 명령에도 그 이름을 씁니다. 그다음:
-
-```bash
 node lab/cli.js people orders.csv
 ```
 
-따로 설치할 것은 없습니다. 파일이 없으면 어느 폴더에서 찾았는지 알려 줍니다. 같은 날을 피커 1명부터 8명까지 최대 세
-번씩 돌려 보고, 1분 안팎이면 답과 표, 그리고 가정한 내용을 모두 보여 줍니다. **답은 아직 영어로만 나옵니다.** 한국어
-답은 준비 중입니다.
+`orders.csv`는 내려받은 주문 파일입니다. 새로 생긴 폴더에 복사해 두세요. 당장 쓸 파일이 없으면
+[예시 하루](src/ask/examples/footwear-2023-01-12.csv)로 해 볼 수 있습니다:
+`node lab/cli.js people src/ask/examples/footwear-2023-01-12.csv`. 이 명령은 따로 설치할 것이 없습니다.
 
-아래 첫 줄은 상품이 손에 쥘 만큼 작을 때 16:00까지 모든 주문을 포장하는 가장 작은 인원을, 둘째 줄은 피커 2명일 때
-주문이 늦는 까닭과 도움이 될 변화를 묻습니다.
-
-```bash
-node lab/cli.js people orders.csv --deadline 16:00 --itemSize hand
-node lab/cli.js why orders.csv --pickers 2 --deadline 16:00
-```
-
-**파일에 필요한 것:** 주문 상품 한 줄이 한 행이고, 주문번호와 상품코드가 있으면 됩니다. 주문 시각과 수량이 있으면 더
-정확합니다. 카페24, 네이버 스마트스토어, 쿠팡, Shopify, Amazon, eBay, Odoo 내보내기의 열 이름은 알아봅니다
-(`lab/lib/orders.js`). 엑셀에서 저장한 CSV(CP949)도 그대로 읽습니다. 모르는 열 이름이면 어느 열을 못 찾았는지 말하고
-멈춥니다. 그때는 그 열들의 머리글만 `order_id`, `sku`, `qty`, `order_time`으로 바꾸고 나머지 열은 그대로 두세요.
-[예시 파일](src/ask/examples/footwear-2023-01-12.csv)이 그 모양입니다.
-`node lab/cli.js check_orders orders.csv`는 시뮬레이션 없이 파일을 어떻게 읽었는지만 보여 줍니다.
-
-**브라우저에서 보기.** 한 번 설치하고 빌드해야 합니다.
+**브라우저에서** 영상 속 화면과 3D 창고를 보려면:
 
 ```bash
 npm ci
@@ -58,62 +74,90 @@ npm run build
 npm start
 ```
 
-<http://localhost:3001/ask/?lang=ko>를 열고 파일을 끌어다 놓습니다. 화면 글자는 한국어지만, 내 파일에 대한 답은 여기서도
-아직 영어입니다. 끌어다 놓은 파일이 명령과 같은 답을 내는지는 CI가 Chrome에서 확인합니다. 3D 창고는
-<http://localhost:3001/>에 있습니다.
+<http://localhost:3001/ask/?lang=ko>를 열고 파일을 놓으면 됩니다. 3D 창고는 <http://localhost:3001/>에 있습니다.
 
-<!-- 첫 릴리스(패키지 게시, 페이지 배포) 뒤에 이 블록의 주석을 풀고 실제 주소를 넣으세요.
-## 내려받지 않고 쓰기
+<details>
+<summary><b>파일에 필요한 것과 다른 질문들</b></summary>
 
-Node 20 이상만 있으면 됩니다. 첫 줄은 내 파일의 답을, 둘째 줄은 답 화면과 3D 창고를 http://localhost:3001 에 엽니다.
+- **파일:** 주문 상품 한 줄이 한 행이고, 주문번호와 상품코드가 있으면 됩니다. 주문 시각과 수량이 있으면 더 정확합니다. 엑셀(`orders.xlsx`)과
+  엑셀에서 저장한 CSV(CP949)도 그대로 읽습니다. 카페24, 네이버 스마트스토어, 쿠팡, Shopify, Amazon, eBay, Odoo의 열 이름은 알아봅니다.
+  모르는 이름이면 어느 열을 못 찾았는지 말하고 멈춥니다. 그때 그 열의 머리글만 `order_id`, `sku`, `qty`, `order_time`으로 바꾸세요.
+- **파일을 어떻게 읽었는지만 보기:** `node lab/cli.js check_orders orders.csv`
+- **작은 상품을 16:00까지 모두 포장하려면:** `node lab/cli.js people orders.csv --deadline 16:00 --itemSize hand`
+- **2명일 때 왜 늦고, 무엇이 도움이 되나:** `node lab/cli.js why orders.csv --pickers 2 --deadline 16:00`
+
+</details>
+
+<!-- 페이지를 공개하고 패키지를 npm에 올리면 이 블록의 주석을 풀고, 실제 주소를 넣고, 이 절 맨 위로 옮기세요.
+**설치 없이:** https://<owner>.github.io/<repository>/ 를 열고 파일을 놓으세요. Node 20 이상이 있으면 이렇게도 됩니다.
 
 ```bash
 npx warehouse-whatif people orders.csv
 npx warehouse-whatif
 ```
-
-설치 없이 페이지를 열 수도 있습니다: https://<owner>.github.io/<repository>/ask/
 -->
 
-## 답이 말하는 것과 말하지 않는 것
+## 창고 안을 걸어 보기
 
-- **실제 피킹 기록과 맞춰 봤고, 혼잡에서는 어긋납니다.** 다른 창고의 실제 피킹 200만 건(warehouse-science.com 데이터)과
-  비교하면 한 사람의 작업 속도는 맞습니다. 그런데 같은 통로에 동료가 있을 때 이 모델은 피킹 한 번에 7초를 잃고, 실제로는
-  2초였습니다. 혼잡 손실은 좁은 통로에서의 최악의 경우로 읽어 주세요. [모델 검증](docs/data/model-check.md)
-- **아직 내 창고가 아닙니다.** 주문은 공개 데이터셋의 신발 창고에서 돌아갑니다. 큰 통로 셋, 카트 두 대가 비켜 갈 수 없는
-  1.47 m 통로, 가운데 포장대, 피커 1~8명, 포장 작업자 4명입니다. 내 상품은 주문이 많은 순서대로 그 창고 상품의 자리에
-  놓입니다. 인원별 차이를 비교하는 데 쓰고, 시각 자체를 예측으로 믿지는 마세요. [알려진 한계](docs/product.md#known-gaps-in-the-model)
-- **주지 않은 값은 가정하고, 그 가정을 답 옆에 적습니다.** 주문한 상품은 모두 선반에 있다고 보고, `--itemSize`를 주지
-  않으면 상품 하나가 신발 상자 하나만큼 자리를 차지한다고 봅니다. 이 자리가 답을 가장 크게 바꿉니다. 같은 날이라도 신발
-  상자 한 칸에 1개, 2개, 4개가 들어가면 피커 5명, 3명, 2명이 나왔습니다. [피커 답 검토](docs/design/people-review.md)
-- **파일을 잘못 읽을 수도 있습니다.** 실제 쇼핑몰·창고 프로그램의 열 이름에 저희가 지어낸 행을 붙인, 처음 보는 파일
-  51개로 시험했습니다. 29개는 바로 바르게 읽었고, 12개는 맞는 질문을 되물었고, 8개는 거절했고, 2개는 아무 말 없이 잘못 읽었습니다. 답 첫 줄에 어느 열을 무엇으로 읽었는지 나오니
-  꼭 확인하세요.
-  [알려진 한계](docs/product.md#known-gaps-in-the-model)
+답은 공식이 아니라 이 시뮬레이터에서 나옵니다. 열어서 피커 한 명을 따라가거나, 위에서 내려다보거나, 하루를 빨리 감아
+보세요. 공개 데이터셋에 있는 신발 창고로, 선반 배치와 상품과 주문이 실제 기록입니다.
 
-아직 없는 것([제품 목표](docs/product.md)): 내 창고와 선반을 옮긴 창고를 나란히 비교하기([설계](docs/design/two-rooms.md)),
-주문이 밀리기 시작한 순간을 여는 3D 화면.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/readme/corner.webp" alt="카트를 끌고 통로로 들어가는 피커를 뒤에서 따라가는 화면" width="100%"></td>
+    <td width="50%"><img src="docs/img/readme/packing.webp" alt="작업자와 카트가 모인 포장대" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>피커 따라가기:</b> 모퉁이를 돌아 통로로</td>
+    <td align="center"><b>포장대:</b> 한꺼번에 돌아오면 밀립니다</td>
+  </tr>
+  <tr>
+    <td><img src="docs/img/readme/scan.webp" alt="선반에서 상자를 꺼내 스캔하고 카트에 싣는 피커" width="100%"></td>
+    <td><img src="docs/img/readme/dock.webp" alt="지게차와 출고 도어" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>집고, 찍고, 담기:</b> 피킹 한 번 한 번을 그대로</td>
+    <td align="center"><b>지게차와 도크:</b> 포장된 상자가 나가는 곳</td>
+  </tr>
+</table>
+
+조작법과 3분 영상: [시작하기](docs/start-ko.md) · [현장 동작](docs/field-ko.md) · [docs/simulator.md](docs/simulator.md)
+
+## 얼마나 믿어도 되나
+
+나중에 아시는 것보다 먼저 말씀드리는 편이 낫습니다.
+
+- **아직 내 창고가 아닙니다.** 주문은 위의 신발 창고에서 돌아갑니다. 통로 폭 1.47 m, 피커 1~8명, 포장 작업자 4명입니다.
+  인원별 차이를 비교하는 데 쓰고, 시각 자체를 예측으로 믿지는 마세요.
+- **실제 피킹 200만 건과 맞춰 봤습니다.** 한 사람의 작업 속도는 맞습니다. 같은 통로에 동료가 있을 때는 여기서 7초를 잃는데
+  실제로는 2초였습니다. 혼잡은 좁은 통로에서의 최악의 경우로 읽어 주세요. [어떻게 확인했나](docs/data/model-check.md)
+- **상품 크기가 답을 가장 크게 바꿉니다.** 같은 날이라도 신발 상자 한 칸에 1개, 2개, 4개가 들어가면 피커 5명, 3명, 2명이
+  나왔습니다. [무엇이 답을 바꾸나](docs/design/people-review.md)
+- **파일을 잘못 읽을 수 있습니다.** 실제 프로그램의 열 이름에 저희가 지어낸 행을 붙인 처음 보는 파일 51개 가운데 29개는 바로 맞게 읽고,
+  12개는 맞는 질문을 되묻고, 8개는 거절하고, 2개는 아무 말 없이 잘못 읽었습니다. 답 첫 줄에 어느 열을 읽었는지 나오니 꼭 확인하세요.
+
+알려 주지 않은 값은 모두 답 옆에 적어 둡니다. 알려진 한계 전체: [docs/product.md](docs/product.md#known-gaps-in-the-model)
 
 ## 개발자를 위한 안내
 
-<img src="docs/img/intro/topview-routes.jpg" alt="3D 창고 탑뷰: 피커마다 다른 색의 경로와 피킹 순번" width="100%">
+```python
+from warehouse_lab import Lab            # lab/python/warehouse_lab.py, 표준 라이브러리만 사용
+print(Lab().people("orders.csv", deadline="16:00")["text"])
+```
 
-- **엔진 하나, 들어가는 길 넷:** 답 화면, 도구 20개가 있는 명령줄(`node lab/cli.js --help`), 표준 라이브러리만 쓰는
-  Python 모듈, AI 에이전트용 MCP 서버. [lab/README.md](lab/README.md) · [한국어 레시피](lab/recipes/ko.md)
-- **결정론적입니다.** 0.25초 틱과 이름 붙은 난수 스트림을 써서, 같은 파일과 시드면 어느 컴퓨터에서나 같은 답이 나옵니다.
-  엔진은 three.js나 화면을 건드리지 않습니다([구조](docs/architecture.md)).
-- **테스트:** 기준 실행 11개가 바이트 단위로 같아야 합니다. 빠른 확인은 `npm run check`, 커밋 전 관문은 `npm test`입니다
-  ([검증](docs/testing.md)).
-- **3D 시뮬레이터:** 조작법, 피커가 기다리고 비켜서는 방식, 원래 목적이던 연구는 [docs/simulator.md](docs/simulator.md)에
-  있습니다. 한국어 안내: [시작하기](docs/start-ko.md) · [현장 동작](docs/field-ko.md) · [업무 화면](docs/monitor-ko.md) ·
-  [인수인계](docs/handoff.md). 전체 문서: [docs/README.md](docs/README.md)
+```bash
+claude mcp add warehouse-lab -- node lab/cli.js mcp    # AI 에이전트에게 같은 도구 20개를
+```
 
-## 라이선스, 데이터, 참여
+- **엔진 하나**를 화면, 명령줄, Python, MCP가 함께 씁니다. 실행할 때 필요한 외부 패키지가 없는 자바스크립트입니다. [구조](docs/architecture.md)
+- **같은 파일이면 같은 답**이 어느 컴퓨터에서나 나옵니다. 바이트까지 같아야 하는 기준 실행 11개로 지킵니다. [검증](docs/testing.md)
+- **규칙을 바꿔 보세요.** 배차 규칙을 직접 짜서 같은 운으로 비교할 수 있습니다. [lab/README.md](lab/README.md) · [한국어 레시피](lab/recipes/ko.md)
+
+처음이라면 [CONTRIBUTING.md](CONTRIBUTING.md)부터 보세요. 보안 문제는 [SECURITY.md](SECURITY.md)로 알려 주세요.
+
+## 라이선스와 데이터
 
 코드는 [MIT](LICENSE)입니다. `data/`의 창고와 예시 하루는 Furlan de Assis, R. (2024), *Order Picking Dataset from a
 Warehouse of a Footwear Manufacturing Company* (Version 1), Mendeley Data, https://doi.org/10.17632/pf2w725pw3.1 에서
 가져와 변환하고 줄인 것으로, 라이선스는 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)입니다. 재고 수량은
 합성한 값입니다. 함께 배포하는 외부 구성요소와 이 프로젝트의 출발점은 [NOTICE.md](NOTICE.md)에 있습니다.
-
-질문과 수정 제안은 언제든 환영합니다: [CONTRIBUTING.md](CONTRIBUTING.md). 보안 문제는 [SECURITY.md](SECURITY.md)로
-알려 주세요.

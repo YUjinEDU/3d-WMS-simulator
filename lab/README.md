@@ -104,7 +104,7 @@ Waiting for a free picker. With one more picker (4), 95 of 141 late orders are o
 
 ## Start
 
-Tested with Node 20, 22, 24 (CI) and 26, and Python 3.14. No install step. Run from the repository folder, or with `npx <name>` from the npm package (not published yet).
+Tested with Node 20, 22, 24 (CI) and 26, and Python 3.14. No install step. Run from the repository folder, or with `npx warehouse-whatif` from the npm package (not published yet).
 
 ```bash
 node lab/cli.js                                 # list of tools
