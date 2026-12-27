@@ -32,7 +32,7 @@ npm run test:words            # page words: en.js and ko.js same keys and placeh
 npm run build:package          # dist-package/: the web part of the npm package (prepack runs it); docs/design/package.md
 npm run test:package           # npm pack, install the tarball in a new folder outside the repo, run people and the server (~40 s)
 npm run test:appearance        # CI only (Chrome + npm start): screenshots and computed style; scripts/e2e/appearance_diff.js compares two runs
-npm run test:visit             # CI only (Chrome): bytes, requests and time of the first visit to the answer page, as Pages would serve it; docs/design/static-site.md
+npm run test:visit             # CI only (Chrome): bytes, requests and time of the first visit to the answer page and to the 3D page (until the first moving picture), as Pages would serve it; docs/design/static-site.md
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
 ```
 
@@ -57,6 +57,8 @@ deadlock guard. The step methods live in `src/core/sim/subsystems/*.js` (13 modu
 `picking`, `scanning`, `forklifts`, `packing`, `packers`, `outbound`, `disruptions`, `kpis`) as classes whose
 methods `attachMethods` copies onto `WarehouseSim.prototype`; they are never instantiated and `this` is the sim.
 All state lives on the sim.
+
+**3D page addresses.** `/3d/` is the welcome (class-based warehouse, the day already running, one card); `/3d/?depot=RANDOM` is a named warehouse standing still at the start, no card, which is how every browser check opens one (`scripts/e2e/depotUrl.js`; a check that needs the list of warehouses adds `list=1`); `?list` is the list. `docs/design/static-site.md`, first sight of the 3D page.
 
 **Words.** The page is English first, Korean second: all text is in `src/core/words/` (`en.js`, `ko.js`, `t(key, values)`); never a Korean string in code. The engine's own Korean sentences stay as they are (the model hash covers them) and are translated at the screen with `shown()`. `docs/design/languages.md`, glossary `docs/glossary.md`. Node defaults to Korean (`WMS_LANG=en`), the browser to English.
 

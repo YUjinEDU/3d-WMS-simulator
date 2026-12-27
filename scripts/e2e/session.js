@@ -1,6 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {launch} = require("./cdp");
+const depotUrl = require("./depotUrl");
 const {reproduce} = require("../session");
 
 async function run() {
@@ -9,9 +10,7 @@ async function run() {
   const b = await launch({bundleOrigin:url.origin, dir:process.env.SHOT_DIR,windowSize:"1280,800"});
   const {ev,send,waitFor} = b;
   try {
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-RANDOM")});
     await waitFor("!!window.__wms?.timeline");
     const file = await ev(`(() => {
       const t = __wms.timeline;

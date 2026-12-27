@@ -4,6 +4,7 @@
 // engine has it. SHOT_DIR keeps pictures.
 const assert = require("node:assert/strict");
 const {launch} = require("./cdp");
+const depotUrl = require("./depotUrl");
 (async()=>{
   const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
   url.searchParams.set("debug","1"); url.searchParams.set("lang","ko"); // these checks read Korean text
@@ -18,9 +19,7 @@ const {launch} = require("./cdp");
   };
   try {
     await send("Emulation.setDeviceMetricsOverride",{width:1366,height:860,mobile:false,deviceScaleFactor:1});
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-RANDOM")});
     await waitFor("!!window.__wms?.timeline?.sim");
     await ev(`window.w=__wms;window.t=w.timeline;window.L=t.packing.line;
       window.until=(test,max=5400)=>{t.paused=false;for(let i=0;i<max*4;i++){t.update(.25);if(test(w.sim)){t.paused=true;t.display();return true}}t.paused=true;t.display();return false};
