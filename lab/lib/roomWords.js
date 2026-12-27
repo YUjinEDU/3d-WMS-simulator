@@ -93,7 +93,7 @@ const EN = {
   days: (w, n, all) => (all === 1 ? "Days: the file's one day." : `Days: ${n} of the file's ${all}${n < all ? " (every day but the first and the last, evenly spaced)" : ""}; the answer is over them.`),
   rules: (w, rules) => `Where products stand: ${rules.map((r) => w.rule[r]).join("; ")}${rules.includes("given") ? ", from your list" : ""}.${rules.some((r) => r !== "scattered" && r !== "given") ? " Best sellers by the sales of the file's other days." : ""}${rules.includes("scattered") ? " Products in no order on three maps, each product keeping its place along the walk in the room after the change." : ""}`,
   tote: "People carry a tote of 4 shoe boxes and walk at 1.2 m/s; every trip starts and ends at packing; orders go into totes in time order.",
-  notCounted: "Not counted: picking time, waiting for each other, the steps from the cross aisle to the packing table.",
+  notCounted: "Counted with every trip: the steps at packing, from the waiting place to the table and back, the same in every room. Not counted: picking time, waiting for each other.",
 
   // no room given
   measure: (w, d) => `Give your room first: five numbers, measured on the floor. Your file has ${num(d.products)} different products${d.productsKept ? ` (you keep ${num(d.places)})` : ""}, so the room needs at least ${num(d.places)} places.`,

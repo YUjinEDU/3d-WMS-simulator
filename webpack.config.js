@@ -19,6 +19,9 @@ function buildInfo() {
   };
 }
 
+// Where the build is written: dist/ (dist-package/ for the npm package); WMS_OUT_DIR is for scripts/test_static_site.js, which builds the page as pages.yml does into a folder of its own
+const outDir = (env) => (process.env.WMS_OUT_DIR ? resolve(process.env.WMS_OUT_DIR) : join(__dirname, env.package ? "dist-package" : "dist"));
+
 // What a link to the page shows, and the page for a missing address (scripts/lib/pagesMeta.js): relative, or absolute when PAGES_BASE_URL says where the site will be
 const pagesMeta = require("./scripts/lib/pagesMeta");
 const publicSite = pagesMeta.siteFrom(process.env.PAGES_BASE_URL);
@@ -52,6 +55,8 @@ const copied = [
   // the 3D page, in 3d/ (it carries <base href="../">: its scripts, styles and data stay where they are, at the root); ask/ forwards to the root
   ["src/static/index.html", "3d/index.html", { transform: stampPage("3d/") }],
   ["src/static/og.jpg", "og.jpg"],
+  ["src/static/favicon.svg", "favicon.svg"],
+  ["src/static/apple-touch-icon.png", "apple-touch-icon.png"],
   ["src/static/404.html", "404.html", { transform: (content) => pagesMeta.notFound(content.toString("utf8"), publicSite) }],
   ["src/static/ask-forward.html", "ask/index.html"],
   ["src/static/page.css", "page.css"],
@@ -93,7 +98,7 @@ const site = (env) => ({
   // words.js writes the tag of the language file of the visit (words-en.js or words-ko.js) before app.js: one table per visit, not both inside app.js and comparison.js
   entry: { app: "./src/app.js", comparison: "./src/core/session/comparison.worker.js", words: "./src/core/words/loader.js", "words-en": "./src/core/words/file.en.js", "words-ko": "./src/core/words/file.ko.js" },
   // clean: dist/ is what is served and packed; a chunk of an older build must not stay in it
-  output: { filename: "[name].js", path: join(__dirname, env.package ? "dist-package" : "dist"), clean: true },
+  output: { filename: "[name].js", path: outDir(env), clean: true },
   plugins: [
     new webpack.DefinePlugin({ __BUILD_INFO__: JSON.stringify(buildInfo()) }),
     // the page reads its tables from the language file of the visit, not from inside the bundle (src/core/words/tables.browser.js)
@@ -118,7 +123,7 @@ function askEngine(env) {
     dependencies: ["site"],
     mode: "production",
     entry: { engine: "./src/ask/engine/index.js", trial: "./src/ask/engine/trial.worker.js" },
-    output: { filename: "[name].js", path: join(__dirname, env.package ? "dist-package" : "dist", "ask"), clean: false, globalObject: "self" },
+    output: { filename: "[name].js", path: join(outDir(env), "ask"), clean: false, globalObject: "self" },
     plugins: [
       new webpack.NormalModuleReplacementPlugin(/^node:(fs|path|crypto|zlib|vm)$/, (r) => { r.request = shim(r.request.slice(5)); }),
       new webpack.NormalModuleReplacementPlugin(/trials(\.js)?$/, (r) => { if (/^lab[\\/]lib[\\/]trials(\.js)?$/.test(relative(__dirname, resolve(r.context, r.request)))) r.request = join(__dirname, "src/ask/engine/trials.js"); }),

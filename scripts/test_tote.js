@@ -127,16 +127,17 @@ section("A", () => {
     px = p.x; pz = p.z;
   }
   check(p.walkFactor === 1 && sim.completedTrips === 1 && sim.totalUnloadedBoxes === 2, `one picker: the trip is done, both pairs at the table (walking factor ${p.walkFactor})`);
-  // By pencil, 1.2 m aisles. The front's middle z 4.4; table 1 at (13.4, 4.4 + 0.9 = 5.3), its unload place 0.9 m west
-  // (12.5, 5.3), staging place 1 1.2 m beyond it (12.5, 6.5); the walkway x 10 + 1.3 = 11.3; I/O (8.75, 5.5).
-  // Staging to I/O: 1.2 + 1.0 + 2.55 = 4.75.
+  // By pencil, 1.2 m aisles. I/O (8.75, 5.5); table 1 centred on it at (13.4, 5.5 + 0.9 = 6.4), its unload place 0.9 m west
+  // (12.5, 6.4), staging place 1 1.2 m beyond it (12.5, 7.6); the walkway x 10 + 1.3 = 11.3.
+  // Staging to I/O: 1.2 + 2.1 + 2.55 = 5.85.
   // I/O round the two places: along the front to aisle 2 (z 3.3, 2.2), through it to the back (8), along the back to
   // aisle 1 (2.2), through it to the front (8) and back to I/O (4.4) = 24.8.
   const route = planWaveRoute([{ loc: layout.locs.find((l) => l.id === "02-S-05-1"), slot: { x: 6.9 } }, { loc: layout.locs.find((l) => l.id === "01-N-01-2"), slot: { x: 2.1 } }], layout.floor, layout.T, layout.io);
   check(Math.abs(route.totalDistance - 24.8) < 1e-9, `pencil: I/O round the two places ${route.totalDistance.toFixed(2)} m = 24.80 m`);
   // To the table the way picking.js leads it: along I/O's row to 1.6 m short of the unload place, then to it:
-  // 2.15 + hypot(1.6, 0.2). Back to staging: 1.2 + 1.2 + 1.2 = 3.6.
-  const pencil = 4.75 + 24.8 + 2.15 + Math.hypot(1.6, 0.2) + 3.6;
+  // 2.15 + hypot(1.6, 0.9). Back to staging: 1.2 + 1.2 + 1.2 = 3.6. Packing alone: 13.44 m, the same in every room
+  // (lab/lib/roomCount.js PACKING_LEGS_M).
+  const pencil = 5.85 + 24.8 + 2.15 + Math.hypot(1.6, 0.9) + 3.6;
   // Each leg along a cross aisle walks on its lane, 0.5 m beside the line (0.38 m at the back), and steps onto it and off
   // it aiming 0.6 m ahead: hypot(0.5, 0.6) - 0.6 = 0.18 m each way, and the corner cut and overshoot at its ends; at most
   // 0.6 m a leg (four here: the three along the front cross aisle and the one along I/O's row starting on a lane).
