@@ -177,6 +177,9 @@ else (async () => {
       const w = STEP[lang];
       await open(`?lang=${lang}`, width, "light");
       assert.equal(await ev("document.querySelector('.caution a').getAttribute('href')"), "#ask-step-room", `room ${lang} ${width}: the caution line is not the way in to step 2`);
+      // a phone's first screen has a way to the visitor's own file (the steps stand far below the example's answer)
+      const jump = await ev("(() => { const a = document.querySelector('.tojump a'), r = a && a.getBoundingClientRect(); return a ? [a.getAttribute('href'), Math.round(r.height), Math.round(r.bottom)] : null; })()");
+      if (!(jump && jump[0] === "#ask-yours" && (width >= 900 ? jump[1] === 0 : jump[1] > 0 && jump[2] < 900))) wrong.push(`room ${lang} ${width}: the way to the own file under the title is wrong (${JSON.stringify(jump)})`);
       assert.equal(await ev("document.getElementById('ask-room-line').textContent"), w.example, `room ${lang} ${width}: step 2 does not say the example's room is played`);
       assert.equal(await ev("document.getElementById('ask-room').hidden"), true, `room ${lang} ${width}: the form is open before anybody asked`);
       await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
