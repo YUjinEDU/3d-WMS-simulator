@@ -20,6 +20,10 @@
   soFar: "Still coming in: the answer can change until every crew size is done.",
 
   chartTitle: "When the last order is packed, by number of pickers.",
+  chartTitleClimb: "When the last order is packed, by crew.",
+  crewLabel: (p, k) => `${p} picker${p === 1 ? "" : "s"}, ${k} packer${k === 1 ? "" : "s"}`,
+  named: "named above",
+  rowTitleCrew: (crew, mean, min, max) => `${crew}: ${mean}` + (min !== max ? `, ${min} to ${max}` : ""),
   chartPackers: (n) => `Each crew with ${n} packer${n === 1 ? "" : "s"}.`,
   chartKey: "Dot: the mean over the tries. Line: from the earliest to the latest try. Open dot: one try only. Red dot: a try went wrong. An arrow: later than the scale; its time is beside it.",
   duration: (min) => { const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`; },

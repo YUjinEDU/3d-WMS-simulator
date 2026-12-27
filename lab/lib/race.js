@@ -40,7 +40,7 @@ function climbRace(answer) {
   const off = (seed) => named.reduce((x, c, i) => (c.packed ? x + (i === 0 ? 2 : 1) * Math.abs(at(c, seed).packedAt - c.packed.mean) : x), 0);
   const seed = seeds.reduce((a, b) => (off(b) < off(a) ? b : a));
   const origin = /^(\d\d):(\d\d)$/.test(d.originClock || "") ? +d.originClock.slice(0, 2) * 60 + +d.originClock.slice(3) : null;
-  return { seed, origin, packers: named[0].packers, answer: named[0].pickers, seeds: seeds.length,
+  return { seed, origin, packers: named[0].packers, answer: named[0].pickers, seeds: seeds.length, climb: true,
     crews: named.map((c) => ({ pickers: c.pickers, packers: c.packers, mean: c.packed ? c.packed.mean : null, packedAt: at(c, seed).packedAt, tried: true })) };
 }
 

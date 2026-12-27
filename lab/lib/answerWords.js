@@ -32,7 +32,7 @@ function dayOf(part, lang, page) {
   out.open = r.assumptions.map((a, i) => i === 0 || a === layout || (i >= 1 && i < 1 + f && !!said[i - 1] && START.has(said[i - 1].$w)));
   if (part.ctx.room) Object.assign(out, withRoom(out.assumptions, part.ctx.room, lang, { replace: layout, open: out.open, page })); // the visitor's room instead of the dataset's (peopleRoomWords.js)
   if (page) {
-    out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, ""));
+    out.assumptions = out.assumptions.map((a) => (a === layout ? words(lang).layoutPage : a.replace(/ ?\(by-demand\)/, ""))); // the page has the form, not --room
     out.table = cells(out.table, lang);
   }
   return out;
@@ -52,7 +52,7 @@ function whyWordsOf(answer, lang = "en", { page = false } = {}) {
   const c = answer.ctx, r = why.render(answer.decision, { origin: c.origin, question: c.question, assumptions: fileOf(c.said, lang, page) }, lang);
   const day = answer.workday && words(lang).workday(answer.workday); // after the cause, as lab/tools/why.js says it
   const out = { answer: day ? `${r.answer} ${day}` : r.answer, causes: r.causes, table: r.table, assumptions: c.room ? withRoom(r.assumptions, c.room, lang, { after: why.words(lang).stock, page }).assumptions : r.assumptions, problems: r.problems };
-  if (page) { out.assumptions = out.assumptions.map((a) => a.replace(/ ?\(by-demand\)/, "")); out.table = cells(out.table, lang); }
+  if (page) { const w = words(lang); out.assumptions = out.assumptions.map((a) => (a === w.layout ? w.layoutPage : a.replace(/ ?\(by-demand\)/, ""))); out.table = cells(out.table, lang); }
   return out;
 }
 

@@ -140,6 +140,22 @@ for (const W of [EN, KO]) for (const name of ["example", "week"]) {
     ok(w.rooms.filter((r) => r.answer).length === 1 && w.rooms.every((r) => w.summary.includes(r.finish)), `race ${W.lang}: the sentence for a screen reader names each room's finish`);
   }
 }
+// A day that climbs (answers/climb.json): the chart has a row per crew, pickers and packers, the crews named marked; the race
+// plays the crews named, marks none of them as the answer and sets each against the first.
+{
+  const Race = require("../src/ask/race.js"), RW = { en: require("../src/ask/race.words.en.js"), ko: require("../src/ask/race.words.ko.js") }, a = SAVED.climb;
+  const named = a.decision.climb.named.map((c) => `${c.pickers}/${c.packers}`);
+  for (const W of [EN, KO]) {
+    const chart = Content.contentOf({ kind: "final", label: "yours", fileName: "x", answer: a }, W).chart;
+    ok(chart.title === W.chartTitleClimb && chart.packers === null, `${W.lang} climb chart: titled by crew, no one packer count`);
+    ok(chart.rows.length === a.decision.rows.length + a.decision.others.length && chart.rows.every((r) => r.label === W.crewLabel(r.pickers, r.packers)), `${W.lang} climb chart: a row per crew, labelled with both`);
+    ok(chart.rows.filter((r) => r.chosen).map((r) => `${r.pickers}/${r.packers}`).join() === named.join() && chart.rows.filter((r) => r.chosen).every((r) => r.note === W.named), `${W.lang} climb chart: the crews named are marked`);
+    const plan = require("../lab/lib/race").raceOf(a), w = Race.wordsOf({ ...plan, crews: plan.crews }, { ...W, ...RW[W.lang] });
+    ok(plan.climb && plan.crews.map((c) => `${c.pickers}/${c.packers}`).join() === named.join(), `${W.lang} climb race: the crews named are the rooms`);
+    ok(w.rooms.every((r) => !r.answer) && w.rooms.slice(1).every((r) => r.versus.includes(RW[W.lang].raceCrew(plan.crews[0].pickers, plan.crews[0].packers))), `${W.lang} climb race: no room is the answer, each set against the first`);
+    ok(w.rooms.every((r) => w.summary.includes(r.label) && w.summary.includes(r.finish)), `${W.lang} climb race: the sentence for a screen reader names each crew`);
+  }
+}
 const models = {};
 for (const W of [EN, KO]) for (const { name, state } of STATES) {
   const m = Content.contentOf(state, W), all = strings(m);
@@ -199,6 +215,8 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
     ok(m.notCovered.open.length === 0 && m.notCovered.more.length === W.notCovered.length && m.notCovered.moreText === W.moreNotCovered(W.notCovered.length), `${W.lang}: what is not covered, behind one line`);
   }
   // What the visitor can change first (the crew), the warehouse among them (crewWords.js render's order since 2026-12-27).
+  // The page says where to draw your own warehouse; the command line says --room (lab/lib/crewWords.js layout, layoutPage).
+  for (const W of [EN, KO]) ok(models[`${W.lang}:example`].assumed.open.some((a) => a === require("../lab/lib/crewWords").words(W.lang).layoutPage) && !strings(models[`${W.lang}:example`]).some((s) => /--room/.test(s)), `${W.lang} example: the layout sentence in the page's form`);
   ok(models["en:example"].assumed.open[0].startsWith("Packers: ") && models["en:example"].assumed.open.some((a) => a.startsWith("The warehouse is not yours")) && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the crew first, the warehouse open; Korean in Korean");
   // The notes of the reader: each example of noteWords.js is known and said in Korean, and the page's English names no setting.
   for (const n of require("../lab/lib/noteWords").NOTES) {
@@ -319,7 +337,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // the two steps beside the answer (orders, warehouse) and the newer reader sentences.
   // + 2,100 bytes for the page's half of an answer in the visitor's room (asked with the room from step 2 and for every later
   // file, its label, caution, what it does not cover, the note at the 3D link), which must be there before the form opens.
-  const LIMIT = 72000 + 7437 + 2100;
+  // + 1,500 bytes for a day that climbs (every order there at the start and no deadline, lab/lib/crew.js climbOf): its chart
+  // has a row per crew, pickers and packers, with the crews named marked, and the words for it in the language loaded.
+  const LIMIT = 72000 + 7437 + 2100 + 1500;
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }

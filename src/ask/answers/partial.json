@@ -27,6 +27,7 @@
   "earliest": null,
   "fewerPeople": null,
   "shortDay": null,
+  "closeCall": null,
   "fewerPackers": null,
   "nearBelow": null,
   "limit": {
@@ -287,6 +288,8 @@
    "fewerPeople": 3,
    "fewerWithinMin": 30,
    "shortMaxPct": 2,
+   "workdayMin": 480,
+   "closeMin": 1,
    "given": null
   },
   "deadlineMin": 330,
@@ -299,28 +302,32 @@
    "packers": 4,
    "seed": 1,
    "id": null,
-   "status": "ok"
+   "status": "ok",
+   "packedAt": 235.5
   },
   {
    "pickers": 4,
    "packers": 4,
    "seed": 1,
    "id": null,
-   "status": "ok"
+   "status": "ok",
+   "packedAt": 348
   },
   {
    "pickers": 6,
    "packers": 4,
    "seed": 1,
    "id": null,
-   "status": "ok"
+   "status": "ok",
+   "packedAt": 273
   },
   {
    "pickers": 5,
    "packers": 4,
    "seed": 1,
    "id": null,
-   "status": "ok"
+   "status": "ok",
+   "packedAt": 303
   }
  ],
  "done": 4,

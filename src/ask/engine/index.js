@@ -154,7 +154,7 @@ async function race(options) {
     return { ...c, packedAt: Math.round(s.packedAt * 100) / 100, trace: run.trace };
   });
   const p = r.plan;
-  return { origin: p.origin, seed: p.seed, seeds: p.seeds, answer: p.answer, packers: p.packers, crews };
+  return { origin: p.origin, seed: p.seed, seeds: p.seeds, answer: p.answer, packers: p.packers, ...(p.climb && { climb: true }), crews };
 }
 
 const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });

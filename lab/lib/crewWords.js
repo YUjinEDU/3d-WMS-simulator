@@ -64,7 +64,7 @@ const EN = {
   climbAt: (t, clock) => (clock ? `by ${t}` : `in ${t}`),
   climb: (w, crews, k, fewerOut, close) => `${crews.map((c, i) => (i === 0 ? `${w.crew(w, c.n, c.pk)} get${w.many(c.n, c.pk) ? "" : "s"} this day out ${w.climbAt(c.t, k)}${fewerOut ? " (fewer do not get it done in a working day)" : ""}`
     : `${c.pk === null || c.pk === undefined ? c.n : `${c.n} and ${c.pk}`} ${w.climbAt(c.t, k)}`)).join(", ")}${close ? ` (${w.closeWho(w, close)} is a close call)` : ""}. Say when it has to be out and the answer names the crew.`,
-  climbNone: (w, n, pk, t, k, little, top) => `No crew tried gets this day out within a working day of 8 h: ${w.crew(w, n, pk)} take${w.many(n, pk) ? "" : "s"} until ${k ? t : `${t} after the start`}, and ${top ? "that is the most this model has" : `one more person saves less than ${little}`}. Plan two shifts, or split the orders over days.`,
+  climbNone: (w, n, pk, t, k, little, top) => `No crew of up to ${pk === null || pk === undefined ? w.pickers(8) : "8 and 8"} gets this day out in a working day of 8 hours. The largest that ${top ? "this model has" : "still helps"}, ${w.crew(w, n, pk)}, is done ${w.when(t, k)}.`,
   // One more person whose saving on average is within a minute of little (crew.js closeCall), said inside the first sentence.
   closeWho: (w, c) => `${/^[aeiou]/.test(w.ordinal(c.n)) ? "an" : "a"} ${w.ordinal(c.n)} ${c.role}`,
   closeCall: (w, s, c) => s.replace(/\.$/, `; ${w.closeWho(w, c)} is a close call.`),
@@ -121,7 +121,8 @@ const EN = {
 
   // assumptions
   assumedHead: "Assumed:",
-  layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
+  layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Read the differences between crew sizes, not the exact times. Give your own room with --room (aisles, length, shelves; docs/your-warehouse.md).",
+  layoutPage: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Read the differences between crew sizes, not the exact times. Draw your own under \"Your warehouse\".", // the page's form (answerWords.js page)
   encoding: (name) => name === "UTF-16" ? "The file is UTF-16 text, as its first bytes say; it was read as such." : `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
   units: (sec, given) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : "measured on a real pick log for loose pieces; whole cases or bulky goods take longer, about 4.3 s"}).`,
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
@@ -137,7 +138,7 @@ const EN = {
   stock: "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
   staff: (n, minutes, hours) => `${n} packers, there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
   staffFound: (n, little, minutes, hours, from) => `${from ? `Packers: ${n} here, taken together with one more picker from ${from}: the two together finish ${little} or more earlier.` : `Packers: the fewest found that keep up, ${n} here: with the most pickers, and again with the pickers of the answer, one packer fewer would finish ${little} or more later (or miss the deadline).`} Everyone is there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
-  staffClimb: (from, little, minutes, hours) => `Packers are counted with the pickers: from ${from}, one person more at a time, a packer when packing ran on after the last pick and a picker otherwise, until one more saves less than ${little}. Everyone is there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
+  staffClimb: (from, little, minutes, hours) => `Packers are counted with the pickers: from ${from}, one person more at a time, a packer when packing ran on after the last pick and a picker otherwise (when one of either saves little, one more of both), until one more saves less than ${little}. Everyone is there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
   stations: "With 2 or more packers, half pack web orders (up to 3 lines, a parcel) and half store orders (a carton); one with nothing to do helps the other side when 4 orders wait there. One packer packs both.",
   shortSeen: (pct) => `${pct} % of picks still found no stock (SKUs without a pick place); they count as done, so the finish is that much early.`,
   triesNote: (n) => `Each crew size is tried ${n} times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.`,
@@ -165,7 +166,7 @@ function render(decision, ctx, lang = "en") {
   if (decision.mode === "untrusted") answer.push(w.untrusted(w, decision.shortPct));
   // Orders that keep coming in to the end of the 24 h simulated (the hours are capped because of them): the arrivals are why, and start and cutoff are the cure.
   else if (decision.mode === "unfinished") answer.push(ctx.hours >= 24 && ctx.lastArrival / 60 > ctx.hours - 8 ? w.unfinishedArrivals(w, ctx.hi, ctx.hours, at(ctx.lastArrival), w.duration(ctx.lastArrival), at(0)) : w.unfinished(w, ctx.hi, ctx.hours));
-  else if (!c || !c.ok) answer.push(w.nothing());
+  else if (!(climb && c) && (!c || !c.ok)) answer.push(w.nothing());
   else if (climb) { // a day that climbs: the crews named and the question (crew.js climbOf); nothing is "enough"
     const pkOf = (r) => (decision.packersFound ? r.packers : null), last = climb.named.at(-1);
     answer.push(climb.fits ? w.climb(w, climb.named.map((r) => ({ n: r.pickers, pk: pkOf(r), t: at(r.packed.mean) })), k, climb.fewerOut, decision.closeCall)
@@ -223,7 +224,7 @@ function render(decision, ctx, lang = "en") {
   }
   // The answer first: the crew with the times assumed inside it; then which day this is and why, then the day of work.
   if (c && c.ok && k && answer.length && ctx.workday && (ctx.workday.assumed.start || ctx.workday.assumed.cutoff) && !climb) answer[0] = w.ifDay(answer[0], ctx.workday);
-  if (c && c.ok && climb && k && ctx.workday && (ctx.workday.assumed.start || ctx.workday.assumed.cutoff)) answer[0] = answer[0].replace(/^([^.]*?)(\.)/, (m, a) => w.ifDay(a + ".", ctx.workday)); // inside the crews' sentence, before the question
+  if (c && climb && k && ctx.workday && (ctx.workday.assumed.start || ctx.workday.assumed.cutoff)) answer[0] = answer[0].replace(/^([^.]*?)(\.)/, (m, a) => w.ifDay(a + ".", ctx.workday)); // inside the crews' sentence, before the question
   if (c && c.ok && !climb && decision.closeCall && answer.length) answer[0] = w.closeCall(w, answer[0], decision.closeCall);
   if (ctx.lead) { const lead = require("./crewDays").dayWords(lang).lead(ctx.lead); if (lead) answer.push(lead); }
   if (ctx.workday && w.workday(ctx.workday)) answer.push(w.workday(ctx.workday));

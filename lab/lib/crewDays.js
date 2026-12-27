@@ -84,7 +84,7 @@ function headline(parts, ctx, lang = "en") {
     : p.role === "both" ? `your busiest day and a normal day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})` : `your busiest day (${dayName(p.day, ctx.withYear)}, ${plural(p.units, "unit")})`;
   const done = (v) => (v.origin !== null ? `by ${w.clock(v.origin + v.at)}` : `in ${w.duration(v.at)}`);
   const say = (p, v, first) => { // what happens on this day, as a clause after "on <label>"
-    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? "is" : "are"} done ${done(v)}` : `no crew tried gets it out within a working day of 8 h (${w.crew(w, v.pickers, v.packers)}: ${done(v)})`;
+    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)} ${one(v) ? "is" : "are"} done ${done(v)}` : `no crew of up to ${v.packers === null ? w.pickers(8) : "8 and 8"} gets it out in a working day of 8 hours (the largest that still helps, ${w.crew(w, v.pickers, v.packers)}, is done ${done(v)})`;
     if (v.kind === "none") return !p.decision ? "it has more work than the normal day, which no crew could do, so it was not simulated" : v.mode === "unfinished" ? `even ${w.pickers(hi)} do not pack every order within the time simulated`
       : dl ? `no crew of up to ${w.pickers(hi)} holds your deadline of ${dl}` : "no crew gave a usable answer";
     if (v.kind === "most") return `${w.pickers(v.pickers)} is the most this model can simulate, and more would still help`;
@@ -112,7 +112,7 @@ function headlineKo(parts, ctx) {
   const label = (p) => { const at = `(${dayNameKo(p.day, ctx.withYear)}, ${units(p.units)})`; return p.role === "normal" ? `평소 하루${at}` : p.role === "given" ? `${dayNameKo(p.day, ctx.withYear)}(${units(p.units)})` : p.role === "both" ? `가장 바쁜 날이자 평소 하루${at}` : `가장 바쁜 날${at}`; };
   const enough = (n, k = null) => `${w.crew(w, n, k)}이면 ${dl ? `마감 ${dl}을 지킵니다` : "충분합니다"}`;
   const say = (p, v, first) => {
-    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)}이면 ${doneKo(v)} 모두 포장됩니다` : `시도한 인원 중 어느 것도 하루 근무(8시간) 안에 끝내지 못합니다(${w.crew(w, v.pickers, v.packers)}: ${doneKo(v)})`;
+    if (v.kind === "climb") return v.fits ? `${w.crew(w, v.pickers, v.packers)}이면 ${doneKo(v)} 모두 포장됩니다` : `${v.packers === null ? w.pickers(8) : "피커 8명과 포장 인원 8명"}까지 어떤 인원도 하루 근무 8시간 안에 내보내지 못합니다(아직 도움이 되는 가장 큰 인원인 ${w.crew(w, v.pickers, v.packers)}이면 ${doneKo(v)} 끝납니다)`;
     if (v.kind === "none") return !p.decision ? "평소 하루보다 일이 많은데 평소 하루를 해낸 인원이 없어 시뮬레이션하지 않았습니다" : v.mode === "unfinished" ? `${w.pickers(hi)}으로도 시뮬레이션한 시간 안에 모든 주문을 포장하지 못합니다`
       : dl ? `${w.pickers(hi)}까지 어떤 인원도 마감 ${dl}을 지키지 못합니다` : "쓸 만한 답을 준 인원이 없습니다";
     if (v.kind === "most") return `${w.pickers(v.pickers)}이 이 모델이 시뮬레이션할 수 있는 최대이고, 더 늘려도 도움이 됩니다`;
