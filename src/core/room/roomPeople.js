@@ -4,22 +4,39 @@
 // picking trolley when a trip takes more than 8 boxes (the run's tripUnits; the engine's carrier on a block is always the tote). People pass
 // each other as the engine lets them; the picture does not move anybody aside. A packer stands at a staffed table and packs while its
 // station has a job.
-import { Group, Mesh, Vector3 } from "three";
+import { Group, Mesh, MeshLambertMaterial, Vector3 } from "three";
 import { createHumanPicker } from "../footwear/human";
 import { makePickingTrolley } from "../footwear/props";
 import { reachPalm } from "../footwear/handling";
 import { FIXED_DT } from "../sim";
-import { box, lambert, sign } from "./roomScene";
+import { box, sign } from "./roomScene";
+import { Kit, bodyMat } from "../footwear/assets/kit";
+import { cardboardTexture } from "../footwear/textures";
 
 const CART_FROM = 9; // boxes on one trip from which a person pushes a cart
 const WALK = new Set(["travel", "queue_unload", "to_staging"]);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const tmpL = new Vector3(), tmpR = new Vector3();
 
+// The hall's tote (props.js makeToteStack, the trolley's order totes): open, blue, a darker rim; shoe boxes in it once it has picked.
+let toteGeometry = null, loadMaterial = null;
 function tote() {
-  const g = new Group(), shell = new Mesh(box, lambert(0x2f6fd1)), load = new Mesh(box, lambert(0xb5875a));
-  shell.scale.set(0.42, 0.2, 0.3); shell.castShadow = true;
-  load.scale.set(0.36, 0.1, 0.24); load.position.y = 0.06;
+  if (!toteGeometry) {
+    const k = new Kit(), w = 0.42, d = 0.3, h = 0.2, t = 0.012;
+    k.box(w, t, d, 0, -h / 2 + t / 2, 0, 0x2c5f8a);
+    for (const s of [-1, 1]) { k.box(w, h, t, 0, 0, s * (d / 2 - t / 2), 0x2c5f8a); k.box(t, h, d, s * (w / 2 - t / 2), 0, 0, 0x2c5f8a); }
+    for (const s of [-1, 1]) { k.box(w + 0.02, 0.02, 0.025, 0, h / 2, s * d / 2, 0x1d3f5c); k.box(0.025, 0.02, d + 0.02, s * w / 2, h / 2, 0, 0x1d3f5c); }
+    toteGeometry = k.geometry();
+    loadMaterial = new MeshLambertMaterial({ color: 0xffffff, map: cardboardTexture() });
+  }
+  const g = new Group(), shell = new Mesh(toteGeometry, bodyMat()), load = new Group();
+  shell.castShadow = true;
+  for (const [x, color] of [[-0.1, 0xb5875a], [0.1, 0x2f2f2f]]) {
+    const b = new Mesh(box, loadMaterial.clone());
+    b.material.color.set(color);
+    b.scale.set(0.18, 0.11, 0.26); b.position.set(x, -0.03, 0); b.castShadow = true;
+    load.add(b);
+  }
   g.add(shell, load);
   g.position.set(0.34, 0.9, 0);
   return { group: g, load };

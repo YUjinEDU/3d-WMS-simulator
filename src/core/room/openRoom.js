@@ -5,11 +5,13 @@
 //
 //   await openRoom({ scene: simScene, cover: (on, text) => ..., seen, home: "./" })
 //   window.__room: { ready, player, view(name), facts(), shot } for the browser checks (scripts/e2e/room3d.js)
-import { ACESFilmicToneMapping, AmbientLight, Color, DirectionalLight, HemisphereLight, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
+import { ACESFilmicToneMapping, Color, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { buildRoom, buildPackers, toWorld } from "./roomScene";
 import RoomStock from "./roomStock";
 import RoomPeople from "./roomPeople";
+import RoomBenches from "./roomBench";
+import { warehouseEnvironment, warehouseLights, SKY, EXPOSURE } from "../footwear/lighting";
 import { RoomPlayer } from "./RoomPlayer";
 import { roomLayout, clockOf } from "../session/yourDay";
 import { dayCard } from "../OwnDay";
@@ -18,7 +20,7 @@ import { t, getLang } from "../words";
 const DAY_SPEED = 20; // as the hall's own day (Page.js)
 const SPEEDS = [1, 5, 20, 60, 200];
 const CSS = `
-#SceneSimulation.room_day { position:fixed; inset:0; background:#e4e6e9; }
+#SceneSimulation.room_day { position:fixed; inset:0; background:#dfe3e8; }
 #SceneSimulation.room_day > .viewport { display:none; }
 .room_day .room_view { position:absolute; inset:0; }
 .room_day .room_view canvas { display:block; width:100%; height:100%; touch-action:none; }
@@ -55,26 +57,27 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   // The scene: the room's layout as the sim has it (the same call roomSim makes), mirrored as the form draws it.
   const { layout } = roomLayout(seen.floor, seen.initial.strategy), f = layout.floor, spec = seen.floor.spec;
   const scene = new Scene();
-  scene.background = new Color(0xe4e6e9);
+  scene.background = new Color(SKY);
   const room = buildRoom(layout, spec.levels, seen.crew.pickers), W = room.walls; // the walls as the form draws them (roomWalls.js)
-  scene.add(room.root);
-  const packers = buildPackers(layout, room.root);
+  scene.add(room.root, room.signs);
+  const packers = buildPackers(layout, room.root), benches = new RoomBenches(room.root, f);
+  benches.cartons.forEach((c, k) => { if (packers[k]) packers[k].carton = c; });
   const stock = new RoomStock(room.root, spec.productsPerShelf);
   const people = new RoomPeople(room.root, seen.floor.carry, { tags: true });
-  // Light from high above and along the aisles, so the shelving's shadows fall along them, not across.
-  const { centre, span } = room;
-  scene.add(new HemisphereLight(0xffffff, 0x9a9c9f, 1.0), new AmbientLight(0xffffff, 0.3));
-  const sun = new DirectionalLight(0xffffff, 0.85), half = span * 0.62 + 2;
-  toWorld(centre.x + span * 0.25, span * 1.4 + 10, centre.z, sun.position); toWorld(centre.x, 0, centre.z, sun.target.position);
-  sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: span * 3 + 30 });
-  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02;
-  scene.add(sun, sun.target);
 
   const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFSoftShadowMap; renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFSoftShadowMap; renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = EXPOSURE;
   view.append(renderer.domElement);
+  // The hall's light (footwear/lighting.js): its environment for the steel and the polished floor, sky and ground fill, the warm key light
+  // with soft shadows and the cool fill. The key comes from high over the packing side and a little from the drawing's right, so the
+  // shelving's shadows fall mostly along the aisles (a low sun across them drew grey bands in the spike).
+  scene.environment = warehouseEnvironment(renderer);
+  const { centre, span } = room, far = span * 1.4 + 14;
+  warehouseLights(scene, toWorld(centre.x, 0, centre.z), {
+    key: toWorld(0.42 * far, 0.86 * far, 0.22 * far), fill: toWorld(-0.5 * far, 0.6 * far, -0.6 * far),
+    shadow: { half: span * 0.62 + 2, far: far * 2 + 10, size: 2048 },
+  });
   const camera = new PerspectiveCamera(50, 1, 0.05, 600), orbit = new OrbitControls(camera, renderer.domElement);
   orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.49; orbit.minDistance = 2; orbit.maxDistance = span * 3 + 20;
   const resize = () => {
@@ -231,7 +234,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
 
   const player = new RoomPlayer(seen, {
     speed: DAY_SPEED,
-    onStart: (sim) => { stock.attach(sim); people.attach(sim, packers); },
+    onStart: (sim) => { stock.attach(sim); people.attach(sim, packers); benches.attach(sim); },
     onEnd: (end) => { card.finish(end); sayPlay(); window.__room.end = end; },
   });
   const sayPlay = () => { play.textContent = player.paused || player.ended ? "▶ " + t("room.play") : "❚❚ " + t("room.pause"); };
@@ -247,6 +250,7 @@ export async function openRoom({ scene: host, cover = () => {}, seen, home = "./
   function draw(dt, daySeconds = 0) {
     stock.sync();
     people.update();
+    benches.update();
     if (state.view === "follow") { placeFollow(false, daySeconds); frameFor("follow"); }
     else if (state.view === "aisle") placeAisle(dt);
     else orbit.update();

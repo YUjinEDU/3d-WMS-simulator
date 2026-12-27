@@ -2,10 +2,15 @@
 // a shelf is its cell (the form's products to a shelf side by side); it shows as many boxes, stacked, as it has pairs, up to three; a cell
 // the engine left empty, or picked empty, is empty. The run's rule "enough" stocks what the day orders, so the shelves empty as it goes.
 // One InstancedMesh for all boxes; only the cells that held anything at the start are watched, and it is rebuilt when one of them changed.
+// The boxes are the hall's (StockRacks.js): its cardboard texture with the tape and the printed label, tinted per product by the hall's
+// shoe-box colours (footwear/palette.js), so a product is one colour wherever it stands.
 import { Color, InstancedMesh, MeshLambertMaterial, Object3D } from "three";
 import { box } from "./roomScene";
+import { cardboardTexture } from "../footwear/textures";
+import { SHOEBOX_COLORS } from "../footwear/palette";
+import { hashString } from "../footwear/util3d";
 
-const KRAFT = ["#b5875a", "#a87c4f", "#c79f71", "#b98d5e", "#9c7347", "#3a3a3a", "#d9792b", "#e9e4da", "#365f8c", "#7a8f5a"];
+const productOf = (cell) => cell.key.slice(0, cell.key.lastIndexOf("|"));
 const HIGH = 3; // boxes drawn one above the other at most (a shelf is 0.4 m apart; a box 0.12 m high)
 
 export default class RoomStock {
@@ -28,13 +33,14 @@ export default class RoomStock {
       cells.forEach((cell, k) => {
         if (!(cell.qty > 0)) return; // nothing here at the start, nothing ever (nobody refills)
         this.cells.push({ cell, x: l.sx - l.sw / 2 + 0.02 + bw * (k + 0.5), y: l.base, z: l.sz + l.facing * (l.depth / 2 - depth / 2 - 0.02),
-          w: Math.max(0.02, Math.min(0.19, bw - 0.012)), d: depth, color: KRAFT[(k * 3 + (cell.index | 0) * 7) % KRAFT.length], shown: -1 });
+          w: Math.max(0.02, Math.min(0.19, bw - 0.012)), d: depth, color: SHOEBOX_COLORS[hashString(productOf(cell)) % SHOEBOX_COLORS.length], shown: -1 });
       });
     }
     const need = Math.max(1, this.cells.length * HIGH);
     if (!this.mesh || this.mesh.instanceMatrix.count < need) {
       if (this.mesh) { this.root.remove(this.mesh); this.mesh.dispose(); }
-      this.mesh = new InstancedMesh(box, new MeshLambertMaterial({ color: 0xffffff }), need);
+      this.mesh = new InstancedMesh(box, new MeshLambertMaterial({ color: 0xffffff, map: cardboardTexture() }), need);
+      this.mesh.frustumCulled = false;
       this.mesh.castShadow = this.mesh.receiveShadow = true;
       this.root.add(this.mesh);
     }
