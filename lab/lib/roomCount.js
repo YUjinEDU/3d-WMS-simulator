@@ -348,6 +348,14 @@ function placeProducts(room, pl, day, places, carry = null) {
     const entries = [...from.entries()].sort((a, b) => a[1] - b[1] || byKey(a[0], b[0])), P = entries.length;
     // limit: only the first `limit` places along the walk in use (the farthest ones left empty).
     if (P > limit) return { slotOf, problems: ["the changed room has fewer places than there are products"] };
+    if (carry.kept !== undefined) {
+      // Closed up (closeUpOf): all kept products on the nearest places, in their order along the walk. Where the products
+      // nobody ordered stood is not known, so they are taken as spread evenly between the ordered ones: the i-th ordered
+      // product at place k had k - i of the others' places before it, of which a share (kept - P) / (places - P) is filled.
+      const f = carry.places > P ? Math.max(0, carry.kept - P) / (carry.places - P) : 0;
+      entries.forEach(([p, k], i) => slotOf.set(p, slotAt(i + Math.floor((k - i) * f + 1e-9))));
+      return { slotOf, problems };
+    }
     entries.forEach(([p, k], i) => slotOf.set(p, slotAt(Math.min(k, limit - (P - i)))));
     return { slotOf, problems };
   }
@@ -366,6 +374,12 @@ function placeProducts(room, pl, day, places, carry = null) {
   } else ranked.order.forEach((p, k) => { if (k < limit) slotOf.set(p, slotAt(k)); });
   return { slotOf, problems };
 }
+
+/**
+ * A counted room's products closed up towards packing, as the carry of countRoom: every product it keeps (the file's and
+ * the ones nobody ordered, room.productsKept) on the places nearest packing, the far ones left empty.
+ */
+const closeUpOf = (a) => ({ slotOf: a.slotOf, limit: a.fit.products, kept: a.fit.products, places: a.fit.places });
 
 /** The slots in the order "fronts" fills them: bay rows from the front, within a row the aisles nearest packing first. */
 function frontSlots(room, pl) {
@@ -611,8 +625,8 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
     }
     if (!wantCloseUp) closeUp = null;
     else if (a.fit.spare > 0 && carried) {
-      const c = countRoom(now, day, places, { slotOf: a.slotOf, limit: a.slotOf.size });
-      if (c.ok) closeUp = { walking: c.walking, diff: walk(a, c), placesInUse: a.slotOf.size };
+      const c = countRoom(now, day, places, closeUpOf(a));
+      if (c.ok) closeUp = { walking: c.walking, diff: walk(a, c), placesInUse: a.fit.products };
     } else if (a.fit.spare > 0) closeUp = { walking: a.walking, diff: walk(a, a), placesInUse: a.fit.products }; // best sellers stand closed up already (both readings)
   }
   let moves = null;
@@ -625,4 +639,4 @@ function compareRooms(now, changed, day, places = { rule: "sellers" }, { parts: 
   return { now: strip(a), changed: strip(b), diff, parts, closeUp, moves };
 }
 
-module.exports = { PILOT, PACKING_LEGS_M, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, tripLength, smallestChange };
+module.exports = { PILOT, PACKING_LEGS_M, LIMITS, WALK_SPEED, TOTE_UNITS, CARRIES, VISIT_SEC, UNIT_SEC, chooseDays, normalizeRoom, geometryOf, placesOf, dayInputs, prepareDay, rankProducts, countRoom, compareRooms, closeUpOf, tripLength, smallestChange };
