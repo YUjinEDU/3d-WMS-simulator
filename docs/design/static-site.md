@@ -149,7 +149,9 @@ a static copy would have needed the whole `footwear.json` (1.9 MB, 319 KB gzip) 
 
 ## After a publication (2026-12-27)
 
-1. `node scripts/check_published.js https://yujinedu.github.io/3d-WMS-simulator/ --commit=<the commit that was published>` (Node 20, no browser, one process, under a minute); `--dist=<folder>` names the build to compare sizes with (default `dist/`: run `npm run build` first).
+First published 2026-12-27 from `main` 7455aa51: 177 files, 14.5 MB, every one compared byte for byte with a build of the same tree (only the two scripts that carry the build stamp differ, by the stamp).
+
+1. `node scripts/check_published.js https://yujinedu.github.io/3d-WMS-simulator/ --commit=<the commit that was published>` (Node 20, no browser, one process, under a minute); `--dist=<folder>` names the build to compare sizes with (default `dist/`: run `npm run build` first; the line ends of a build made on Windows are not a difference).
 2. One line per thing, exit 1 when any is wrong: the front page, `/3d/`, `/ask/`, a missing address (404 with the page that says so), `?lang=ko`; every script, style, font, image, json and worker found by reading the pages and the built files, and what loads later and fails in silence (the answer engine and its worker, `ask/days/*.json`, the example's csv, the 3D page's data); the whole addresses of the link preview and of `404.html`; the build stamp equal to `--commit` (a short sha is enough); nothing asked of another origin. Each file must answer 200 with a content type that fits its name and a size like `dist/`'s.
 3. If it says the site is not there, Pages has not finished or the address is not the one the deployment shows; if a file is wrong, the line names it. `scripts/test_check_published.js` (in `npm run check`) serves `dist/` under `/3d-WMS-simulator/` and shows that each fault above is found; a build made without `PAGES_BASE_URL` is accepted on a local port only.
 
