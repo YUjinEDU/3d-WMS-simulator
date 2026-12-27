@@ -1782,15 +1782,16 @@ test("people in a terminal: at most 80 columns, the range and the aisles kept, t
       assert.ok(!/[^\x00-\x7f]/.test(own.replace(/"[^"]*"/g, "")), `${name}: a sign that is not ASCII:\n${t}`);
       for (const p of parts.filter((x) => x.table)) {
         assert.ok(t.includes(p.answer.split(" ").slice(0, 6).join(" ")), `${name}: the answer is missing`);
-        const range = p.table.rows.find((r) => / to /.test(r[4]))[4].replace(" to ", "-");
-        assert.ok(t.includes(range) && t.includes(p.table.rows[0][6]), `${name} ${width}: range or aisles missing:\n${t}`);
+        const col = (re) => { const i = p.table.columns.findIndex((c) => re.test(c)); assert.ok(i >= 0, `no column ${re} in ${p.table.columns}`); return i; };
+        const tried = col(/earliest|range/i), aisles = col(/aisle/i), range = p.table.rows.find((r) => / to /.test(r[tried]))[tried].replace(" to ", "-");
+        assert.ok(t.includes(range) && t.includes(p.table.rows[0][aisles]), `${name} ${width}: range or aisles missing:\n${t}`);
       }
       const assumed = [...new Set(parts.flatMap((p) => p.assumptions ?? []))];
       if (screen) assert.match(t, new RegExp(`${assumed.length} points in all[^]*--all`)), assert.ok(!t.includes(assumed.at(-1)));
       else assert.ok(assumed.every((x) => t.replace(/\n\s*/g, " ").includes(x.replace(/\u2013/g, "-"))), `${name}: an assumption is missing`);
     }
     // At 80 columns the table is a table, its heading one line of short words.
-    assert.match(page(a, { width: 80 }), /\nPickers  Packers  Picked  Packed  Range +Saved +Aisles +Tries\n/);
+    assert.match(page(a, { width: 80 }), /\nPickers  Packers  Picked  Packed  Hours paid  Range +Saved +Aisles +Tries\n/);
   }
   // The answer itself, the first thing on the page after how the file was read.
   const a = saved("example"), first = page(a, { width: 80, screen: true }).split("\n").slice(0, 10).join(" ");
