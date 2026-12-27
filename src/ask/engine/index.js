@@ -13,6 +13,9 @@ const [PEOPLE] = require("../../../lab/tools/people");
 const trials = require("./trials");
 const store = require("../../../lab/lib/store");
 const { wordsOf } = require("../../../lab/lib/answerWords");
+const { pageRefusal } = require("../../../lab/lib/noteWords");
+// The reasons as the page says them, in each language (the page's own words give the head and the next step).
+const refusalWords = (message) => ({ en: { refused: pageRefusal(message, "en") }, ko: { refused: pageRefusal(message, "ko") } });
 
 /* global __DATA_SHA__ */
 const DATA = __DATA_SHA__; // { "footwear.json": sha256 of the bytes this engine was built with, ... }
@@ -81,7 +84,7 @@ async function ask(file, options, onProgress) {
   const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };
   // A sentence about the file or the question (the reader's, the day's, the deadline's) is a refusal: a plain Error before any trial.
   // Anything else, or anything once trials run, is a fault of the engine, shown as one.
-  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [] } : null);
+  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: refusalWords(e.message) } : null);
   let input, jobs, rows;
   try {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
@@ -109,7 +112,7 @@ async function ask(file, options, onProgress) {
     if (r) return r;
     throw e;
   }
-  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en"), ko: wordsOf(out, "ko") } };
+  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true }), ko: wordsOf(out, "ko", { page: true }) } };
 }
 
 const about = () => ({ versions: trials.versions(), data: DATA, workers: trials.stats.workers(), jobs: jobsFor() });

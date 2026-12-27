@@ -6,5 +6,13 @@
   "Baz",
   "Zeit"
  ],
+ "words": {
+  "en": {
+   "refused": "- No column looks like the order number (the headers are <img src=x onerror=alert(1)>Zorp, Quux<script>alert(2)</script>, Baz, Zeit).\n- No column looks like the product code (the headers are <img src=x onerror=alert(1)>Zorp, Quux<script>alert(2)</script>, Baz, Zeit)."
+  },
+  "ko": {
+   "refused": "- 주문 번호처럼 보이는 열이 없습니다(머리글: <img src=x onerror=alert(1)>Zorp, Quux<script>alert(2)</script>, Baz, Zeit).\n- 상품 코드처럼 보이는 열이 없습니다(머리글: <img src=x onerror=alert(1)>Zorp, Quux<script>alert(2)</script>, Baz, Zeit)."
+  }
+ },
  "source": "node lab/cli.js people src/ask/examples/columns.csv"
 }

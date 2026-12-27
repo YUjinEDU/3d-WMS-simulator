@@ -1,5 +1,5 @@
 {
-  "id": "people-20261226235912-0c784",
+  "id": "people-20261227013052-5ad83",
   "answer": "3 pickers are enough: the last order is packed at 12:20 (12:13 to 12:29 over 3 tries). A fourth picker would save 7 min, which is little (under 14 min).",
   "limit": "49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers finish no earlier.",
   "table": {
@@ -94,7 +94,7 @@
     "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
     "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.",
     "Pickers start with the first pick trip, at 07:37; give start (e.g. 08:00) if your shift begins later.",
-    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
+    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec (e.g. 4.3) for whole cases or bulky goods).",
     "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.",
     "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
     "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
@@ -579,6 +579,13 @@
             "args": [
               457
             ]
+          },
+          {
+            "$w": "how",
+            "args": [
+              "start",
+              "08:00"
+            ]
           }
         ]
       },
@@ -586,14 +593,27 @@
         "$w": "units",
         "args": [
           0.9,
-          false
+          false,
+          {
+            "$w": "how",
+            "args": [
+              "unitSec",
+              4.3
+            ]
+          }
         ]
       },
       {
         "$w": "space",
         "args": [
           null,
-          1
+          1,
+          {
+            "$w": "how",
+            "args": [
+              "itemSize hand"
+            ]
+          }
         ]
       },
       {
@@ -727,5 +747,11 @@
   "reading": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".",
   "reused": 0,
   "ran": 14,
-  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\n3 pickers are enough: the last order is packed at 12:20 (12:13 to 12:29 over 3 tries). A fourth picker would save 7 min, which is little (under 14 min).\n\n49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers finish no earlier.\n\nPickers  Last pick  Last order packed  Range over tries  Saved by the last picker  Waiting in aisles  Tries\n1        18:49      18:51              –                 –                         0 %                1 (finding the way)\n2        13:57      14:00              13:26 to 14:58    –                         2 %                3 ok\n3        12:16      12:20              12:13 to 12:29    99 min                    5 %                3 ok\n4        12:06      12:14              12:13 to 12:15    7 min                     8 %                3 ok\n5        12:05      12:12              –                 –                         12 %               1 (finding the way)\n6        12:03      12:10              –                 –                         16 %               1 (finding the way)\n7        11:56      12:06              –                 –                         19 %               1 (finding the way)\n8        11:58      12:06              –                 –                         24 %               1 (finding the way)\nTimes are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.\n\nAssumed:\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- Pickers start with the first pick trip, at 07:37; give start (e.g. 08:00) if your shift begins later.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).\n- Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- 4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.\n- Every order of the file is packed on every try; the finish is the last one.\n- Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.\n- \"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.\n- Crew sizes that clearly could not be the answer were not simulated.\n"
+  "text": "Your file was read as: order number = \"order_id\", product = \"sku\", size = \"size\", quantity = \"qty\", time = \"order_time\".\n\n3 pickers are enough: the last order is packed at 12:20 (12:13 to 12:29 over 3 tries). A fourth picker would save 7 min, which is little (under 14 min).\n\n49 orders come in together at 11:30, and the last of them waits 35 min for a free picker. Even 8 pickers finish no earlier.\n\nPickers  Last pick  Last order packed  Range over tries  Saved by the last picker  Waiting in aisles  Tries\n1        18:49      18:51              –                 –                         0 %                1 (finding the way)\n2        13:57      14:00              13:26 to 14:58    –                         2 %                3 ok\n3        12:16      12:20              12:13 to 12:29    99 min                    5 %                3 ok\n4        12:06      12:14              12:13 to 12:15    7 min                     8 %                3 ok\n5        12:05      12:12              –                 –                         12 %               1 (finding the way)\n6        12:03      12:10              –                 –                         16 %               1 (finding the way)\n7        11:56      12:06              –                 –                         19 %               1 (finding the way)\n8        11:58      12:06              –                 –                         24 %               1 (finding the way)\nTimes are clock times, the mean over tries. A crew with 1 try was only used to find the way; time saved is shown between crews tried on every try. \"Finished\" means the last order is packed, ready to ship: an order picked but still waiting at packing is not done for your customer.\n\nAssumed:\n- Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.\n- The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.\n- Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:37.\n- Pickers start with the first pick trip, at 07:37; give start (e.g. 08:00) if your shift begins later.\n- A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec (e.g. 4.3) for whole cases or bulky goods).\n- Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.\n- A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.\n- 4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.\n- Every order of the file is packed on every try; the finish is the last one.\n- Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.\n- \"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.\n- Crew sizes that clearly could not be the answer were not simulated.\n",
+  "versions": {
+    "package": "0.0.1",
+    "model": "cc59f1c3aa12997ca4a298f17f249cb082478626be487074e896d19322deb2e5",
+    "data": "a777dc44514669d46b0eea88394d315d6242aae88a2b181e38b4fcf6728bf730",
+    "lab": "f525b8f519b2deae4579e3c95c71332534fa9d7bd7db16e58aeccfffb023d30a"
+  }
 }

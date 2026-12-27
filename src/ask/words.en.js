@@ -34,6 +34,8 @@
 
   assumedHead: "What was assumed",
   notCoveredHead: "What this answer does not cover",
+  moreAssumed: (n) => `${n} more, that change the answer less`,
+  moreNotCovered: (n) => `${n} things, most of them said above`,
   notCovered: [
     "Your own warehouse. The layout is the shoe warehouse of the example; your aisles, shelves and walking distances cannot be entered yet.",
     "Shifts and people arriving late: everyone is there from the first order to the last. Pickers' breaks are in (see what was assumed); packers' breaks are not.",

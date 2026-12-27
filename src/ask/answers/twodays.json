@@ -104,7 +104,7 @@
     "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
     "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
     "Pickers start with the first pick trip, at 07:30; give start (e.g. 08:00) if your shift begins later.",
-    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
+    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec (e.g. 4.3) for whole cases or bulky goods).",
     "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.",
     "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
     "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
@@ -601,6 +601,13 @@
         "args": [
          450
         ]
+       },
+       {
+        "$w": "how",
+        "args": [
+         "start",
+         "08:00"
+        ]
        }
       ]
      },
@@ -608,14 +615,27 @@
       "$w": "units",
       "args": [
        0.9,
-       false
+       false,
+       {
+        "$w": "how",
+        "args": [
+         "unitSec",
+         4.3
+        ]
+       }
       ]
      },
      {
       "$w": "space",
       "args": [
        null,
-       1
+       1,
+       {
+        "$w": "how",
+        "args": [
+         "itemSize hand"
+        ]
+       }
       ]
      },
      {
@@ -793,7 +813,7 @@
     "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
     "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
     "Pickers start with the first pick trip, at 07:30; give start (e.g. 08:00) if your shift begins later.",
-    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
+    "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec (e.g. 4.3) for whole cases or bulky goods).",
     "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.",
     "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
     "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
@@ -1104,6 +1124,13 @@
         "args": [
          450
         ]
+       },
+       {
+        "$w": "how",
+        "args": [
+         "start",
+         "08:00"
+        ]
        }
       ]
      },
@@ -1111,14 +1138,27 @@
       "$w": "units",
       "args": [
        0.9,
-       false
+       false,
+       {
+        "$w": "how",
+        "args": [
+         "unitSec",
+         4.3
+        ]
+       }
       ]
      },
      {
       "$w": "space",
       "args": [
        null,
-       1
+       1,
+       {
+        "$w": "how",
+        "args": [
+         "itemSize hand"
+        ]
+       }
       ]
      },
      {
@@ -1343,16 +1383,29 @@
       "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
       "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
       "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
-      "Pickers start with the first pick trip, at 07:30; give start (e.g. 08:00) if your shift begins later.",
-      "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
-      "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.",
+      "Pickers start with the first pick trip, at 07:30.",
+      "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces).",
+      "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed.",
       "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
       "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
       "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
       "\"Saves little\" means one more picker brings the finish less than 14 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
       "Crew sizes that clearly could not be the answer were not simulated."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ]
     },
     {
      "title": "Your busiest day, 10 March",
@@ -1412,16 +1465,29 @@
       "Stock: every product you ordered is on its pick shelf in the ordered quantity from the start. Nothing runs out, nothing is refilled or received, and no reach truck drives.",
       "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
       "Orders count from their time in the column \"order_time\"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at 07:30.",
-      "Pickers start with the first pick trip, at 07:30; give start (e.g. 08:00) if your shift begins later.",
-      "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods).",
-      "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand.",
+      "Pickers start with the first pick trip, at 07:30.",
+      "A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds 0.9 s (measured on a real pick log for loose pieces).",
+      "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed.",
       "A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full (27 pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.",
       "4 packers, there from the start to the end. Pickers rest 15 min about every 2 hours, in a quiet moment when there is one. Packers work without breaks.",
       "Each crew size is tried 3 times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.",
       "\"Saves little\" means one more picker brings the finish less than 15 min earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.",
       "Crew sizes that clearly could not be the answer were not simulated."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ]
     }
    ]
   },
@@ -1450,34 +1516,34 @@
         "18:01",
         "–",
         "–",
-        "8 %",
+        "8%",
         "1 (길 찾기용)"
        ],
        [
         "2",
         "13:38",
         "13:42",
-        "13:40 to 13:44",
+        "13:40~13:44",
         "–",
-        "10 %",
+        "10%",
         "3번 정상"
        ],
        [
         "3",
         "12:10",
         "12:14",
-        "12:12 to 12:16",
+        "12:12~12:16",
         "88분",
-        "12 %",
+        "12%",
         "3번 정상"
        ],
        [
         "4",
         "12:09",
         "12:13",
-        "12:11 to 12:15",
+        "12:11~12:15",
         "1분",
-        "14 %",
+        "14%",
         "3번 정상"
        ],
        [
@@ -1486,7 +1552,7 @@
         "12:10",
         "–",
         "–",
-        "16 %",
+        "16%",
         "1 (길 찾기용)"
        ],
        [
@@ -1495,7 +1561,7 @@
         "12:09",
         "–",
         "–",
-        "18 %",
+        "18%",
         "1 (길 찾기용)"
        ],
        [
@@ -1504,7 +1570,7 @@
         "12:08",
         "–",
         "–",
-        "20 %",
+        "20%",
         "1 (길 찾기용)"
        ],
        [
@@ -1513,7 +1579,7 @@
         "12:07",
         "–",
         "–",
-        "22 %",
+        "22%",
         "1 (길 찾기용)"
        ]
       ]
@@ -1522,16 +1588,29 @@
       "재고: 주문한 상품은 모두 처음부터 주문 수량만큼 피킹 선반에 있습니다. 떨어지지도, 다시 채우지도, 입고하지도 않고, 리치 트럭도 다니지 않습니다.",
       "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 자기 창고 배치는 아직 넣을 수 없습니다. 정확한 시각보다 인원끼리의 차이를 보세요.",
       "주문은 \"order_time\" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 07:30에 나갑니다.",
-      "피커는 첫 피킹 이동과 함께 07:30에 시작합니다. 근무가 더 늦게 시작하면 시작 시각(예: 08:00)을 주세요.",
-      "행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 0.9초가 더해집니다(실제 피킹 기록에서 낱개로 잰 값. 박스째나 큰 상품이면 unitSec을 주세요, 예: 4.3).",
-      "상품 하나는 카트에서 신발 상자 하나만큼의 자리를 차지합니다(33 x 20 x 12 cm). 상품이 작으면 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다: itemSize hand를 주세요.",
+      "피커는 첫 피킹 이동과 함께 07:30에 시작합니다.",
+      "행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 0.9초가 더해집니다(실제 피킹 기록에서 낱개로 잰 값).",
+      "상품 하나는 카트에서 신발 상자 하나만큼의 자리를 차지합니다(33 x 20 x 12 cm). 상품이 작으면 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다.",
       "피킹 이동 한 번은 주문이 24개 또는 30분 동안 들어오거나, 카트가 차면(신발 상자 자리 27개에 27개, 주문 8건) 그중 먼저 오는 때에 끝납니다: 피커는 카트가 다 찰 때까지 기다리지 않고, 더 큰 주문은 여러 번에 나눠 나갑니다.",
       "포장 인원 4명, 처음부터 끝까지 있습니다. 피커는 약 2시간마다 15분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.",
       "인원마다 운을 바꿔(걷는 속도, 끼어드는 일) 3번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.",
       "\"효과가 작다\"는 한 명을 더 두어도 완료가 14분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
       "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ]
     },
     {
      "title": "가장 바쁜 날, 3월 10일",
@@ -1553,27 +1632,27 @@
         "5",
         "15:07",
         "15:11",
-        "15:08 to 15:14",
+        "15:08~15:14",
         "–",
-        "18 %",
+        "18%",
         "3번 정상"
        ],
        [
         "6",
         "14:16",
         "14:20",
-        "14:17 to 14:23",
+        "14:17~14:23",
         "51분",
-        "20 %",
+        "20%",
         "3번 정상"
        ],
        [
         "7",
         "14:15",
         "14:19",
-        "14:16 to 14:22",
+        "14:16~14:22",
         "1분",
-        "22 %",
+        "22%",
         "3번 정상"
        ],
        [
@@ -1582,7 +1661,7 @@
         "14:15",
         "–",
         "–",
-        "24 %",
+        "24%",
         "1 (길 찾기용)"
        ]
       ]
@@ -1591,16 +1670,29 @@
       "재고: 주문한 상품은 모두 처음부터 주문 수량만큼 피킹 선반에 있습니다. 떨어지지도, 다시 채우지도, 입고하지도 않고, 리치 트럭도 다니지 않습니다.",
       "창고는 여러분의 창고가 아니라 공개 데이터셋의 신발 창고입니다(통로 세 개, 폭 1.47 m 통로, 가운데 포장). 자기 창고 배치는 아직 넣을 수 없습니다. 정확한 시각보다 인원끼리의 차이를 보세요.",
       "주문은 \"order_time\" 열의 시각부터 셉니다. 주문이 들어오고 피커가 비어 있으면 피킹할 수 있습니다. 첫 피킹 이동은 07:30에 나갑니다.",
-      "피커는 첫 피킹 이동과 함께 07:30에 시작합니다. 근무가 더 늦게 시작하면 시작 시각(예: 08:00)을 주세요.",
-      "행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 0.9초가 더해집니다(실제 피킹 기록에서 낱개로 잰 값. 박스째나 큰 상품이면 unitSec을 주세요, 예: 4.3).",
-      "상품 하나는 카트에서 신발 상자 하나만큼의 자리를 차지합니다(33 x 20 x 12 cm). 상품이 작으면 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다: itemSize hand를 주세요.",
+      "피커는 첫 피킹 이동과 함께 07:30에 시작합니다.",
+      "행 하나는 그 선반에 한 번 가는 것입니다: 걸어가기, 찾기, 스캔, 확인은 한 번만 세고, 그 행의 수량이 하나 늘 때마다 0.9초가 더해집니다(실제 피킹 기록에서 낱개로 잰 값).",
+      "상품 하나는 카트에서 신발 상자 하나만큼의 자리를 차지합니다(33 x 20 x 12 cm). 상품이 작으면 한 번에 더 많이 담기므로 필요한 인원이 줄어듭니다.",
       "피킹 이동 한 번은 주문이 24개 또는 30분 동안 들어오거나, 카트가 차면(신발 상자 자리 27개에 27개, 주문 8건) 그중 먼저 오는 때에 끝납니다: 피커는 카트가 다 찰 때까지 기다리지 않고, 더 큰 주문은 여러 번에 나눠 나갑니다.",
       "포장 인원 4명, 처음부터 끝까지 있습니다. 피커는 약 2시간마다 15분 쉬며, 한가한 때가 있으면 그때 쉽니다. 포장 인원은 쉬지 않고 일합니다.",
       "인원마다 운을 바꿔(걷는 속도, 끼어드는 일) 3번씩 시도합니다. 마감은 모든 시도에서 지킬 때만 지킨다고 봅니다.",
       "\"효과가 작다\"는 한 명을 더 두어도 완료가 15분보다 덜 앞당겨진다는 뜻입니다: 5분, 또는 피커 시작부터 완료까지 시간의 5%가 더 크면 그것, 다만 15분을 넘지 않습니다.",
       "답이 될 수 없는 것이 분명한 인원은 시뮬레이션하지 않았습니다."
      ],
-     "problems": []
+     "problems": [],
+     "open": [
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ]
     }
    ]
   }

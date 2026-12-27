@@ -16,6 +16,12 @@ const EN = require("../src/ask/words.en.js"), KO = require("../src/ask/words.ko.
 const Content = require("../src/ask/content.js"), View = require("../src/ask/view.js"), makeStandIn = require("../src/ask/standin.js");
 const crewWords = require("../lab/lib/crewWords");
 const answers = require("../src/ask/make/answers.js");
+const { wordsOf: answerWords, whyWordsOf } = require("../lab/lib/answerWords");
+// Settings a visitor of the page cannot type (the command line names them; the page must not), and an English sentence
+// (five English words in a row) where the page is Korean.
+const SETTING = /\b(unitSec|itemSize|skuMapping|perShoeBox|dateOrder|linesPerWave)\b|by-demand|give (start|day)\b|columns \{|"qty":/;
+const ENGLISH = /[A-Za-z]{2,}(?:[ ,;:'-]+[A-Za-z]{2,}){4,}/;
+const texts = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(texts) : x && typeof x === "object" ? Object.values(x).flatMap(texts) : []);
 let checks = 0;
 const EXAMPLE_HEAD = "3 pickers are enough: the last order is packed at 12:20 (12:13 to 12:29 over 3 tries)."; // the saved example's first sentence (answers/cli/example.json)
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
@@ -41,15 +47,36 @@ const HOSTILE = ['<img src=x onerror=alert(1)>', '<script>alert(3)</script>', '<
   for (const [name, text] of Object.entries(files)) ok(read(path.join("answers", name)).replace(/\r\n/g, "\n") === text, `src/ask/answers/${name} is not what src/ask/make/answers.js writes; run it`);
   for (const name of ["example", "late"]) {
     const cli = JSON.parse(read(`answers/cli/${name}.json`)), saved = JSON.parse(files[name + ".json"]);
-    for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(saved.words.en[k], cli[k], `${name}: words.en.${k} differs from the command line's`), checks++;
+    // worded again from its data it is the command line's; the page's words are the same but for the settings to type
+    for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(answerWords(cli, "en")[k], cli[k], `${name}: ${k} worded again differs from the command line's`), checks++;
+    for (const k of ["answer", "limit", "table", "problems"]) assert.deepEqual(saved.words.en[k], cli[k], `${name}: words.en.${k} differs from the command line's`), checks++;
+    ok(saved.words.en.assumptions.length === cli.assumptions.length && cli.assumptions.some((a) => SETTING.test(a)), `${name}: the command line names its settings, the page has the same sentences`);
+    ok(saved.words.en.open.filter(Boolean).length >= 3 && saved.words.en.open.filter(Boolean).length < cli.assumptions.length / 2, `${name}: few assumptions open (${saved.words.en.open.filter(Boolean).length} of ${cli.assumptions.length})`);
+    const opened = saved.words.en.assumptions.filter((_, i) => saved.words.en.open[i]).join(" ");
+    ok(/The warehouse is not yours/.test(opened) && /packers/.test(opened) && /Pickers start|Orders count from their time/.test(opened), `${name}: open are the warehouse, the packers and the start: ${opened.slice(0, 200)}`);
     ok(/[가-힣]/.test(saved.words.ko.answer) && !/undefined|NaN/.test(JSON.stringify(saved.words.ko)), `${name}: Korean words missing or broken`);
   }
   // The file of several days: its English, worded again from its data, is the command line's, day by day.
   {
     const cli = JSON.parse(read("answers/cli/week.json")), saved = JSON.parse(files["week.json"]);
     ok(saved.words.en.answer === cli.answer && saved.words.en.parts.length === 2, "week: the headline over the days is the command line's");
-    cli.parts.forEach((p, i) => { for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(saved.words.en.parts[i][k], p[k], `week ${p.role}: words.en.${k} differs from the command line's`), checks++; });
+    cli.parts.forEach((p, i) => { for (const k of ["answer", "limit", "table", "assumptions", "problems"]) assert.deepEqual(answerWords(cli, "en").parts[i][k], p[k], `week ${p.role}: ${k} worded again differs from the command line's`), checks++; });
+    cli.parts.forEach((p, i) => { for (const k of ["answer", "limit", "table", "problems"]) assert.deepEqual(saved.words.en.parts[i][k], p[k], `week ${p.role}: words.en.${k} differs from the command line's`), checks++; });
     ok(/[가-힣]/.test(saved.words.ko.answer) && saved.words.ko.parts.every((p) => /[가-힣]/.test(p.title) && /[가-힣]/.test(p.answer)), "week: Korean headline, titles and answers");
+  }
+  // The why answer: worded again in English it is the command line's; the page has it in Korean too.
+  {
+    const cli = JSON.parse(read("answers/cli/why.json")), again = whyWordsOf(cli, "en"), saved = JSON.parse(files["why.json"]);
+    for (const k of ["answer", "causes", "table", "assumptions", "problems"]) assert.deepEqual(again[k], cli[k], `why: ${k} worded again differs from the command line's`), checks++;
+    ok(/[가-힣]/.test(saved.words.ko.answer) && /[가-힣]/.test(saved.words.ko.causes) && saved.words.ko.table.columns.every((c) => /[가-힣]/.test(c)), "why: Korean answer, causes and table");
+  }
+  // No saved answer shows a setting to type, and the Korean words hold no English sentence.
+  for (const [name, text] of Object.entries(files)) {
+    const a = JSON.parse(text);
+    if (!a.words) continue;
+    for (const lang of ["en", "ko"]) { const bad = texts(a.words[lang]).find((s) => SETTING.test(s)); ok(!bad, `${name} ${lang}: the page names a setting: ${bad}`); }
+    const english = texts(a.words.ko).find((s) => ENGLISH.test(s.replace(/"[^"]*"/g, "")));
+    ok(!english, `${name} ko: an English sentence: ${english}`);
   }
   // Each synthetic state ends where the engine's own search ends (crew.js nextTrials gives nothing more).
   const { nextTrials } = require("../lab/lib/crew");
@@ -119,8 +146,22 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(JSON.stringify(week.parts[0].chart.axis) === JSON.stringify(week.parts[1].chart.axis), "week: the two charts share one scale");
   ok(week.parts[0].title === "A normal day, 10 January" && week.parts[1].title === "Your busiest day, 12 January", `week: day titles (${week.parts.map((p) => p.title)})`);
   const said = wk.parts.reduce((n, p) => n + p.assumptions.length, 0);
-  ok(new Set(week.assumed).size === week.assumed.length && week.assumed.length < said, `week: what is assumed is said once (${week.assumed.length} of ${said})`);
-  ok(week.assumed.filter((a) => /^(A normal day|Your busiest day), /.test(a)).length >= 2 && !week.assumed.some((a) => /the day you chose/.test(a)), "week: what differs by day is said under the day's title, and no day is called chosen");
+  const weekAll = [...week.assumed.open, ...week.assumed.more];
+  ok(new Set(weekAll).size === weekAll.length && weekAll.length < said, `week: what is assumed is said once (${weekAll.length} of ${said})`);
+  ok(weekAll.filter((a) => /^(A normal day|Your busiest day), /.test(a)).length >= 2 && !weekAll.some((a) => /the day you chose/.test(a)), "week: what differs by day is said under the day's title, and no day is called chosen");
+  ok(week.assumed.open.some((a) => /^A normal day, 10 January: (Pickers start|Orders count)/.test(a)) && week.assumed.open.some((a) => /^The warehouse is not yours/.test(a)) && week.assumed.open.length <= 6, `week: open are the warehouse, the packers and each day's start (${week.assumed.open.length})`);
+  // What few people read is behind one line that says how many; the decision's own assumptions stay open.
+  for (const W of [EN, KO]) {
+    const m = models[`${W.lang}:example`];
+    ok(m.assumed.open.length >= 3 && m.assumed.open.length <= 5 && m.assumed.more.length >= 6 && m.assumed.moreText === W.moreAssumed(m.assumed.more.length), `${W.lang} example: ${m.assumed.open.length} assumptions open, ${m.assumed.more.length} behind "${m.assumed.moreText}"`);
+    ok(m.notCovered.open.length === 0 && m.notCovered.more.length === W.notCovered.length && m.notCovered.moreText === W.moreNotCovered(W.notCovered.length), `${W.lang}: what is not covered, behind one line`);
+  }
+  ok(models["en:example"].assumed.open[0].startsWith("The warehouse is not yours") && models["ko:example"].assumed.open.every((a) => /[가-힣]/.test(a)), "the open assumptions: the warehouse first; Korean in Korean");
+  // The notes of the reader: each example of noteWords.js is known and said in Korean, and the page's English names no setting.
+  for (const n of require("../lab/lib/noteWords").NOTES) {
+    const { pageNote } = require("../lab/lib/noteWords");
+    ok(n.re.test(n.ex) && /[가-힣]/.test(pageNote(n.ex, "ko")) && !/undefined/.test(pageNote(n.ex, "ko")) && !SETTING.test(pageNote(n.ex, "en")), `noteWords: ${n.ex}`);
+  }
   ok(week.tables.length === 2 && week.tables[0].caption === EN.tableFor("A normal day, 10 January"), "week: a table for each day");
   ok(week.days.options[0].value === "" && week.days.options[0].selected && week.days.options.length === 6, "week: the select offers both days (chosen) and each of the five");
   ok(models["ko:week"].headline.startsWith("평소 하루(1월 10일") && models["ko:week"].parts[0].title === "평소 하루, 1월 10일", `ko week: ${models["ko:week"].headline}`);
@@ -145,8 +186,9 @@ const WHY = JSON.parse(read("answers/why.json"));
 for (const W of [EN, KO]) {
   const m = Content.whyOf(WHY, W);
   for (const s of strings(m)) ok(!/undefined|NaN|\[object /.test(s), `${W.lang} why: broken text "${s.slice(0, 100)}"`);
-  ok(m.headline === "Waiting for a free picker." && m.table.rows.length >= 2 && m.head === W.whyHead(2), `${W.lang} why: cause first, stages as a table`);
-  ok(W.lang === "en" ? m.notice === null : m.notice === KO.englishOnly, `${W.lang} why: says when it is English only`);
+  ok(m.headline === (W.lang === "en" ? "Waiting for a free picker." : "빈 피커를 기다림.") && m.table.rows.length >= 2 && m.head === W.whyHead(2), `${W.lang} why: cause first, stages as a table (${m.headline})`);
+  ok(m.notice === null && m.lang === W.lang, `${W.lang} why: in the page's language`);
+  if (W.lang === "ko") ok(![m.headline, m.rest, m.causes, ...m.table.rows.flat(), m.table.note, ...m.assumed.items].some((s) => s && ENGLISH.test(s.replace(/"[^"]*"/g, ""))), "ko why: no English sentence");
 }
 // Coming later: the third answer the owner chose (2026-12-27, docs/design/two-rooms.md), the two rooms, in both languages.
 ok(EN.coming.length === 1 && EN.coming[0].q === "What if I move my shelves?" && /room/.test(EN.coming[0].a) && /not built/.test(EN.coming[0].a), "coming later: what if I move my shelves (two rooms), not built");

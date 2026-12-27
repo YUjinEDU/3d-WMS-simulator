@@ -28,5 +28,13 @@
    }
   }
  ],
+ "words": {
+  "en": {
+   "refused": "- Is the order number in \"transaction\" or \"basket\"?"
+  },
+  "ko": {
+   "refused": "- 주문 번호가 \"transaction\", \"basket\" 중 어디에 있나요?"
+  }
+ },
  "synthetic": "a file whose transaction and basket columns could both be the order number"
 }

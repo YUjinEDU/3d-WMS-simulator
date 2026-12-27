@@ -76,13 +76,16 @@ const EN = {
   assumedHead: "Assumed:",
   layout: "The warehouse is not yours: it is the footwear warehouse of a public dataset (three corridors, 1.47 m aisles, packing in the middle). Your own layout cannot be entered yet. Read the differences between crew sizes, not the exact times.",
   encoding: (name) => name === "UTF-16" ? "The file is UTF-16 text, as its first bytes say; it was read as such." : `The file is not UTF-8; it was read as ${name}, the encoding that gives known column names.`,
-  units: (sec, given) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : "measured on a real pick log for loose pieces; give unitSec, e.g. 4.3, for whole cases or bulky goods"}).`,
+  // how: the way to set something, as each side says it (a token of how() below, question.js); the answer page has no such
+  // fields and words it as "" (answerWords.js), so the hint is left out there.
+  how: (option, example) => `give ${option}${example === undefined ? "" : ` (e.g. ${example})`}`,
+  units: (sec, given, how) => `A row is one visit to its shelf: walking there, searching, scanning and confirming count once, and each further unit of the row adds ${sec} s (${given ? "your setting" : `measured on a real pick log for loose pieces${how ? `; ${how} for whole cases or bulky goods` : ""}`}).`,
   timesFrom: (col, first) => `Orders count from their time in the column "${col}"; an order can be picked once it has arrived and a picker is free. The first pick trip goes out at ${first}.`,
   startClamp: (start, n) => `Pickers start at ${start}; ${n} order rows placed earlier are waiting for them then.`,
-  noStart: (first) => `Pickers start with the first pick trip, at ${first}; give start (e.g. 08:00) if your shift begins later.`,
+  noStart: (first, how) => `Pickers start with the first pick trip, at ${first}${how ? `; ${how} if your shift begins later` : ""}.`,
   noTimes: (start) => `The file has no order times: all orders are there at the start${start ? ` (${start})` : ""} and go to pickers as they become free.`,
   waves: (lines, min, perBox = 1) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, or when the trolley is full (${Math.floor(27 * perBox)} pieces in 27 shoe-box places, 8 orders), whichever is first: a picker does not wait for a full trolley, and a larger order goes out over several trips.`,
-  space: (size, perBox) => size === null ? "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand."
+  space: (size, perBox, how) => size === null ? `Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm). If your items are small, a trip takes more of them and fewer people are needed${how ? `: ${how}` : ""}.`
     : size === "shoebox" ? "Each piece takes the space of a shoe box on the trolley (33 x 20 x 12 cm), as you said."
     : size === "hand" ? `Items fit in a hand: ${perBox} go where one shoe box (33 x 20 x 12 cm) goes on the trolley. That number is a guess (4 to 10 is as likely), not measured.`
     : "Items are bigger than a shoe box: each takes two shoe-box places on the trolley (a guess, not measured).",
@@ -91,9 +94,9 @@ const EN = {
   staff: (n, minutes, hours) => `${n} packers, there from the start to the end. Pickers rest ${minutes} min about every ${hours} hours, in a quiet moment when there is one. Packers work without breaks.`,
   shortSeen: (pct) => `${pct} % of picks still found no stock (SKUs without a pick place); they count as done, so the finish is that much early.`,
   triesNote: (n) => `Each crew size is tried ${n} times with different luck (walking pace, interruptions); a deadline holds only if it holds on every try.`,
-  day: (used, by, list) => `The file has orders on ${list.length} days (${list.length > 8 ? `${list[0].day} to ${list.at(-1).day}` : list.map((d) => `${d.day}: ${d.lines} pairs`).join(", ")}); this answer is for ${used}, ` + ({
-    busiest: "the busiest; give day for another", normal: "a normal day, the middle one by units; give day for another",
-    largest: "the busiest day this tool can simulate (a busier one has more than it takes); give day for another" }[by] ?? "the day you chose") + ".",
+  day: (used, by, list, how) => `The file has orders on ${list.length} days (${list.length > 8 ? `${list[0].day} to ${list.at(-1).day}` : list.map((d) => `${d.day}: ${d.lines} pairs`).join(", ")}); this answer is for ${used}, ` + ({
+    busiest: "the busiest", normal: "a normal day, the middle one by units",
+    largest: "the busiest day this tool can simulate (a busier one has more than it takes)" }[by] ?? "the day you chose") + (by in { busiest: 1, normal: 1, largest: 1 } && how ? `; ${how} for another` : "") + ".",
   ruleLittle: (little, given) => given ? `"Saves little" means one more picker brings the finish less than ${little} earlier (your setting).` : `"Saves little" means one more picker brings the finish less than ${little} earlier: 5 min, or 5 % of the time from the pickers' start to the finish if that is more, but never more than 15 min.`,
   stoppedEarly: "Crew sizes that clearly could not be the answer were not simulated.",
 };

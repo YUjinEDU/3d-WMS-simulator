@@ -868,6 +868,13 @@ test("crewWords: the Korean table (crewWords.ko.js) has exactly the English keys
   const EN = require("../lib/crewWords").LANGS.en, KO = require("../lib/crewWords.ko");
   assert.deepEqual(Object.keys(KO).sort(), Object.keys(EN).sort(), "the Korean crew table must have exactly the keys of crewWords.js");
   for (const k of Object.keys(EN)) assert.ok(typeof KO[k] === typeof EN[k] && (typeof EN[k] !== "function" || KO[k].length === EN[k].length), `crew word ${k}: differs in type or arguments`);
+  // the why answer's table (whyWords.ko.js) the same way, its groups of words included
+  const WEN = require("../lib/whyWords").LANGS.en, WKO = require("../lib/whyWords.ko");
+  assert.deepEqual(Object.keys(WKO).sort(), Object.keys(WEN).sort(), "the Korean why table must have exactly the keys of whyWords.js");
+  for (const k of Object.keys(WEN)) {
+    assert.ok(typeof WKO[k] === typeof WEN[k] && (typeof WEN[k] !== "function" || WKO[k].length === WEN[k].length), `why word ${k}: differs in type or arguments`);
+    if (WEN[k] && typeof WEN[k] === "object" && !Array.isArray(WEN[k])) assert.deepEqual(Object.keys(WKO[k]).sort(), Object.keys(WEN[k]).sort(), `why words ${k}: other keys`);
+  }
 });
 // model(pickers, packers, seed) -> { pickedAt, packedAt, waitingAtLastArrival, lastArrival }; the planner asks, the model answers.
 function ask(question, model) {
@@ -1034,7 +1041,7 @@ test("people: the size of an item sets the trolley's space, and without it the a
   assert.deepEqual([itemSpace({}), itemSpace({ itemSize: "hand" }), itemSpace({ itemSize: "bigger" }), itemSpace({ itemSize: "hand", linesPerWave: 50 })].map((x) => [x.unitsPerBox, x.linesPerWave]),
     [[1, 24], [6, 144], [0.5, 12], [6, 50]]);
   const { decision } = ask(Q(), byPickers), ctx = { origin: null, deadline: null, lastArrival: 0, seeds: 3, hi: 8, hours: 8, packers: 4, start: null, clamped: 0, linesPerWave: 24, waveWindowMin: 30 };
-  const said = (e) => render(decision, { ...ctx, file: (w) => [w.space(e.itemSize ?? null, e.unitsPerBox ?? 1), w.waves(e.linesPerWave ?? 24, 30, e.unitsPerBox ?? 1)] }).assumptions.join("\n"); // the file's sentences come from question.js
+  const said = (e) => render(decision, { ...ctx, file: (w) => [w.space(e.itemSize ?? null, e.unitsPerBox ?? 1, w.how("itemSize hand")), w.waves(e.linesPerWave ?? 24, 30, e.unitsPerBox ?? 1)] }).assumptions.join("\n"); // the file's sentences come from question.js
   assert.match(said({}), /Each piece takes the space of a shoe box on the trolley \(33 x 20 x 12 cm\)\. If your items are small, a trip takes more of them and fewer people are needed: give itemSize hand\./);
   assert.match(said({}), /A pick trip ends when 24 units or 30 min of orders have come in, or when the trolley is full \(27 pieces in 27 shoe-box places, 8 orders\), whichever is first/);
   const hand = said({ itemSize: "hand", unitsPerBox: 6, linesPerWave: 144 });

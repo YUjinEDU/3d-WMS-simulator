@@ -17,6 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
+const { wordsOf: answerWords } = require("../lab/lib/answerWords");
 
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
@@ -212,11 +213,14 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
   else {
     const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));
     bad.push(...differences(pick(want), pick(got)));
-    // words.en, worded again from the answer's data (lab/lib/answerWords.js), is the answer's own sentences; words.ko the same shape, all sentences.
-    const five = (o) => JSON.stringify({ answer: o.answer, limit: o.limit, table: o.table, assumptions: o.assumptions, problems: o.problems });
-    const enOk = got.parts ? got.words.en.answer === got.answer && got.parts.every((p, i) => (p.decision ? five(got.words.en.parts[i]) === five(p) : got.words.en.parts[i].answer === p.answer))
-      : five(got.words.en) === five(got);
-    if (!enOk) bad.push("words.en is not the answer's sentences");
+    // Worded again from the answer's data (lab/lib/answerWords.js) it is the answer's own sentences; words.en, the page's, the
+    // same but for the settings to type (the assumptions); words.ko the same shape, all sentences.
+    const five = (o, all = true) => JSON.stringify({ answer: o.answer, limit: o.limit, table: o.table, assumptions: all ? o.assumptions : o.assumptions.length, problems: o.problems });
+    const same = (w, all) => (got.parts ? w.answer === got.answer && got.parts.every((p, i) => (p.decision ? five(w.parts[i], all) === five(p, all) : w.parts[i].answer === p.answer)) : five(w, all) === five(got, all));
+    if (!same(answerWords(got, "en"), true)) bad.push("worded again, the answer is not its own sentences");
+    if (!same(got.words.en, false)) bad.push("words.en is not the answer's sentences");
+    const setting = JSON.stringify(got.words).match(/\b(unitSec|itemSize|skuMapping|perShoeBox)\b|by-demand|give (start|day)\b/);
+    if (setting) bad.push(`the page's words name a setting: ${setting[0]}`);
     const ko = JSON.stringify(got.words.ko || null);
     if (!got.words.ko || /undefined|NaN|\[object/.test(ko) || (got.parts ? got.words.ko.parts.length !== got.parts.length : !got.words.ko.table)) bad.push(`words.ko is not a whole answer: ${ko.slice(0, 200)}`);
     if (!Array.isArray(got.header) || !got.header.length) bad.push("no header with the answer (the column form needs it)");

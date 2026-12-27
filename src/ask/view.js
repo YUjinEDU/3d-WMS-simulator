@@ -51,6 +51,10 @@
       el("p", { class: "note" }, t.note));
     return t.closed ? el("details", { class: "numbers" }, el("summary", null, t.caption), wrap) : wrap;
   }
+  // A list whose first sentences are open and the rest behind one line that says how many (content.js folded).
+  const foldList = (el, head, f, cls) => (f && (f.open.length || f.more.length) ? el("section", { class: cls }, el("h3", null, head),
+    f.open.length ? el("ul", null, f.open.map((i) => el("li", null, i))) : null,
+    f.more.length ? el("details", { class: "fold" }, el("summary", null, f.moreText), el("ul", null, f.more.map((i) => el("li", null, i)))) : null) : null);
   const list = (el, head, items, cls) => (items && items.length ? el("section", { class: cls }, el("h3", null, head), el("ul", null, items.map((i) => el("li", null, i)))) : null);
 
   /**
@@ -124,7 +128,7 @@
     const el = maker(doc);
     return el("section", { class: "more", "aria-labelledby": "ask-more-head" }, el("h2", { id: "ask-more-head" }, W.moreHead),
       (m.tables || [m.table]).filter(Boolean).map((t) => table(el, t)),
-      (m.assumed || m.notCovered) && el("div", { class: "lists" }, list(el, W.assumedHead, m.assumed, "assumed"), list(el, W.notCoveredHead, m.notCovered, "uncovered")));
+      (m.assumed || m.notCovered) && el("div", { class: "lists" }, foldList(el, W.assumedHead, m.assumed, "assumed"), foldList(el, W.notCoveredHead, m.notCovered, "uncovered")));
   }
 
   /** The why answer (content.js whyOf). */
@@ -133,7 +137,7 @@
     return el("section", { class: "why", "aria-labelledby": "ask-why-head" },
       el("h2", { id: "ask-why-head" }, m.head), el("p", { class: "label" }, m.intro),
       m.notice && el("p", { class: "notice" }, m.notice),
-      el("div", { lang: W.lang === "en" ? null : "en" }, el("p", { class: "headline small" }, m.headline), m.rest && el("p", null, m.rest), m.causes && el("p", null, m.causes),
+      el("div", { lang: m.lang === W.lang ? null : m.lang }, el("p", { class: "headline small" }, m.headline), m.rest && el("p", null, m.rest), m.causes && el("p", null, m.causes),
         m.moment && el("p", { class: "hint" }, m.moment), table(el, m.table), m.problems && list(el, W.problemsHead, m.problems, "problems"),
         el("details", null, el("summary", null, m.assumed.head), el("ul", null, m.assumed.items.map((i) => el("li", null, i))))));
   }
