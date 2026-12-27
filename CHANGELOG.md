@@ -12,6 +12,10 @@ is under Unreleased.
 ### Added
 - Link previews and a 404 page for the public site: title, description and a 1200 x 630 picture (`og.jpg`) for `/` and `/3d/`, a self-contained `404.html`, absolute addresses when `PAGES_BASE_URL` is set;
   `pages.yml` on current actions (`checkout` v7, `setup-node` v7, `configure-pages` v6, `upload-pages-artifact` v5, `deploy-pages` v5). `docs/design/static-site.md`.
+- The answer page (`/ask/` of the built site): drop an order file and read how many pickers are needed and why orders
+  are late, computed in the browser; the file is not uploaded (`docs/design/screen.md`).
+- `node lab/cli.js people <file>` and `node lab/cli.js why <file> --pickers N`: the same answers in a terminal, with every
+  assumption listed (`lab/README.md`, `docs/design/why-late.md`).
 - The page speaks English first, Korean second: `?lang=`, else the choice kept in the browser, else the browser's language, else English; a switch on the home page and in the opened
   warehouse. The words are in `src/core/words/` (`en.js`, `ko.js`, `t(key, values)`); nothing in the engine changed, and the Korean sentences it stores are translated at the screen.
   `docs/glossary.md`, `docs/design/languages.md`, `scripts/test_words.js`.
@@ -26,6 +30,8 @@ is under Unreleased.
 - CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, issue and pull request templates, `.editorconfig`.
 
 ### Changed
+- `README.md` and `README.ko.md` are written for the product goal (`docs/product.md`): the answer, how to try it with your
+  own file, what the answer does not cover. The 3D gallery, controls, movement and study 1 moved to `docs/simulator.md`.
 - Licence: MIT (`LICENSE`); `data/` stays CC BY 4.0 (`NOTICE.md`).
 - The page's stylesheet base is written from what the page needs; no style rule equals one of the upstream project.
 - webpack 5.114, webpack-cli 7, copy-webpack-plugin 14, express 5 (tests only); the build needs no `--openssl-legacy-provider`;

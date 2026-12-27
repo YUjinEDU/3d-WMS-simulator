@@ -12,6 +12,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 
 | Document | Audience | Summary |
 |---|---|---|
+| [`simulator.md`](simulator.md) | Everyone | The 3D simulator: what it shows, how to run and drive it, how pickers move and wait, its limits, study 1 (moved from the front page) |
 | [`start-ko.md`](start-ko.md) | Operators & collaborators (KO) | 설치, 실행, 기본 관찰 흐름을 빠르게 익히는 한국어 시작 안내 |
 | [`field-ko.md`](field-ko.md) | Operators (KO) | 현장 동작 모드(자율 이동 · 실물 PDA · 상단 랙 인출 · 3D 운영실) 빠른 안내 |
 | [`handoff.md`](handoff.md) | New developers (KO) | 프로젝트 구조, 실행·테스트 방법, 연구 규칙, 인수인계 안내 |
@@ -49,6 +50,8 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | [`data/model-check.md`](data/model-check.md) | The model against a real pick log (warehouse-science.com Data set 3): one person's pace agrees with 8 pickers; in that warehouse crowding cost two to three times less than in the model and entering an occupied aisle cost nothing (aisle width unknown) · 실제 피킹 로그와의 대조 결과 |
 | [`data/unit-time.md`](data/unit-time.md) | Time per further unit in two real pick logs: a visit 25–30 s, a further loose piece under 1 s, a further case about 4 s · 수량 1개 추가당 피킹 시간 |
 | [`design/why-late.md`](design/why-late.md) | Why are orders late: each order's stages, a cause tested by running its change on the same seeds, the sample answers, where it and the people answer disagree · 주문 지연 원인 답변 |
+| [`design/two-rooms.md`](design/two-rooms.md) | The third answer, designed and not built: my room beside my room with the shelves moved, on my own orders · 세 번째 답의 설계: 내 창고와 선반을 옮긴 창고를 내 주문으로 비교 |
+| [`design/two-rooms-review.md`](design/two-rooms-review.md) | Outside review of the two rooms design (Codex): a guessed shelf map can reverse the winner, five pairs prove little, count first · 두 창고 비교 설계의 외부 검토 |
 | [`design/unpacked-orders.md`](design/unpacked-orders.md) | Orders picked and never packed: the cause followed on one order, what stock "enough" means, every order packed or named · 포장되지 않은 주문 |
 | [`design/last-orders.md`](design/last-orders.md) | Why the day ends 55 min after the last order: the account minute by minute, the suspects tested one at a time, breakRule "due" · 마지막 주문 이후 |
 | [`design/people-review.md`](design/people-review.md) | Outside review of the people answer (Codex) and what was measured after it: pieces per shoe box, wave size, rest owed and taken · 인원 답변 외부 검토 |
@@ -118,7 +121,7 @@ Every document in `docs/` is indexed below by role and topic. Paths are relative
 | Path | Summary |
 |---|---|
 | [`archive/literature-congestion-routing.md`](archive/literature-congestion-routing.md) | *(Superseded)* 2026-12-14 1차 문헌 조사 초안 — `literature/` 4부작으로 대체됨 |
-| `img/intro/`, `img/movement/`, `img/monitor/` | README 쇼케이스 GIF·스크린샷 및 이동·업무 화면 문서 이미지 |
+| `img/ask/`, `img/intro/`, `img/movement/`, `img/monitor/` | 첫 화면의 답 화면 캡처(`img/ask/`, CI 스크린샷에서 자름), `simulator.md`의 3D GIF·스크린샷, 이동·업무 화면 문서 이미지 |
 | `measurements/` | 기준선 측정 로그(`baseline.jsonl`, `engine.json`, `monitor.jsonl`) |
 
 ### Archived Git Tags (미병합 실험 브랜치 보관)
