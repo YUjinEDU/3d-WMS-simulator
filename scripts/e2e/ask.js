@@ -362,6 +362,20 @@ else (async () => {
       } else console.log("ask page engine: the room's day has no race (one crew only), and the page says nothing of it");
       assert.ok(await ev("!document.querySelector('#ask-race .race:not([data-ready])')"), "the room's race: something half-made in its place");
     }
+    // The changed room: "What if" open, a ready change, its people button asks the same file in it; the label says so, and
+    // the line under the button names both rooms' crews and finishes.
+    await ev("(() => { const t = document.querySelector('#ask-room .rm-whatif'); if (t.getAttribute('aria-expanded') !== 'true') t.click(); return true; })()");
+    await ev("(() => { const b = [...document.querySelectorAll('#ask-room .rm-ready')].find((x) => !x.disabled); if (b) b.click(); return !!b; })()");
+    await waitFor("!document.querySelector('#ask-room .rm-people-then').disabled", 10000);
+    await fresh();
+    await ev("document.querySelector('#ask-room .rm-people-then').click(), true");
+    await waitFor(done, 240000);
+    await waitFor("document.querySelector('#ask-room .rm-both').textContent !== ''", 10000);
+    const both = JSON.parse(await ev("JSON.stringify({ label: document.querySelector('.answer .label').textContent, both: document.querySelector('#ask-room .rm-both').textContent })"));
+    assert.ok(both.label === ROOM_WORDS.roomLabel("small.xlsx") + ROOM_WORDS.changedRoom && /^Your room as it is: .+\. As you would change it: .+\.$/.test(both.both), `the changed room's answer: ${JSON.stringify(both)}`);
+    console.log(`ask page engine: both rooms: ${both.both}`);
+    await ev("document.querySelector('#ask-room .rm-people-then').scrollIntoView({ block: 'center' }), true");
+    await shoot("room-both-en-1440-light");
     // Stop while it runs: another unseen day, stopped after its first trial. The room above was the form's guess, pressed
     // but never changed: not the visitor's, so this file is asked in the example's warehouse and the form guesses again.
     await fresh();

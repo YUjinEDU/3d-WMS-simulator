@@ -454,6 +454,53 @@ test("closing up holds every product kept: as many as places saves nothing, the 
   assert.ok(t5 < t0, `products=closed-up with 500 kept saves less: ${t0} ${t5}`);
 });
 
+test("the packing table at an end: packing=left|right, the table moved alone keeps the products on their shelves, refusals", async () => {
+  const web = path.join(__dirname, "..", "samples", "people", "webshop.csv"), now = "aisles=6 length=7.2 shelves=4";
+  assert.equal(rooms.readRoom(now + " packing=left").room.packing, "left");
+  assert.equal(rooms.readRoom(now + " table=Right").room.packing, "right");
+  assert.equal(rooms.readRoom(now + " packing=middle").room.packing, undefined, "the middle is the room as before");
+  assert.deepEqual(rooms.readRoom({ aisles: 6, length: 7.2, shelves: 4, packing: "left" }).room, rooms.readRoom(now + " packing=left").room, "the object form");
+  const moved = await call("rooms", { file: web, now, then: "packing=left" }, { baseDir: home });
+  assert.match(moved.answer, /^The packing table at the left end of the front wall instead of in the middle, the products staying on their shelves: /);
+  assert.ok(moved.assumptions.some((s) => /packing in front of it, at the left end, level with aisle 1\./.test(s)), moved.assumptions.join("\n"));
+  assert.ok(moved.assumptions.some((s) => /each product keeping its shelf when the table moves/.test(s)));
+  // Kept by place id: the count of the moved room with the same shelves, by hand.
+  const day = rc.prepareDay(rc.dayInputs(readTable(fs.readFileSync(web, "utf8"), { keepBig: true }).items, { start: 480, cutoff: 480 }), moved.data.days[0].day);
+  const a = rc.countRoom(rooms.readRoom(now).room, day, { rule: "scattered", seed: 1 }), pl = rc.placesOf(a.room, a.geometry), list = {};
+  for (const [p, s] of a.slotOf) list[p] = pl.locs[Math.floor(s / a.room.productsPerShelf)].id;
+  const b = rc.countRoom(rooms.readRoom(now + " packing=left").room, day, { rule: "given", list }), c = rc.compareRooms(rooms.readRoom(now).room, rooms.readRoom(now + " packing=left").room, day, { rule: "scattered", seed: 1 });
+  assert.equal(c.changed.walking.metres, b.walking.metres, "the table moved, the products on their shelves");
+  assert.ok(b.walking.metres > a.walking.metres, "further from packing with the products where they were");
+  const placed = await call("rooms", { file: web, now, then: "packing=left products=beside-packing" }, { baseDir: home });
+  assert.match(placed.answer, /^The packing table at the left end of the front wall instead of in the middle, best sellers moved into the aisles beside packing: /);
+  await assert.rejects(call("rooms", { file: web, now, then: "packing=left aisles=7" }, { baseDir: home }), /Move the packing table in one --then and change the shelves in another/);
+  await assert.rejects(call("rooms", { file: web, now: now + " packing=side" }, { baseDir: home }), /packing=side: the packing table stands on the front wall at the left end, in the middle or at the right end.*take the nearer end of the front wall/);
+  // More than half of the trips into one aisle: said.
+  assert.ok(moved.limit.some((s) => /^Aisle \d+ is entered on \d+ % of the trips\. People pass each other freely here/.test(s)), moved.limit.join("\n"));
+  const ko = await call("rooms", { file: web, now, then: "packing=right", lang: "ko" }, { baseDir: home });
+  const kw = require("../lib/roomWords").words("ko");
+  assert.ok(ko.answer.startsWith(kw.change.packing(kw, { from: "middle", to: "right", kept: true })), ko.answer);
+});
+
+test("a room of one aisle, one shelf and one product on it: every sentence in the singular", async () => {
+  // A file of one product over three days (best sellers can be told), in a room of 1 aisle of 2 bays, 1 shelf, 1 product a shelf (4 places).
+  const one = path.join(home, "one-product.csv"), rows = ["Name,Created at,Lineitem quantity,Lineitem sku"];
+  for (let d = 2; d <= 4; d++) for (let k = 0; k < 3; k++) rows.push(`#${d}${k},2026-11-0${d} 1${k}:00:00,1,ONLY-1`);
+  fs.writeFileSync(one, rows.join("\n") + "\n");
+  const NOW1 = "aisles=1 length=2.4 shelves=1 per-shelf=1", wrong = /\b1 (aisles|shelves|bays|products|places|different products)\b|\bone (aisles|shelves|bays|products|places)\b/;
+  const said = [];
+  const read = (r) => said.push(r.answer, ...r.limit, ...r.assumptions, ...(r.table ? [r.table.note, ...r.table.rows.flat()] : []));
+  read(await call("rooms", { file: one, now: NOW1 }, { baseDir: home }));
+  for (const then of ["length=3.6", "per-shelf=2", "packing=left", "aisles=2", "products=scattered"]) read(await call("rooms", { file: one, now: NOW1, then }, { baseDir: home }));
+  // The list's sentences and the changes, with ones.
+  const w = require("../lib/roomWords").words("en");
+  said.push(w.listRoom(w, { aisles: 1, bays: { along: 1, parity: 1 }, shelves: 1 }), w.listRoomSides(w, { bays: { parity: 1 } }), w.error.listAisles(w, { list: 1, room: 2 }),
+    w.error.listFew(w, { placed: 0, ordered: 1 }), w.listPlaced(w, { placed: 1, unplaced: 0 }), w.keptFewer(w, 1, 1), w.change.perShelf(w, { to: 1, from: 2 }),
+    w.fix(w, { key: "aisles", to: 1, places: 4 }, "m"), w.note.bayLength ? w.note.bayLength(w, { bays: 1, bay: 1.2, m: 1.2 }, "m") : "");
+  for (const s of said) assert.ok(typeof s === "string" && !wrong.test(s), s);
+  assert.ok(said.some((s) => /^The room: one aisle of 2\.4 m, 1\.5 m clear between the shelves, 1 shelf with one product on each shelf of 1\.2 m/.test(s)), said.join("\n"));
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     const t = Date.now();

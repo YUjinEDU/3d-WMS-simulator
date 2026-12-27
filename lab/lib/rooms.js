@@ -27,7 +27,9 @@ const RULES = ["beside-packing", "fronts", "scattered"];
 const WHERE = new Set([...RULES, "unknown"]), WHERE_THEN = new Set([...RULES, "closed-up"]);
 const KEYS = { aisles: "aisles", aisle: "aisles", length: "length", aislelength: "length", long: "length", width: "width", aislewidth: "width", wide: "width",
   shelves: "shelves", shelf: "shelves", levels: "shelves", high: "shelves", pershelf: "perShelf", productspershelf: "perShelf", onashelf: "perShelf",
-  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", pace: "pace", linesanhour: "pace", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit" };
+  bay: "bayLength", baylength: "bayLength", carry: "carry", carries: "carry", tote: "carry", pace: "pace", linesanhour: "pace", building: "building", buildingwidth: "buildingWidth", buildingdepth: "buildingDepth", products: "products", stand: "products", unit: "unit", packing: "packing", table: "packing" };
+// Where the packing table stands on the front wall (roomCount PACKING_SIDES), as the page draws the room: packing at the bottom, aisle 1 on the left.
+const PACKING_NAMES = { middle: "middle", centre: "middle", center: "middle", mid: "middle", left: "left", right: "right", frontmiddle: "middle", frontleft: "left", frontright: "right" };
 const RULE_NAMES = { "beside-packing": "beside-packing", besidepacking: "beside-packing", nearest: "beside-packing", sellers: "beside-packing", fronts: "fronts", front: "fronts",
   scattered: "scattered", random: "scattered", unknown: "unknown", "closed-up": "closed-up", closedup: "closed-up" };
 
@@ -104,6 +106,11 @@ function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = 
   if (f.pace !== undefined) v.pace = numberOf("pace", f.pace, PACE[0], PACE[1]);
   // How fast people pick is the same before and after: it is the people's, not the room's.
   if (base && f.pace !== undefined && v.pace !== base.values.pace) throw new RoomError("paceThen", { from: base.values.pace ?? null, to: v.pace });
+  if (f.packing !== undefined) {
+    const p = PACKING_NAMES[String(f.packing).toLowerCase().replace(/[-_\s]/g, "")];
+    if (!p) throw new RoomError("notPacking", { value: String(f.packing) });
+    v.packing = p;
+  }
   if (f.perShelf !== undefined) v.perShelf = wholeOf("perShelf", f.perShelf, rc.LIMITS.productsPerShelf[0], rc.LIMITS.productsPerShelf[1]);
   for (const k of Object.keys(len)) v[k] = len[k].m;
   // bay=: one bay's length, times the bays along an aisle in the shop's list.
@@ -133,7 +140,7 @@ function readRoom(spec, base = null, { defaults = {}, bays: listBays = null } = 
   if (Math.abs(bays * rc.PILOT.bayLen - v.length) > 0.01 && f.length !== undefined) notes.push({ code: "lengthBays", m: v.length, bays, as: bays * rc.PILOT.bayLen });
   if (v.width < rc.LIMITS.aisleWidthM[0] - 1e-9 || v.width > rc.LIMITS.aisleWidthM[1] + 1e-9) throw new RoomError("widthRange", { m: v.width, unit, lo: rc.LIMITS.aisleWidthM[0], hi: rc.LIMITS.aisleWidthM[1] });
   const room = { aisles: v.aisles, aisleLengthM: +(bays * rc.PILOT.bayLen).toFixed(1), aisleWidthM: +v.width.toFixed(3), levels: v.shelves, productsPerShelf: v.perShelf,
-    ...(v.buildingWidth !== undefined && { buildingWidthM: v.buildingWidth, buildingDepthM: v.buildingDepth }) };
+    ...(v.packing !== undefined && v.packing !== "middle" && { packing: v.packing }), ...(v.buildingWidth !== undefined && { buildingWidthM: v.buildingWidth, buildingDepthM: v.buildingDepth }) };
   return { room, products: v.products, unit: unit ?? "m", values: v, typed: Object.keys(f).filter((k) => k !== "unit"), notes };
 }
 
@@ -151,6 +158,7 @@ function changesOf(now, then) {
   if (b.levels !== a.levels) out.push({ code: "shelves", from: a.levels, to: b.levels });
   if (b.productsPerShelf !== a.productsPerShelf) out.push({ code: "perShelf", from: a.productsPerShelf, to: b.productsPerShelf });
   if (b.buildingWidthM !== a.buildingWidthM || b.buildingDepthM !== a.buildingDepthM) out.push({ code: "building", from: [a.buildingWidthM ?? null, a.buildingDepthM ?? null], to: [b.buildingWidthM ?? null, b.buildingDepthM ?? null] });
+  if ((b.packing ?? "middle") !== (a.packing ?? "middle")) out.push({ code: "packing", from: a.packing ?? "middle", to: b.packing ?? "middle", kept: !then.products });
   if (then.products && then.products !== now.products) out.push({ code: "products", from: now.products, to: then.products });
   return out;
 }
@@ -183,6 +191,8 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
   out.then = { form: then.values, fit: fitOf(then.room, first, kept), notes: then.notes };
   out.changes = changesOf(now, then);
   if (!out.changes.length) throw new RoomError("sameRoom", {});
+  // The table moved and the shelves changed too: the products' shelves are not the same shelves, so the two are asked one at a time.
+  if (out.changes.some((c) => c.code === "packing") && out.changes.some((c) => c.code !== "packing" && c.code !== "products" && c.code !== "building")) throw new RoomError("packingAlone", {});
   if (!out.then.fit.holds || out.then.fit.fitsBuilding === false) { out.refused = { which: "then", fit: out.then.fit }; return out; }
   const target = then.products; // null: the same rule after the change
   const asked = where ? ["given"] : now.products === "unknown" ? RULES : [now.products];
@@ -208,7 +218,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
       const runs = seeds.map((seed) => {
         const pl = plOf(seed);
         if (!target || target === r) {
-          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: (r === "scattered" && seed === SEEDS[0]) || r === "given", moves: false });
+          const c = rc.compareRooms(nowRoom, thenRoom, day, pl, { parts: "exact", closeUp: (r === "scattered" && seed === SEEDS[0]) || r === "given", moves: false, keep: !target });
           return { now: c.now, then: c.changed, parts: c.parts && c.parts.exact ? c.parts : null, closeUp: c.closeUp };
         }
         const a = rc.countRoom(nowRoom, day, pl);
@@ -220,6 +230,7 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
       const nowM = avg(runs.map((x) => x.now.walking.metres)), thenM = avg(runs.map((x) => x.then.walking.metres));
       per.push({ day: day.day, nowM, thenM, pct: (thenM - nowM) / nowM, bySeed: runs.map((x) => (x.then.walking.metres - x.now.walking.metres) / x.now.walking.metres),
         min: minutes(thenM - nowM), nowMin: minutes(nowM),
+        mostTrips: { now: avg(runs.map((x) => x.now.occupancy.mostTrips.share)), then: avg(runs.map((x) => x.then.occupancy.mostTrips.share)), nowAisle: runs[0].now.occupancy.mostTrips.aisle, thenAisle: runs[0].then.occupancy.mostTrips.aisle },
         busiest: { now: avg(runs.map((x) => x.now.occupancy.busiest.minutes)), then: avg(runs.map((x) => x.then.occupancy.busiest.minutes)), nowShare: avg(runs.map((x) => x.now.occupancy.busiest.share)), thenShare: avg(runs.map((x) => x.then.occupancy.busiest.share)) },
         parts: runs.every((x) => x.parts) ? { places: avg(runs.map((x) => x.parts.places.metres)) / nowM, shape: avg(runs.map((x) => x.parts.shape.metres)) / nowM } : null,
         // Closing up, the side note that costs no shelf: on the first scattered map only (one count a day instead of three).
@@ -230,7 +241,9 @@ function compare(inputs, now, then, { productsKept = null, pass = null, where = 
     const verdict = pct.mean < -MARGIN ? "less" : pct.mean > MARGIN ? "more" : "same";
     const split = verdict !== "same" && bySeed.some((x) => Math.sign(x) !== Math.sign(pct.mean) || Math.abs(x) <= MARGIN);
     return { rule: r, verdict: split ? "unclear" : verdict, pct, minutes: stat(per.map((x) => x.min)), nowMinutes: stat(per.map((x) => x.nowMin)), bySeed: seeds[0] === null ? null : bySeed, seeds: seeds[0] === null ? null : seeds,
-      daysOver: per.filter((x) => Math.abs(x.pct) > MARGIN).length, busiest: { now: stat(per.map((x) => x.busiest.now)), then: stat(per.map((x) => x.busiest.then)), nowShare: avg(per.map((x) => x.busiest.nowShare)), thenShare: avg(per.map((x) => x.busiest.thenShare)) },
+      daysOver: per.filter((x) => Math.abs(x.pct) > MARGIN).length,
+      // The aisle the most trips go into, on the busiest day for it: more than half of the trips is said (people pass freely here).
+      mostTrips: per.reduce((m, x) => (Math.max(x.mostTrips.now, x.mostTrips.then) > Math.max(m.now, m.then) ? x.mostTrips : m), per[0].mostTrips), busiest: { now: stat(per.map((x) => x.busiest.now)), then: stat(per.map((x) => x.busiest.then)), nowShare: avg(per.map((x) => x.busiest.nowShare)), thenShare: avg(per.map((x) => x.busiest.thenShare)) },
       parts: per.every((x) => x.parts) ? { places: avg(per.map((x) => x.parts.places)), shape: avg(per.map((x) => x.parts.shape)) } : null,
       closeUp: per.every((x) => x.closeUp !== null) ? stat(per.map((x) => x.closeUp)) : null, closeUpSeed: r === "scattered" ? SEEDS[0] : null, perDay: per };
   };

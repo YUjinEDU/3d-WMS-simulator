@@ -10,6 +10,7 @@ const { ORDERS_A_TRIP } = require("./roomCount");
 
 const num = (n) => n.toLocaleString("en-US");
 const sec = (x) => (Math.round(x * 10) / 10).toFixed(1);
+const nOf = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 const CART = 8; // more than this on one trip is a cart, not a tote (what-to-ask.md)
 
 const EN = {
@@ -28,8 +29,8 @@ const EN = {
     scattered: (given, seed) => `Products stand in no order (one map, seed ${seed})${given ? ", as you said" : ""}.`,
     oneDay: (seed) => `The file has one day, so its best sellers cannot be told from other days: products stand in no order (one map, seed ${seed}). Say products=beside-packing with a file of several days.`,
   },
-  products: (file, kept) => kept ? `${num(kept)} products stand in the room: the file's ${num(file)}, and the others you keep in between.` : `The room holds the file's ${num(file)} products and no others (say --products if you keep more).`,
-  slow: (s) => `If people lose 6 s whenever somebody else is in their aisle, ${s.late ? `${s.was} pickers miss the deadline` : `a picker more than ${s.was} saves ${s.saves} min, more than the ${s.little} min below which one more saves little`}: then ${s.pickers} pickers rather than ${s.was}.`,
+  products: (file, kept) => kept ? `${num(kept)} products stand in the room: the file's ${num(file)}, and the others you keep in between.` : `The room holds the file's ${nOf(file, "product", "products")} and no others (say --products if you keep more).`,
+  slow: (s) => `If people lose 6 s whenever somebody else is in their aisle, ${s.late ? `${nOf(s.was, "picker", "pickers")} ${s.was === 1 ? "misses" : "miss"} the deadline` : `a picker more than ${s.was} saves ${s.saves} min, more than the ${s.little} min below which one more saves little`}: then ${nOf(s.pickers, "picker", "pickers")} rather than ${s.was}.`,
   error: {
     perShoeBoxRoom: "With a room, say what one person carries on a trip as carry= in the room (the shoe boxes), not perShoeBox.",
     productsNeedRoom: "products (how many products you keep) goes with a room: give room as well.",
@@ -71,9 +72,9 @@ EN.page = {
     scattered: (given) => `Products stand in no order (one map)${given ? ", as you said" : ""}.`,
     oneDay: () => "The file has one day, so its best sellers cannot be told from other days: products stand in no order (one map). A file of several days can place the best sellers.",
   },
-  products: (file, kept) => kept ? EN.products(file, kept) : `The room holds the file's ${num(file)} products and no others.`,
+  products: (file, kept) => kept ? EN.products(file, kept) : `The room holds the file's ${nOf(file, "product", "products")} and no others.`,
   // the count's numbers when it gave them (roomCount.js "the room holds P products and the file has N")
-  tooSmall: (file, places) => `${file ? `Your file has ${num(file)} products and this room has ${num(places)} places for them. ` : "This room does not hold every product of your file. "}Under "Your warehouse" the form has a button for the smallest change that makes room.`,
+  tooSmall: (file, places) => `${file ? `Your file has ${nOf(file, "product", "products")} and this room has ${num(places)} places for them. ` : "This room does not hold every product of your file. "}Under "Your warehouse" the form has a button for the smallest change that makes room.`,
 };
 KO.page = {
   carry: (n, given) => given ? KO.carry(n, given)
@@ -100,8 +101,10 @@ function roomSentences(r, lang = "en", { page = false, unit = null } = {}) {
   const pl = r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
   const u = unit || r.unit;
   return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven), ...(r.pace ? [w.pace(r.pace)] : []),
-    w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(r.slow ? [w.slow(r.slow)] : [])];
+    w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(busy(r) ? [rw.mostTrips(rw, r.mostTrips.aisle, r.mostTrips.share)] : []), ...(r.slow ? [w.slow(r.slow)] : [])];
 }
+// More than half of the trips go into one aisle (roomCount occupancy.mostTrips): said, since people pass freely here.
+const busy = (r) => !!r.mostTrips && r.mostTrips.share > 0.5;
 
 /**
  * The answer's assumptions with the room's sentences in the place of `replace` (crewWords' "the warehouse is not yours", for
@@ -118,7 +121,7 @@ function withRoom(assumptions, room, lang = "en", { replace = null, after = null
 }
 // Open on the page: the sentences of what was guessed (people passing freely, what people carry, how fast they pick, where products stand).
 function roomOpen(r, lang = "en", { page = false } = {}) {
-  return [false, ...notesOf(r, roomWords.words(lang, { page })).map(() => false), true, !r.carryGiven, ...(r.pace ? [!r.pace.given] : []), false, !r.places.given || r.places.oneDay, false, ...(r.slow ? [true] : [])];
+  return [false, ...notesOf(r, roomWords.words(lang, { page })).map(() => false), true, !r.carryGiven, ...(r.pace ? [!r.pace.given] : []), false, !r.places.given || r.places.oneDay, false, ...(busy(r) ? [false] : []), ...(r.slow ? [true] : [])];
 }
 
 /** A refusal of this block's own (null: not one of them; roomWords.js words the room's). */
