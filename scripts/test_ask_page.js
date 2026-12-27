@@ -233,11 +233,11 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   ok(new Set(weekAll).size === weekAll.length && weekAll.length < said, `week: what is assumed is said once (${weekAll.length} of ${said})`);
   ok(weekAll.filter((a) => /^(A normal day|Your busiest day), /.test(a)).length >= 2 && !weekAll.some((a) => /the day you chose/.test(a)), "week: what differs by day is said under the day's title, and no day is called chosen");
   ok(week.assumed.open.some((a) => /^A normal day, 10 January: (Pickers start|Orders count)/.test(a)) && week.assumed.open.some((a) => /^The warehouse is not yours/.test(a)) && week.assumed.open.length <= 1 + 3 * wk.parts.length, `week: open are the warehouse, the packers and each day's start (${week.assumed.open.length})`);
-  // What few people read is behind one line that says how many; the decision's own assumptions stay open.
+  // Everything assumed is in one fold: the decision's own assumptions first, then the rest; what is not covered under it.
   for (const W of [EN, KO]) {
     const m = models[`${W.lang}:example`];
-    ok(m.assumed.open.length >= 3 && m.assumed.open.length <= 5 && m.assumed.more.length >= 6 && m.assumed.moreText === W.moreAssumed(m.assumed.more.length), `${W.lang} example: ${m.assumed.open.length} assumptions open, ${m.assumed.more.length} behind "${m.assumed.moreText}"`);
-    ok(m.notCovered.open.length === 0 && m.notCovered.more.length === W.notCovered.length && m.notCovered.moreText === W.moreNotCovered(W.notCovered.length), `${W.lang}: what is not covered, behind one line`);
+    ok(m.assumed.open.length >= 3 && m.assumed.open.length <= 5 && m.assumed.more.length >= 6 && !("moreText" in m.assumed), `${W.lang} example: ${m.assumed.open.length} assumptions first, ${m.assumed.more.length} after them`);
+    ok(m.notCovered === W.notCovered, `${W.lang}: what is not covered, the page's list`);
   }
   // What the visitor can change first (the crew), the warehouse among them (crewWords.js render's order since 2026-12-27).
   // The page says where to draw your own warehouse; the command line says --room (lab/lib/crewWords.js layout, layoutPage).
@@ -254,11 +254,12 @@ for (const W of [EN, KO]) for (const { name, state } of STATES) {
   const skipped = models["en:skipped"];
   ok(skipped.parts.length === 2 && skipped.parts.every((p) => p.chart === null) && skipped.tone === "bad" && skipped.parts[1].headline.startsWith("The busiest day has more work"), "skipped: a normal day no crew finishes (no times to draw), the busiest not simulated, said");
   ok(models["en:twodays"].parts.every((p) => p.chart) && /3 pickers are enough; on your busiest day .* you need 6\./.test(models["en:twodays"].headline), `twodays: ${models["en:twodays"].headline}`);
-  // What was read, above the headline, and the form to correct it opened with what was read.
-  const read1 = models["en:example"].reading;
-  const readYours = Content.contentOf({ ...STATES.find((x) => x.name === "example").state, label: "yours", fileName: "x.csv" }, EN).reading;
-  ok(readYours && readYours.text.startsWith("Your file was read as: ") && !read1.text.startsWith("Your"), `the example's reading is not called the visitor's file ("${read1.text.slice(0, 30)}", "${readYours && readYours.text.slice(0, 30)}")`);
-  ok(read1.text === 'The example\'s file was read as: order number = "order_id", product code (sku) = "sku", size = "size", quantity = "qty", order time = "order_time".', `example: reading line "${read1.text}"`);
+  // What was read, above the headline, and the form to correct it opened with what was read: for the visitor's file; the
+  // example's own file is not read out (there is nothing to correct in it), nor the example's orders in the visitor's room.
+  const exState = STATES.find((x) => x.name === "example").state;
+  const read1 = Content.contentOf({ ...exState, label: "yours", fileName: "x.csv" }, EN).reading;
+  ok(models["en:example"].reading === null && models["en:late"].reading === null && Content.contentOf({ ...exState, label: "yours", inRoom: true, exampleOrders: true }, EN).reading === null, "the example's file: no reading line");
+  ok(read1.text === 'Your file was read as: order number = "order_id", product code (sku) = "sku", size = "size", quantity = "qty", order time = "order_time".', `a file: reading line "${read1.text}"`);
   ok(read1.fix.fields.map((x) => `${x.field}:${x.at}`).join(" ") === "order:0 sku:1 size:2 qty:3 time:4", "example: the form opens with what was read chosen");
   // What the reader is not sure of: the question, a button per column, each running again with that column.
   const ask = models["en:ask"];
@@ -282,9 +283,9 @@ for (const W of [EN, KO]) {
   if (W.lang === "ko") ok(![m.headline, m.rest, m.causes, ...m.table.rows.flat(), m.table.note, ...m.assumed.items].some((s) => s && ENGLISH.test(s.replace(/"[^"]*"/g, ""))), "ko why: no English sentence");
 }
 // Coming later: the third answer the owner chose (2026-12-27, docs/design/two-rooms.md), the two rooms, in both languages.
-// The page says what it does: no "not yet" in the words of the section on moving shelves (it opens the form, "What if" open).
-ok(EN.shelvesHead === "What if I move my shelves?" && /room/.test(EN.shelvesText) && !/\byet\b|later/i.test(EN.shelvesText + EN.shelvesHead) && !("coming" in EN), "moving shelves: two sentences and a button, nothing it cannot do");
-ok(/선반을 옮기면/.test(KO.shelvesHead) && /나란히/.test(KO.shelvesText) && !/아직/.test(KO.shelvesText), "moving shelves in Korean: the two rooms");
+// The page is a part of the simulator: its name, a plain title, no section of its own on moving shelves or on 3D (the form's
+// "What if" and the button under the answer do that).
+ok(EN.name === "3D WMS Simulator" && KO.name === "3D WMS 시뮬레이터" && EN.title === "My orders" && KO.title === "내 주문" && !["shelvesHead", "watchHead", "tagline", "coming"].some((k) => k in EN || k in KO), "the page's name and title, and no box of its own for shelves or 3D");
 
 // ---------- view on a fake document ----------
 function fakeDocument() {
@@ -310,7 +311,7 @@ function fakeDocument() {
 const walk = (n, f) => { f(n); for (const c of n.children || []) walk(c, f); };
 for (const W of [EN, KO]) {
   const doc = fakeDocument(), actions = [];
-  View.page(doc, W, { exampleFile: "examples/footwear-2023-01-12.csv", threeD: "../index.html" }, (id, data) => actions.push(id));
+  View.page(doc, W, { exampleFile: "examples/footwear-2023-01-12.csv", threeD: "../index.html", home: "../" }, (id, data) => actions.push(id));
   View.why(doc, Content.whyOf(WHY, W), W);
   for (const { name, state } of STATES) {
     const root = View.answer(doc, Content.contentOf(state, W), W, (id, data) => actions.push([id, data]));
@@ -331,7 +332,25 @@ for (const W of [EN, KO]) {
   for (const [p, v] of doc.log.styles) ok(["left", "width"].includes(p) && /^\d+(\.\d+)?%$/.test(v), `${W.lang}: style ${p}: ${v}`);
   for (const h of HOSTILE.slice(0, 2)) ok(doc.log.texts.some((t) => t.includes(h)), `${W.lang}: hostile text "${h}" not shown at all`);
   const hrefs = doc.log.attrs.filter(([, k]) => k === "href").map(([, , v]) => v);
-  ok(hrefs.every((h) => /^(\?lang=(en|ko)|#ask-answer|#ask-yours|#ask-step-room|examples\/footwear-2023-01-12\.csv|\.\.\/index\.html|https:\/\/doi\.org\/10\.17632\/pf2w725pw3\.1)$/.test(h)), `${W.lang}: unexpected link in ${hrefs.join(" ")}`);
+  ok(hrefs.every((h) => /^(\?lang=(en|ko)|\.\.\/\?lang=(en|ko)|#ask-answer|#ask-step-room|examples\/footwear-2023-01-12\.csv|\.\.\/index\.html|https:\/\/doi\.org\/10\.17632\/pf2w725pw3\.1)$/.test(h)), `${W.lang}: unexpected link in ${hrefs.join(" ")}`);
+}
+
+// The page in its order: the simulator's header, the title, the visitor's file, its day and room, then the answer; the button
+// "Watch this day in 3D" directly under the headline; under the answer only closed folds (the numbers, every assumption and limit,
+// the words used), nothing open and nothing said twice.
+for (const W of [EN, KO]) {
+  const doc = fakeDocument(), page = View.page(doc, W, { exampleFile: "x.csv", threeD: "../", home: "../" }, () => {}), order = [];
+  walk(page, (n) => { const id = n.attributes && n.attributes.id, c = n.attributes && n.attributes.class; if (["ask-title", "ask-drop", "ask-deadline", "ask-room-open", "ask-answer", "ask-race", "ask-more"].includes(id)) order.push(id); if (c === "appbar") order.push("header"); });
+  ok(order.join(" ") === "header ask-title ask-drop ask-deadline ask-room-open ask-answer ask-race ask-more", `${W.lang}: the page's order is ${order.join(" ")}`);
+  const m = Content.contentOf({ kind: "example", label: "example", answer: SAVED.example }, W), sec = View.answer(doc, m, W, () => {}), kids = sec.firstChild.children.map((n) => n.attributes && (n.attributes.id || n.attributes.class));
+  ok(kids.indexOf("watch") === kids.indexOf("ask-head") + 1 && kids.indexOf("rest") === kids.indexOf("watch") + 1 && !kids.includes("limit") && !kids.includes("reading"), `${W.lang} example: the button under the headline, one sentence after it, the limit folded, no reading line (${kids.join(" ")})`);
+  ok(m.rest && !/\. \S/.test(m.rest) && m.restMore && Content.firstSentence(SAVED.example.words[W.lang].answer)[1] === `${m.rest} ${m.restMore}`, `${W.lang} example: one sentence under the headline, the others in the fold`);
+  const fold = View.more(doc, m, W), sums = [], items = [];
+  walk(fold, (n) => { if (n.tagName === "summary") sums.push(n); if (n.tagName === "li") items.push(n); });
+  const open = []; walk(fold, (n) => { if (n.tagName === "details" && "open" in n.attributes) open.push(n); });
+  ok(sums.length === 2 && !open.length && items.length === m.assumed.open.length + m.assumed.more.length + W.notCovered.length, `${W.lang} example: under the answer two closed folds, the numbers and every assumption and limit (${sums.length} folds, ${items.length} items)`);
+  const glossary = []; walk(page, (n) => { if (n.tagName === "details" && /glossary/.test(n.attributes.class || "")) glossary.push(n); });
+  ok(glossary.length === 1 && !("open" in glossary[0].attributes), `${W.lang}: the words used, folded`);
 }
 
 // ---------- source: no HTML from strings, no other host ----------
@@ -445,7 +464,10 @@ for (const W of [EN, KO]) {
     ok(tables.every((x) => lines.includes(x.caption)) && rows.every((r) => lines.some((l) => l.startsWith(r))), `take ${W.lang} ${name}: one line per crew under the table's caption`);
     const assumed = [...m.assumed.open, ...m.assumed.more];
     ok(lines.includes(W.assumedHead) && assumed.every((a) => lines.includes(`- ${a}`)), `take ${W.lang} ${name}: everything assumed, folded or not`);
-    ok(lines.includes(`${W.title} ${W.tagline}`) && lines.at(-1) === "https://site.test/", `take ${W.lang} ${name}: the page's title, its tagline and address at the end`);
+    ok(lines.includes(`${W.title} · ${W.name}`) && lines.at(-1) === "https://site.test/", `take ${W.lang} ${name}: the page's title, its name and address at the end`);
+    ok([m.restMore, m.limit, ...(m.parts || []).flatMap((p) => [p.restMore, p.limit])].every((s) => !s || lines.includes(s)), `take ${W.lang} ${name}: the folded sentences of the answer too`);
+    if (m.parts) { const fold = View.more(fakeDocument(), m, W), said = []; walk(fold, (n) => { if (n.tagName === "p") said.push(n.children.map((c) => c.data || "").join("")); });
+      ok(m.parts.every((p) => (!p.limit || said.includes(W.forDay(p.title, p.limit))) && (!p.restMore || said.includes(W.forDay(p.title, p.restMore)))), `take ${W.lang} ${name}: each day's limit and the rest of its paragraph in the fold, under the day's title`); }
     const room = asked && W.roomStep.yours(7, asked.unit === "ft" ? "31 ft" : "9.6 m", 4, W.roomStep.carry[24]);
     ok(asked ? lines.includes(room) : !lines.some((l) => l.startsWith(W.roomStep.yours(1, "", 1, null).slice(0, 8))), `take ${W.lang} ${name}: the room in step 2's words when it was asked in one (${room})`);
     const day = m.days && m.days.options.find((o) => o.selected && o.value);
@@ -572,18 +594,18 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       `page: a change is the visitor's room, said in step 2 ("${id("ask-room-line").textContent}")`);
   });
   await pageRun("", async ({ doc, asked, win, head, status, find, settle }) => {
-    ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === EN.title, "page: opens on the example without a click");
+    ok(head() === EXAMPLE_HEAD && status() === EN.status.example && doc.title === `${EN.title} · ${EN.name}`, "page: opens on the example without a click");
     ok(asked.every((u) => u.startsWith(FILES_AT)) && asked.includes(FILES_AT + "words.en.js") && !asked.includes(FILES_AT + "words.ko.js"), `page: only its own language, every address beside the script: ${asked.join(", ")}`);
     const href = (cls) => (find((n) => n.tagName === "a" && n.attributes.class === cls) || { attributes: {} }).attributes.href;
-    ok(href("button secondary") === "http://site.test/3d/" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the 3D link and the example file from the script's address (${href("button secondary")})`);
+    ok(href("home") === "http://site.test/?lang=en" && !!find((n) => n.tagName === "a" && n.attributes.href === FILES_AT + "examples/footwear-2023-01-12.csv"), `page: the header's way back to the 3D warehouse and the example file from the script's address (${href("home")})`);
     ok(doc.getElementById("ask-app").attributes["data-ready"] === "example", "page: marks the drawn state for the screenshots");
     // "Watch this day in 3D": the example's day under the key the 3D page reads, then the 3D page; a browser that keeps nothing says so and the page stays
     const watch = doc.getElementById("ask-watch-day"), kept = {}, went = [], key = require("../src/core/session/yourDay").KEY;
-    ok(watch.hidden === false && doc.getElementById("ask-watch-what").textContent === EN.watchWhat && doc.getElementById("ask-watch-room").textContent === "", "page: the example offers its day, in words that say what it plays and that nothing is sent");
+    ok(watch.hidden === false && doc.getElementById("ask-watch-what").textContent === "" && doc.getElementById("ask-watch-room").textContent === "", "page: the example offers its day under the headline, without a sentence of its own");
     win.location.assign = (u) => went.push(u);
     win.localStorage = { setItem(k, v) { kept[k] = v; } };
     watch.listeners.click[0](); await settle();
-    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/example.json"), "utf8") && went.join() === "http://site.test/3d/?lang=en" && watch.disabled === false, `page: the button leaves days/example.json under "${key}" and opens the 3D page (${Object.keys(kept)}, ${went})`);
+    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/example.json"), "utf8") && went.join() === "http://site.test/?lang=en" && watch.disabled === false, `page: the button leaves days/example.json under "${key}" and opens the 3D page (${Object.keys(kept)}, ${went})`);
     win.localStorage = { setItem() { throw new Error("QuotaExceededError"); } }; went.length = 0;
     watch.listeners.click[0](); await settle();
     ok(doc.getElementById("ask-watch-note").textContent === EN.watchBlocked && !went.length, "page: storage refused or full is said, and the page stays");
@@ -592,7 +614,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(!!show && JSON.parse(fs.readFileSync(path.join(ASK, "days/why.json"), "utf8")).moment.kind === "start", "page: the why answer offers Show me in 3D, and its day has a moment");
     kept[key] = undefined; went.length = 0; win.localStorage = { setItem(k, v) { kept[k] = v; } };
     show.listeners.click[0](); await settle();
-    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/why.json"), "utf8") && went.join() === "http://site.test/3d/?lang=en", `page: Show me in 3D leaves days/why.json under the key and opens the 3D page (${went})`);
+    ok(kept[key] === fs.readFileSync(path.join(ASK, "days/why.json"), "utf8") && went.join() === "http://site.test/?lang=en", `page: Show me in 3D leaves days/why.json under the key and opens the 3D page (${went})`);
     ok(doc.getElementById("ask-why").children.length === 1, "page: the why answer follows the example");
     ok(!!find((n) => n.attributes && n.attributes.class === "notice" && n.textContent === EN.standInNote), "page without engine: the stand-in note");
     find((n) => n.tagName === "a" && n.attributes.class === "lang").listeners.click[0]({ preventDefault() {} });
@@ -649,7 +671,7 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
       win_.location.assign = (u) => went.push(u); win_.localStorage = { setItem(k, v) { kept[k] = v; } };
       ok(watch().hidden === false, "page with engine: an answer with a day offers the button");
       watch().listeners.click[0](); await settle();
-      ok(kept["warehouse-day"] === "DAY TEXT" && went.join() === "http://site.test/3d/?lang=en", `page with engine: the engine's day is left under the key and the 3D page opens (${JSON.stringify(kept)}, ${went})`);
+      ok(kept["warehouse-day"] === "DAY TEXT" && went.join() === "http://site.test/?lang=en", `page with engine: the engine's day is left under the key and the 3D page opens (${JSON.stringify(kept)}, ${went})`);
       canWatch = false;
       reply = () => Promise.resolve({ refused: SAVED.refused.refused, header: SAVED.refused.header });
       pick(find); await settle();
@@ -988,6 +1010,6 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
     ok(app.attributes["data-ready"] === "no-words" && /reload the page/.test(app.textContent) && /새로 고쳐/.test(app.textContent), "page: words that do not load are said in both languages");
   }, null, { noWords: true });
   for (const s of ["refused", "columns", "partial", "days", "atmost", "reading", "running", "error", "unavailable", "cancelled"])
-    await pageRun(`?state=${s}&hostile&lang=ko`, async ({ head, doc }) => { ok(head().length > 0 && !/undefined/.test(head()), `page: ?state=${s}`); ok(doc.title === KO.title, "page: Korean title"); });
+    await pageRun(`?state=${s}&hostile&lang=ko`, async ({ head, doc }) => { ok(head().length > 0 && !/undefined/.test(head()), `page: ?state=${s}`); ok(doc.title === `${KO.title} · ${KO.name}`, "page: Korean title"); });
   console.log(`test_ask_page: ${checks} checks passed`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -1,6 +1,6 @@
 /* The answer to take along (take.js): the quiet line under a finished answer, and the page printed. Loaded by take.js, so not in
    the first download.
-   Printed, on one or two A4 pages: the title, the answer with its chart, the room's drawing when the answer was asked in a room,
+   Printed, on one or two A4 pages: the simulator's name, the answer with its chart, the room's drawing when the answer was asked in a room,
    the numbers and what was assumed, unfolded (take.js prepare), and the source of the example. No form, no buttons, no day played
    through, no 3D section. Light colours whatever the screen uses; the chart's dots and lines are backgrounds, kept in print. */
 .take { margin-top: 0.75rem; }
@@ -12,7 +12,7 @@
   @page { size: A4; margin: 14mm 14mm 16mm; }
   html:root {
     --bg: #ffffff; --panel: #ffffff; --text: #000000; --muted: #3d424a; --line: #c4c8ce; --series: #257de0; --range: #84b9f3;
-    --accent: #1757ac; --warn-bg: #ffffff; --warn-line: #b07800; --bad-bg: #ffffff; --bad-line: #b3261e; --focus: #1757ac;
+    --accent: #b83b0e; --on-accent: #ffffff; --warn-bg: #ffffff; --warn-line: #b07800; --bad-bg: #ffffff; --bad-line: #b3261e; --focus: #b83b0e;
     --rm-floor: #faf7f1; --rm-wall: #3b4049; --rm-strip: #f1e6cf; --rm-table: #b08e57; --rm-face: #d9dde3; --rm-empty: #eef0f3; --rm-rack: #7d8693; --rm-shadow: #00000022;
     --rm-s0: #c9dcf3; --rm-s1: #94bdeb; --rm-s2: #5e9be0; --rm-s3: #2f74cc; --rm-s4: #154e9e; --rm-person: #e0662b; --rm-head: #7a2e0a; --rm-route: #e0662b; --rm-ink: #4a505a;
     color-scheme: light; background: #ffffff; color: #000000; font-size: 9.5pt;
@@ -20,12 +20,14 @@
   body { background: #ffffff; }
   .page { max-width: none; padding: 0; }
   main, #ask-main { display: block; margin: 0.5rem 0 0; }
-  main > section, .answer, .more { background: none; border-radius: 0; padding: 0; margin: 0 0 0.75rem; }
+  .answer, .more { padding: 0; margin: 0 0 0.75rem; }
   .answer { border-left: 0; }
-  .skip, .lang, .tojump, .yours, #ask-room, #ask-race, #ask-why, .coming, .watch, .glossary, .take, .reading, #ask-times, .said .actions, .said form, .uncovered, #ask-status { display: none !important; }
-  .top { padding-bottom: 0.4rem; }
+  .appbar { height: auto; padding: 0 0 0.4rem; }
+  .appbar a { display: none; }
+  .fold, .numbers { border-top: 0; padding: 0; }
+  .skip, .yours, #ask-room, #ask-race, #ask-why, .watch, .glossary, .takefold, .reading, #ask-times, .said .actions, .said form, .uncovered, #ask-status { display: none !important; }
   * { outline: none !important; } /* the headline has the focus after an answer */
-  h1 { font-size: 15pt; }
+  .appbar b { font-size: 14pt; }
   .headline { font-size: 13pt; }
   .caution a { color: inherit; text-decoration: none; }
   .take-room { display: block; margin-top: 0.75rem; break-inside: avoid; }

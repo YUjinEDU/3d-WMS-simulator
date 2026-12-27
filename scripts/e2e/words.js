@@ -5,8 +5,9 @@
 // It reads the text of the whole page (visible or not), the title, aria-label, placeholder, alt and title attributes, after the home page, the opened
 // warehouse and every tab of the monitor. What it cannot see: the textures painted on signs in the 3D scene and the text of a panel that only
 // exists after a click this script does not make; scripts/test_words.js reads the source for those.
-// Run: node scripts/e2e/words.js   Env: BASE_URL (default http://localhost:3001/; the 3D page is its 3d/), CHROME_PATH
+// Run: node scripts/e2e/words.js   Env: BASE_URL (default http://localhost:3001/, the simulator; the people page is its ask/), CHROME_PATH
 const assert = require("node:assert/strict");
+const { simulator, people, oldThreeD } = require("./addresses");
 const { launch } = require("./cdp");
 const { tables } = require("../../src/core/words");
 
@@ -43,8 +44,7 @@ function keyNames(text) {
 }
 
 async function run() {
-  const front = process.env.BASE_URL || "http://localhost:3001/"; // the answer page; the 3D page is 3d/ under it
-  const base = new URL("3d/", front.endsWith("/") ? front : front + "/").href;
+  const base = simulator("http://localhost:3001/").href; // the simulator; the people page is ask/ under it
   const errors = [];
   const b = await launch({ bundleOrigin: new URL(base).origin, windowSize: "1366,900",
     onEvent: (m) => { if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description); } });
@@ -67,19 +67,19 @@ async function run() {
         }
       };
       await ev("try { localStorage.clear() } catch (e) {}");
-      // the front door (the answer page) and the old address of it, which forwards with the query string kept
-      const door = new URL("../", url);
+      // the people page ("My orders") and the old address of the 3D page, which forwards with the query string kept
+      const door = people("http://localhost:3001/");
       door.searchParams.set("lang", lang);
-      const before = errors.length; // what the answer page throws is ask:screen's to judge (docs/design/screen.md), not this check's
+      const before = errors.length; // what the people page throws is ask:screen's to judge (docs/design/screen.md), not this check's
       await send("Page.navigate", { url: door.href });
       await waitFor("document.body && document.body.innerText.trim().length > 40");
-      await look("front door");
-      const old = new URL("ask/", new URL("../", url));
+      await look("people page");
+      const old = oldThreeD("http://localhost:3001/");
       old.searchParams.set("lang", lang);
       await send("Page.navigate", { url: old.href });
-      await waitFor("!location.pathname.endsWith('/ask/')");
-      if (new URL(await ev("location.href")).searchParams.get("lang") !== lang) problems.push(`${lang}: ask/ did not keep the query string`);
-      for (const e of errors.splice(before)) console.log(`note: the front door threw (not counted here): ${String(e).split("\n")[0]}`);
+      await waitFor("!location.pathname.endsWith('/3d/')");
+      if (new URL(await ev("location.href")).searchParams.get("lang") !== lang) problems.push(`${lang}: 3d/ did not keep the query string`);
+      for (const e of errors.splice(before)) console.log(`note: the people page threw (not counted here): ${String(e).split("\n")[0]}`);
       // what a visitor lands in (the welcome: the note and its two buttons, the day moving), then the list of warehouses, then one warehouse
       await send("Page.navigate", { url: url.href });
       await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");

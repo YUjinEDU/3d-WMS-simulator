@@ -23,6 +23,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
+const { PATHS } = require("./addresses");
 const ROOT = path.resolve(__dirname, "../..");
 const PAGE = {
   query: "?debug=1&lang=en",
@@ -368,7 +369,7 @@ async function record(out, names) {
       try {
         await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
         await send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
-        await send("Page.navigate", { url: url + "/3d/" + PAGE.query });
+        await send("Page.navigate", { url: url + PATHS.simulator + PAGE.query });
         await waitFor(`!!document.querySelector(${JSON.stringify(PAGE.list)})`, 30000);
         await ev(`[...document.querySelectorAll(${JSON.stringify(PAGE.list)})].find((l) => l.textContent.includes(${JSON.stringify(PAGE.depot)})).click()`);
         await waitFor(PAGE.ready, 90000);

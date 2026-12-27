@@ -1,9 +1,10 @@
 "use strict";
 const {launch,sleep} = require("./cdp");
+const { simulator } = require("./addresses");
 const depotUrl = require("./depotUrl");
 const fs = require("node:fs");
 const duration = Number(process.env.PROFILE_SECONDS || 30);
-const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
+const url = simulator("http://localhost:3001/");
 url.searchParams.set("debug","1");
 function emit(record) {
   console.log(JSON.stringify(record));

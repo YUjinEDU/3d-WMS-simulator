@@ -7,6 +7,7 @@ import { exportRows } from "./csv";
 import { bundle } from "../session/findings";
 import { t, getLang, has } from "../words";
 import { switchButton } from "../words/dom";
+import { peopleAddress } from "../people";
 
 function element(tag,label) {
   const el=document.createElement(tag);
@@ -40,6 +41,7 @@ export function bindMonitor(w,panel) {
       <span data-depot></span>
       <button data-mobile>${t("mon.mobile")}</button>
       <button data-home>${t("mon.home")}</button>
+      <a data-orders href="${peopleAddress()}">${t("nav.orders")}</a>
       <button data-terminal title="${t("mon.pda.tip")}">PDA</button>
       <button data-sessions>${t("ws.session")}</button>
       <button data-view-all>${t("mon.enlarge")}</button>

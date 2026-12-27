@@ -114,7 +114,7 @@ else (async () => {
     // and the 3D section do not, on one or two A4 pages. The PDF is kept beside the pictures; whether its text can be searched
     // is looked at there first (Chrome's PDF text is compressed).
     const printed = async (name, { scheme = "light", room = false } = {}) => {
-      await waitFor("!!document.querySelector('#ask-answer .take') && !!window.AskTake", 30000);
+      await waitFor("!!document.querySelector('#ask-more .take') && !!window.AskTake", 30000);
       const copy = JSON.parse(await ev("JSON.stringify({ text: AskTake.copyText(), head: document.getElementById('ask-head').textContent, rest: (document.querySelector('#ask-answer .rest') || {}).textContent || '', label: (document.querySelector('#ask-answer .label') || {}).textContent || '' })"));
       const lines = copy.text.split("\n");
       assert.ok(lines.includes(copy.head) && (!copy.rest || lines.includes(copy.rest)) && (!copy.label || lines.includes(copy.label)), `${name}: the copied text lacks the page's sentences: ${JSON.stringify(copy).slice(0, 600)}`);
@@ -164,10 +164,8 @@ else (async () => {
       }
     }
     assert.deepEqual(wrong, [], "layout");
-    // The visitor's own file is on the first screen: at 1440x900 the answer, the chart and the drop zone are all in view;
-    // on a phone the example's day played through comes right after the chart and the reason under it (only the end of the
-    // answer box between them),
-    // and the drop zone right after it.
+    // The visitor's own file is on the first screen: at 1440x900 the answer, the chart and the drop zone are all in view; on a
+    // phone the drop zone comes first, on the first screen, and the example's day played through right after its chart.
     const where = "JSON.stringify(Object.fromEntries([['head', '#ask-head'], ['chart', '#ask-answer figure.chart'], ['reason', '#ask-answer .said > .limit'], ['race', '#ask-race'], ['drop', '#ask-drop']].map(([k, s]) => { const n = document.querySelector(s); if (!n) return [k, null]; const r = n.getBoundingClientRect(); return [k, { top: Math.round(r.top + scrollY), bottom: Math.round(r.bottom + scrollY) }]; })))";
     for (const lang of ["en", "ko"]) {
       await open(`?lang=${lang}`, 1440, "light");
@@ -176,10 +174,10 @@ else (async () => {
       for (const k of ["head", "chart", "drop"]) assert.ok(at[k].top >= 0 && at[k].bottom <= 900, `1440x900 ${lang}: the ${k} is not on the first screen (${at[k].top} to ${at[k].bottom} px)`);
       await open(`?lang=${lang}`, 360, "light");
       const phone = JSON.parse(await ev(where));
-      console.log(`ask page, 360 px ${lang}: chart ends at ${phone.chart.bottom}, the race ${phone.race.top}-${phone.race.bottom}, drop zone starts at ${phone.drop.top} px`);
+      console.log(`ask page, 360 px ${lang}: drop zone ${phone.drop.top}-${phone.drop.bottom}, headline at ${phone.head.top}, chart ends at ${phone.chart.bottom}, the race ${phone.race.top}-${phone.race.bottom} px`);
       const said = Math.max(phone.chart.bottom, phone.reason ? phone.reason.bottom : 0); // the chart, then the reason under it
       assert.ok(phone.race.bottom - phone.race.top > 200 && phone.race.top > said && phone.race.top - said < 320, `360 px ${lang}: the day played through is not right after the chart and its reason (chart ends ${phone.chart.bottom}, reason ${phone.reason && phone.reason.bottom}, race ${phone.race.top}-${phone.race.bottom})`);
-      assert.ok(phone.drop.top > phone.race.bottom && phone.drop.top - phone.race.bottom < 320, `360 px ${lang}: the drop zone is not right after the day played through (race ends ${phone.race.bottom}, drop at ${phone.drop.top})`);
+      assert.ok(phone.drop.bottom < phone.head.top && phone.drop.bottom <= 640, `360 px ${lang}: the drop zone is not first, on the first screen (drop ${phone.drop.top}-${phone.drop.bottom}, headline at ${phone.head.top})`);
     }
     // A file of several days (a real week of the dataset): the headline, the first day's chart and the drop zone on the first
     // screen at 1440x900; where the second day's chart ends is reported.
@@ -222,9 +220,6 @@ else (async () => {
       const w = STEP[lang];
       await open(`?lang=${lang}`, width, "light");
       assert.equal(await ev("document.querySelector('.caution a').getAttribute('href')"), "#ask-step-room", `room ${lang} ${width}: the caution line is not the way in to step 2`);
-      // a phone's first screen has a way to the visitor's own file (the steps stand far below the example's answer)
-      const jump = await ev("(() => { const a = document.querySelector('.tojump a'), r = a && a.getBoundingClientRect(); return a ? [a.getAttribute('href'), Math.round(r.height), Math.round(r.bottom)] : null; })()");
-      if (!(jump && jump[0] === "#ask-yours" && (width >= 900 ? jump[1] === 0 : jump[1] > 0 && jump[2] < 900))) wrong.push(`room ${lang} ${width}: the way to the own file under the title is wrong (${JSON.stringify(jump)})`);
       assert.equal(await ev("document.getElementById('ask-room-line').textContent"), w.example, `room ${lang} ${width}: step 2 does not say the example's room is played`);
       assert.equal(await ev("document.getElementById('ask-room').hidden"), true, `room ${lang} ${width}: the form is open before anybody asked`);
       await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
@@ -233,12 +228,12 @@ else (async () => {
       await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room-form').getAttribute('data-room') === 'no-lab'", 30000);
       assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
       assert.equal(await ev("document.getElementById('ask-room-open').getAttribute('aria-expanded')"), "true", `room ${lang} ${width}: the button does not say the form is open`);
-      // From 900 px: the answer and the steps as tall as each other, the form directly under both and across them, its drawing
-      // beside its numbers. Narrower: directly under the steps (its button), as wide.
-      const across = await ev(`(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), r = b('#ask-room'), a = b('#ask-answer'), y = b('#ask-main > .yours'), plan = b('#ask-room svg.rm-plan');
-        return { left: Math.round(r.left - (${width} >= 900 ? a.left : y.left)), right: Math.round(r.right - y.right), below: Math.round(r.top - Math.max(a.bottom, y.bottom)), tall: Math.round(a.height - y.height), plan: Math.round(plan.width) }; })()`);
-      const at = width >= 900 ? Math.abs(across.tall) <= 1 && across.plan >= 400 : true;
-      if (!(Math.abs(across.left) <= 1 && Math.abs(across.right) <= 1 && across.below >= 0 && across.below < 40 && at)) wrong.push(`room ${lang} ${width}: the form is not directly under the answer and the steps, across them, or they differ in height (${JSON.stringify(across)})`);
+      // From 900 px: the form beside the steps, where the answer was, as wide, its top level with theirs, its drawing beside its
+      // numbers, the answer under it. Narrower: directly under the steps (its button), as wide.
+      const across = await ev(`(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(), r = b('#ask-room'), a = b('#ask-main > .answers'), y = b('#ask-main > .yours'), plan = b('#ask-room svg.rm-plan'), wide = ${width} >= 900;
+        return { left: Math.round(r.left - (wide ? a.left : y.left)), right: Math.round(r.right - (wide ? a.right : y.right)), below: Math.round(wide ? r.top - y.top : r.top - y.bottom), answer: Math.round(a.top - r.bottom), plan: Math.round(plan.width) }; })()`);
+      const at = width >= 900 ? Math.abs(across.below) <= 2 && across.answer >= 0 && across.plan >= 400 : across.below >= 0 && across.below < 40;
+      if (!(Math.abs(across.left) <= 1 && Math.abs(across.right) <= 1 && at)) wrong.push(`room ${lang} ${width}: the form is not beside the steps above the answer (from 900 px) or under them (${JSON.stringify(across)})`);
       await ev("document.getElementById('ask-room').scrollIntoView(), true");
       await shoot(`room-open-${lang}-${width}-light`);
       await ev("document.querySelector('#ask-room .rm-plus').click(), true"); // one aisle more: now the visitor's own room
@@ -258,7 +253,7 @@ else (async () => {
     const ROOM_AT = "#room=6-9.6-1.5-4-6-m-u-c24";
     await open(`?lang=en${ROOM_AT}`, 1440, "light");
     await waitFor(`document.getElementById('ask-room-line').textContent === ${JSON.stringify(STEP.en.yours(6, "9.6 m", 4, STEP.en.carry[24]))} && !!window.AskRoomStep`, 30000);
-    for (const to of ["ask-yours", "ask-answer"]) {
+    for (const to of ["ask-answer"]) {
       await ev(`document.querySelector('a[href="#${to}"]').click(), true`);
       const after = JSON.parse(await ev("JSON.stringify({ hash: location.hash, search: location.search, focus: document.activeElement && document.activeElement.id })"));
       assert.ok(after.hash === ROOM_AT && after.focus === to, `the link to #${to} took the room out of the address or did not go there (${JSON.stringify(after)})`);
@@ -279,8 +274,8 @@ else (async () => {
     console.log(`race in motion: ${t1} then ${t2} after 2.5 s, button "${label}"`);
     assert.ok(t2 > t1 && label === "Pause", `race: the clock does not run by itself once in view (${t1}, then ${t2}; ${label})`);
     await shoot("race-moving-en-1440-light");
-    // What was read, with the form to correct it opened on what was read.
-    await open("?lang=en", 1440, "light");
+    // What was read of a visitor's file, with the form to correct it opened on what was read (the example's own file is not read out).
+    await open("?state=days&lang=en", 1440, "light");
     await ev("document.querySelector('#ask-answer .reading details').open = true");
     assert.equal(await ev("[...document.querySelectorAll('#ask-answer .reading select')].map((s) => s.selectedOptions[0].textContent).join(',')"), "order_id,sku,size,qty,order_time", "the column form does not open on what was read");
     await shoot("reading-fix-en-1440-light");
@@ -288,14 +283,14 @@ else (async () => {
     await open("?lang=en", 1440, "light");
     const saved = JSON.parse(fs.readFileSync(path.join(ROOT, "src/ask/answers/example.json"), "utf8")).words.en.answer, shown = await ev("document.getElementById('ask-head').textContent");
     assert.ok(shown.length > 40 && saved.startsWith(shown), `the page opens on "${shown}", the saved answer is "${saved}"`);
-    // Keyboard alone: Tab reaches the language link, the file chooser, the deadline, the paste box and its button, the 3D link.
+    // Keyboard alone: Tab reaches the way back to the 3D warehouse, the language link, the file chooser, the deadline, the room's button.
     const reached = new Set();
     for (let i = 0; i < 40; i++) {
       await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
       await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
       reached.add(await ev("(document.activeElement.id || document.activeElement.className || document.activeElement.tagName) + ''"));
     }
-    for (const want of ["lang", "ask-file", "ask-deadline", "ask-paste"]) assert.ok(reached.has(want), `keyboard: Tab never reaches ${want} (reached ${[...reached].join(", ")})`);
+    for (const want of ["home", "lang", "ask-file", "ask-deadline", "ask-room-open"]) assert.ok(reached.has(want), `keyboard: Tab never reaches ${want} (reached ${[...reached].join(", ")})`);
     // A chosen file: the example with a deadline of 12:00 runs crew by crew and ends on the late answer.
     await ev("document.getElementById('ask-deadline').value = '12:00'");
     const choose = async (file) => {

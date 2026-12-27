@@ -1,12 +1,13 @@
 "use strict";
 // Floor plan, wait analysis, order history and the comparison path through them, driven the way a user would.
 const assert = require("node:assert/strict");
+const { simulator } = require("./addresses");
 const {reproduce} = require("../session");
 const {launch} = require("./cdp");
 const depotUrl = require("./depotUrl");
 
 async function run() {
-  const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
+  const url = simulator("http://localhost:3001/");
   url.searchParams.set("debug","1"); url.searchParams.set("lang","ko"); // these checks read Korean text
   const errors = [];
   const b = await launch({bundleOrigin:url.origin, dir:process.env.SHOT_DIR, windowSize:"1366,900",

@@ -18,6 +18,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { launch } = require("./cdp");
+const { simulator, people, ON_SIMULATOR } = require("./addresses");
 
 const ROOT = path.join(__dirname, "../..");
 const OUT = path.join(process.env.APPEARANCE_OUT || path.join(__dirname, "out"), "room3d");
@@ -54,7 +55,7 @@ function roomOf(address) {
 }
 
 async function run() {
-  const front = new URL(process.env.BASE_URL || "http://localhost:3001/"), base = new URL("3d/", front.href.endsWith("/") ? front : front.href + "/");
+  const front = people("http://localhost:3001/"), base = simulator("http://localhost:3001/");
   fs.mkdirSync(OUT, { recursive: true });
   const errors = [], facts = { rooms: {}, largest: null, notes: [] };
   const b = await launch({ bundleOrigin: base.origin, windowSize: "1440,900",
@@ -107,9 +108,13 @@ async function run() {
 
       // 2. the page's button in the room: one press from the answer to the 3D page, where the room is (step 3 at en 1440 checks its aisles)
       assert.ok(page.button, `${r.name}: no "Watch this day in 3D" under the answer in the room (${page.not})`);
+      const left = new URL(await ev("location.href")); // the answer page's address, the room behind its #
       await ev("document.querySelector('[data-watch-day]').click()");
-      await waitFor("location.pathname.endsWith('/3d/') && !!window.__room && window.__room.ready", 120000);
+      await waitFor(`${ON_SIMULATOR} && !!window.__room && window.__room.ready`, 120000);
       log.push(`${r.name}: the page's own button took the day to the 3D room`);
+      // "Back to the answer" is that address again, the room still behind the # (src/core/people.js; the answer page leaves it in the tab's session storage)
+      const back = new URL(await ev("document.querySelector('[data-day-back]').href"));
+      assert.deepEqual([back.pathname, back.hash], [left.pathname, left.hash], `${r.name}: "Back to the answer" is not the answer page's address (${back.href}, left ${left.href})`);
 
       const room3d = { address: page.address, answer: page.head, crew: [payload.scenario.pickers, payload.scenario.packers], endTick: payload.trial.endTick, minute: payload.trial.minute, shots: [] };
       // the first visit as the button makes it: ms from the navigation to the first picture and to the first one that moved, bytes fetched

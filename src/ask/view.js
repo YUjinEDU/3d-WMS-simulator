@@ -51,10 +51,6 @@
       el("p", { class: "note" }, t.note));
     return t.closed ? el("details", { class: "numbers" }, el("summary", null, t.caption), wrap) : wrap;
   }
-  // A list whose first sentences are open and the rest behind one line that says how many (content.js folded).
-  const foldList = (el, head, f, cls) => (f && (f.open.length || f.more.length) ? el("section", { class: cls }, el("h3", null, head),
-    f.open.length ? el("ul", null, f.open.map((i) => el("li", null, i))) : null,
-    f.more.length ? el("details", { class: "fold" }, el("summary", null, f.moreText), el("ul", null, f.more.map((i) => el("li", null, i)))) : null) : null);
   const list = (el, head, items, cls) => (items && items.length ? el("section", { class: cls }, el("h3", null, head), el("ul", null, items.map((i) => el("li", null, i)))) : null);
 
   /**
@@ -76,7 +72,15 @@
     return form;
   }
 
-  /** The answer region. on(action, data) receives: back, cancel, retry, day {day} ("" for no day), columns { field: header }. */
+  // "Watch this day in 3D" under the headline (page.js watchLine shows it and says which day or room; watch.js writes the note)
+  function watch(el, W, on) {
+    const b = el("button", { type: "button", class: "primary", id: "ask-watch-day", "data-watch-day": "", hidden: true }, W.watchDay);
+    b.addEventListener("click", () => on("watch", {}));
+    return el("div", { class: "watch" }, el("p", { class: "actions" }, b), el("p", { id: "ask-watch-what", class: "hint" }), el("p", { id: "ask-watch-room", class: "notice" }),
+      el("p", { id: "ask-watch-note", class: "notice", role: "status", "aria-live": "polite" }));
+  }
+
+  /** The answer region. on(action, data) receives: back, cancel, retry, day {day} ("" for no day), columns { field: header }, watch. */
   function answer(doc, m, W, on) {
     const el = maker(doc), head = m.headline || (m.refusal && m.refusal.head) || (m.error && m.error.head) || (m.progress && m.progress.text) || "";
     const button = (id, text, cls) => { const b = el("button", { type: "button", class: cls || "secondary", "data-action": id }, text); b.addEventListener("click", () => on(id)); return b; };
@@ -96,13 +100,14 @@
       m.reading.fix && el("details", null, el("summary", null, m.reading.fix.summary), columnsForm(el, m.reading.fix, W, on, "ask-fix")));
     // A file of several days: each day's answer under its title, its chart on the scale of the other.
     const parts = m.parts && m.parts.map((p) => el("section", { class: `part ${p.tone}` }, el("h3", null, p.title), el("p", { class: "partline" }, p.headline),
-      p.chart && chart(el, p.chart), p.rest && el("p", { class: "rest" }, p.rest), p.limit && el("p", { class: "limit" }, p.limit)));
+      p.chart && chart(el, p.chart), p.rest && el("p", { class: "rest" }, p.rest))); // the rest of each day's paragraph and its limit: in the fold
     // The reader's reasons are English for now: marked so, for a screen reader on the Korean page.
     const reasons = m.refusal && el("ul", { class: "reasons", lang: W.lang === "en" ? null : "en" }, m.refusal.reasons.map((r) => el("li", null, r)), m.refusal.more && el("li", null, m.refusal.more));
     return el("section", { class: `answer ${m.tone}`, "aria-labelledby": "ask-head" }, el("div", { class: "said" },
       m.label && el("p", { class: "label" }, m.label),
       reading,
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
+      m.watch && watch(el, W, on),
       m.rest && el("p", { class: "rest" }, m.rest),
       m.listRead && el("p", { class: "rest" }, m.listRead), // how one code of the visitor's list was read
       m.times && el("div", { id: "ask-times" }),
@@ -118,19 +123,20 @@
       // the charts first (the answer, on the first screen); the day select and the buttons after them
       parts,
       m.charts ? m.charts.map((c) => chart(el, c)) : m.chart && chart(el, m.chart),
-      m.limit && el("p", { class: "limit" }, m.limit), // answer, picture, reason
       form,
       m.actions.length ? el("p", { class: "actions" }, m.actions.map((a) => button(a, labels[a], a === "retry" ? "primary" : "secondary"))) : null,
       m.problems && list(el, W.problemsHead, m.problems, "problems")));
   }
 
-  /** Below the drop zone: the numbers as a table (closed) and the full lists of what was assumed and not covered. */
+  /** Under the answer, folded: the numbers as a table, then what it assumes (the rest of the answer's paragraph, the limit,
+   * what was assumed, what it does not cover). Printed, both open (take.js prepare), what it does not cover aside. */
   function more(doc, m, W) {
-    if (!m.table && !m.tables && !m.assumed && !m.notCovered) return null;
-    const el = maker(doc);
-    return el("section", { class: "more", "aria-labelledby": "ask-more-head" }, el("h2", { id: "ask-more-head" }, W.moreHead),
-      (m.tables || [m.table]).filter(Boolean).map((t) => table(el, t)),
-      (m.assumed || m.notCovered) && el("div", { class: "lists" }, foldList(el, W.assumedHead, m.assumed, "assumed"), foldList(el, W.notCoveredHead, m.notCovered, "uncovered")));
+    if (!m.table && !m.tables && !m.assumed) return null;
+    const el = maker(doc), items = (l) => el("ul", null, l.map((i) => el("li", null, i))), all = m.assumed ? [...m.assumed.open, ...m.assumed.more] : [];
+    return el("div", { class: "more" }, (m.tables || [m.table]).filter(Boolean).map((t) => table(el, t)),
+      el("details", { class: "fold assumed" }, el("summary", null, W.assumedHead), m.restMore && el("p", null, m.restMore), m.limit && el("p", { class: "limit" }, m.limit),
+        (m.parts || []).map((p) => [p.restMore && el("p", null, W.forDay(p.title, p.restMore)), p.limit && el("p", { class: "limit" }, W.forDay(p.title, p.limit))]),
+        all.length ? items(all) : null, m.notCovered && el("div", { class: "uncovered" }, el("h3", null, W.notCoveredHead), items(m.notCovered))));
   }
 
   // "Show me in 3D" (days/why.json, watch.js)
@@ -140,11 +146,10 @@
     return el("div", null, el("p", { class: "actions" }, button, el("span", { class: "hint" }, W.whyShowHint)), note);
   }
 
-  /** The why answer (content.js whyOf). */
+  /** The why answer (content.js whyOf), folded under its question. */
   function why(doc, m, W, on) {
     const el = maker(doc);
-    return el("section", { class: "why", "aria-labelledby": "ask-why-head" },
-      el("h2", { id: "ask-why-head" }, m.head), el("p", { class: "label" }, m.intro),
+    return el("details", { class: "fold why" }, el("summary", { id: "ask-why-head" }, m.head), el("p", { class: "label" }, m.intro),
       m.notice && el("p", { class: "notice" }, m.notice),
       el("div", { lang: m.lang === W.lang ? null : m.lang }, el("p", { class: "headline small" }, m.headline), m.rest && el("p", null, m.rest), m.causes && el("p", null, m.causes),
         m.show && why3d(el, W, on), table(el, m.table), m.problems && list(el, W.problemsHead, m.problems, "problems"),
@@ -169,43 +174,30 @@
     roomOpen.addEventListener("click", () => on("room", { open: roomOpen.getAttribute("aria-expanded") !== "true" }));
     const roomClose = el("button", { type: "button", class: "secondary" }, W.roomStep.close);
     roomClose.addEventListener("click", () => on("room", { open: false }));
-    const whatIf = el("button", { type: "button", class: "secondary" }, W.shelvesOpen);
-    whatIf.addEventListener("click", () => on("room", { open: true, whatIf: true }));
     pasteRun.addEventListener("click", () => { if (paste.value.trim()) on("paste", { text: paste.value }); });
-    const watchDay = el("button", { type: "button", class: "primary", id: "ask-watch-day", "data-watch-day": "", hidden: true }, W.watchDay);
-    watchDay.addEventListener("click", () => on("watch", {}));
+    // The simulator's header (src/static/studio.css .wm_header), the title, then the visitor's file and room before the answer.
     return el("div", { class: "page" },
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
-      el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline),
-        el("p", { class: "tojump" }, el("a", { href: "#ask-yours" }, W.yoursHead))), lang), // a phone's first screen: the way to the file
+      el("header", { class: "appbar" }, el("b", null, W.name), el("a", { href: `${links.home}?lang=${W.lang}`, class: "home" }, W.home), lang),
       el("main", { id: "ask-main" },
-        // The answer, the day played through (race.js), the visitor's own orders and room (beside it from 900 px), the rest.
-        el("div", { id: "ask-answer", class: "answerslot" }),
-        el("div", { id: "ask-race", class: "answerslot" }),
-        el("section", { class: "yours", "aria-labelledby": "ask-yours" },
-          el("h2", { id: "ask-yours" }, W.yoursHead),
-          el("ol", { class: "steps" },
-            el("li", { id: "ask-step-orders" }, el("h3", null, el("span", { class: "stepno", "aria-hidden": "true" }, "1"), W.stepOrders),
-              el("p", { class: "privacy" }, W.privacy), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
-              el("p", null, W.yoursIntro),
-              el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
-              el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun),
-              el("p", null, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),
-            // which room is played, in one line, and the button that opens the form (page.js roomLine)
-            el("li", { id: "ask-step-room", tabindex: "-1" }, el("h3", null, el("span", { class: "stepno", "aria-hidden": "true" }, "2"), W.roomStep.head),
-              el("p", { id: "ask-room-line" }, W.roomStep.example), el("p", { id: "ask-room-note", class: "hint" }), el("p", null, roomOpen)))),
-        // the room form (room.js, mounted when step 2 opens it): after the steps, so a phone opens it under its button
+        el("section", { class: "yours", id: "ask-yours", "aria-labelledby": "ask-title" },
+          el("h1", { id: "ask-title" }, W.title),
+          el("div", { id: "ask-step-orders" }, el("p", { class: "hint" }, W.help), links.standIn ? el("p", { class: "notice" }, W.standInNote) : null, zone,
+            el("p", { class: "field" }, el("label", { for: "ask-deadline" }, W.deadlineLabel), deadline, el("span", { id: "ask-deadline-hint", class: "hint" }, W.deadlineHint)),
+            el("details", { class: "paste" }, el("summary", null, W.pasteOpen), el("p", { class: "field" }, el("label", { for: "ask-paste" }, W.pasteLabel), paste, pasteRun)),
+            el("p", { class: "hint" }, el("a", { href: links.exampleFile, download: "" }, W.exampleFile))),
+          // which room is played, in one line, and the button that opens the form (page.js roomLine)
+          el("div", { id: "ask-step-room", tabindex: "-1" }, el("h2", null, W.roomStep.head),
+            el("p", { id: "ask-room-line" }, W.roomStep.example), el("p", { id: "ask-room-note", class: "hint" }), el("p", null, roomOpen))),
+        // the room form (room.js, mounted when the step opens it): under its button on a phone, beside the steps from 900 px
         el("div", { id: "ask-room", class: "answerslot", tabindex: "-1", hidden: true }, el("p", { class: "roomclose" }, roomClose), el("div", { id: "ask-room-form" })),
-        el("div", { id: "ask-more", class: "answerslot" }),
-        el("div", { id: "ask-why", class: "answerslot" }),
-        el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.shelvesHead), el("p", null, W.shelvesText), el("p", null, whatIf)),
-        el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText),
-          // page.js watchLine: the button when the answer has a day, the room's sentence for a room
-          el("p", { id: "ask-watch-what", class: "hint" }), el("p", { id: "ask-watch-room", class: "notice" }),
-          el("p", { class: "actions" }, watchDay, el("a", { href: links.threeD, class: "button secondary" }, W.watchLink)),
-          el("p", { id: "ask-watch-note", class: "notice", role: "status", "aria-live": "polite" })),
-        el("section", { class: "glossary", "aria-labelledby": "ask-words" }, el("h2", { id: "ask-words" }, W.wordsHead),
-          el("dl", null, W.glossary.map(([t, d]) => [el("dt", null, t), el("dd", null, d)])))),
+        // the answer, the day played through (race.js), then the folds
+        el("div", { class: "answers" },
+          el("div", { id: "ask-answer", class: "answerslot" }),
+          el("div", { id: "ask-race", class: "answerslot" }),
+          el("div", { id: "ask-more", class: "answerslot" }),
+          el("div", { id: "ask-why", class: "answerslot" }),
+          el("details", { class: "fold glossary" }, el("summary", null, W.wordsHead), el("dl", null, W.glossary.map(([t, d]) => [el("dt", null, t), el("dd", null, d)]))))),
       el("footer", null, el("p", null, W.credit, " ", el("a", { href: W.creditLink }, W.creditLink)), el("p", null, W.licence)),
       el("p", { id: "ask-status", class: "visually-hidden", role: "status", "aria-live": "polite" }));
   }

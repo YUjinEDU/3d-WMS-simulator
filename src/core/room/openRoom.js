@@ -3,7 +3,7 @@
 // (roomStock.js), the people (roomPeople.js), the clock (RoomPlayer.js). What a room does not have (docks, fork trucks, yard, office, storage
 // choices, the hall's panels) is neither shown nor offered: three views, play and pause, the speed, and the card of OwnDay.js.
 //
-//   await openRoom({ scene: simScene, cover: (on, text) => ..., seen, home: "./" })
+//   await openRoom({ scene: simScene, cover: (on, text) => ..., seen, home })
 //   window.__room: { ready, player, view(name), facts(), shot } for the browser checks (scripts/e2e/room3d.js)
 import { ACESFilmicToneMapping, Color, PCFSoftShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -15,6 +15,7 @@ import { warehouseEnvironment, warehouseLights, SKY, EXPOSURE } from "../footwea
 import { RoomPlayer } from "./RoomPlayer";
 import { roomLayout, clockOf } from "../session/yourDay";
 import { dayCard } from "../OwnDay";
+import { answerAddress } from "../people";
 import { t, getLang } from "../words";
 
 const DAY_SPEED = 20; // as the hall's own day (Page.js)
@@ -43,7 +44,7 @@ const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag)
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
 /** Builds the room's page inside `scene` and starts the day. Resolves when the first picture is drawn. */
-export async function openRoom({ scene: host, cover = () => {}, seen, home = "./" }) {
+export async function openRoom({ scene: host, cover = () => {}, seen, home = answerAddress() }) {
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   cover(true, t("page.cover.building"));
   await frames();

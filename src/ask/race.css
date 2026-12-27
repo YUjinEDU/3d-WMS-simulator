@@ -1,11 +1,11 @@
 /* The day played through (race.js): loaded with it, after the page is there, so it is not in the first download. */
-.race { --race-rack: #c9ced6; --race-bench: #aab1bc; background: var(--panel); border-radius: 10px; padding: 1rem; }
+.race { --race-rack: #c9ced6; --race-bench: #aab1bc; border-top: 1px solid var(--line); padding-top: 0.9rem; }
 .race.preparing { min-height: 18rem; color: var(--muted); }
 .racetop { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .racetop h2 { margin: 0; }
 .raceclock { margin: 0; font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .rooms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
-.room .map { position: relative; border: 2px solid transparent; border-radius: 6px; background: var(--bg); }
+.room .map { position: relative; border: 2px solid var(--line); border-radius: 3px; background: var(--bg); }
 .room.chosen .map { border-color: var(--series); }
 .room canvas { display: block; width: 100%; }
 .room .done { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; text-align: center; padding: 0.25rem; }
@@ -14,7 +14,7 @@
 .room.chosen .check { background: var(--series); }
 .room .check::after { content: ""; position: absolute; left: 0.55rem; top: 0.3rem; width: 0.35rem; height: 0.7rem; border: solid var(--bg); border-width: 0 0.18rem 0.18rem 0; transform: rotate(45deg); }
 .room .at { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-.room .plate { display: flex; flex-direction: column; align-items: center; background: var(--panel); border-radius: 6px; padding: 0.1rem 0.4rem; }
+.room .plate { display: flex; flex-direction: column; align-items: center; background: var(--panel); border-radius: 3px; padding: 0.1rem 0.4rem; }
 .room .vs { font-size: 0.75rem; color: var(--muted); line-height: 1.2; word-break: keep-all; }
 .room .vs:empty { display: none; }
 .room .vs:not(.short) { display: none; }
