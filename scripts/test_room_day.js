@@ -25,13 +25,13 @@ const { RoomPlayer } = require("../src/core/room/RoomPlayer");
 const versions = (({ model, data }) => ({ model, data }))(require("./model_version"));
 
 const EXAMPLE = "src/ask/examples/footwear-2023-01-12.csv", WEBSHOP = "lab/samples/people/webshop.csv";
-// The three rooms of the browser check (the garage also with the example's orders and 4 pickers, who use every waiting place), and
+// The three rooms of the browser check (the garage also with the example's orders and 4 pickers, who use four waiting places), and
 // the largest the form takes (for its size and cost).
 const ROOMS = [
   { name: "garage, 2 aisles", file: WEBSHOP, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, pickers: 1, packers: 1, seed: 1 },
   { name: "garage, 2 aisles, 4 pickers", file: EXAMPLE, room: { aisles: 2, aisleLengthM: 4.8, aisleWidthM: 1.2, levels: 4, productsPerShelf: 12 }, pickers: 4, packers: 2, seed: 1 },
   { name: "the form's default", file: EXAMPLE, room: { aisles: 6, aisleLengthM: 9.6, aisleWidthM: 1.5, levels: 4, productsPerShelf: 6 }, pickers: 3, packers: 2, seed: 3 },
-  { name: "12 aisles", file: EXAMPLE, room: { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 5, productsPerShelf: 6, carry: 24 }, pickers: 4, packers: 2, seed: 2 },
+  { name: "12 aisles", file: EXAMPLE, room: { aisles: 12, aisleLengthM: 14.4, aisleWidthM: 1.5, levels: 5, productsPerShelf: 6, carry: 24, pace: 120 }, pickers: 4, packers: 2, seed: 2 },
   { name: "the largest, 20 aisles of 30 m", file: EXAMPLE, room: { aisles: 20, aisleLengthM: 30, aisleWidthM: 2.4, levels: 6, productsPerShelf: 40 }, pickers: 4, packers: 2, seed: 1 },
 ];
 const only = process.argv.find((a) => a.startsWith("--only="))?.slice(7);
@@ -57,13 +57,13 @@ function tryIn(d) {
 
 /** The room player itself (src/core/room/RoomPlayer.js), fed frames of real time at a speed; frames(f) -> [seconds, speed, paused]. */
 function asThePlayer(seen, frames) {
-  const player = new RoomPlayer(seen, { speed: 20 }), W = wallsOf(roomLayout(seen.floor, seen.initial.strategy).layout.floor), body = 0.25;
+  const player = new RoomPlayer(seen, { speed: 20 }), W = wallsOf(roomLayout(seen.floor, seen.initial.strategy).layout.floor, seen.crew.pickers), body = 0.25;
   for (let f = 0; !player.ended; f++) {
     const [seconds, speed, paused] = frames(f);
     player.speed = speed; player.paused = paused;
     player.frame(seconds);
-    // nobody walks through the walls the 3D room draws (roomWalls.js)
-    for (const p of player.sim.pickers) assert.ok(p.x - body >= W.west && p.x + body <= W.east && p.z - body >= W.north && p.z + body <= W.south, `${p.id} at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) is outside the walls drawn ${JSON.stringify(W)}`);
+    // nobody of the crew walks through the walls the 3D room draws (roomWalls.js); the sim's pickers beyond the crew are not drawn
+    for (const p of player.sim.pickers.slice(0, player.sim.pickerCount)) assert.ok(p.x - body >= W.west && p.x + body <= W.east && p.z - body >= W.north && p.z + body <= W.south, `${p.id} at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) is outside the walls drawn ${JSON.stringify(W)}`);
     assert.ok(f < 1e7, "the player never reaches the end");
   }
   assert.equal(player.end.matched, true);
@@ -79,6 +79,9 @@ for (const d of ROOMS) {
   assert.equal(seen.floor.kind, "room");
   assert.deepEqual([seen.floor.spec.aisles, seen.floor.spec.levels, seen.floor.spec.tables], [d.room.aisles, d.room.levels, d.packers]);
   assert.equal(seen.floor.carry, job.rules.tripUnits);
+  // the visitor's pace (docs/design/pace.md) goes with the day: without it the 3D room would play other people than the answer did
+  assert.equal(seen.initial.settings.pickSec, job.rules.pickSec);
+  assert.equal(job.rules.pickSec !== undefined, d.room.pace !== undefined, `${d.name}: the pace reaches the engine`);
 
   // tick by tick: the lab's try, to the digest
   t = cpu();

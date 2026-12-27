@@ -104,6 +104,7 @@
       reading,
       el("h2", { id: "ask-head", tabindex: "-1", class: m.headline ? "headline" : "headline small" }, head),
       m.rest && el("p", { class: "rest" }, m.rest),
+      m.listRead && el("p", { class: "rest" }, m.listRead), // how one code of the visitor's list was read
       m.times && el("div", { id: "ask-times" }),
       m.caution && el("p", { class: "caution" }, el("a", { href: "#ask-step-room" }, m.caution)), // the way in to step 2, your warehouse
       m.limit && el("p", { class: "limit" }, m.limit),

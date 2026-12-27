@@ -9,6 +9,7 @@ const roomWords = require("./roomWords");
 const { ORDERS_A_TRIP } = require("./roomCount");
 
 const num = (n) => n.toLocaleString("en-US");
+const sec = (x) => (Math.round(x * 10) / 10).toFixed(1);
 const nOf = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 const CART = 8; // more than this on one trip is a cart, not a tote (what-to-ask.md)
 
@@ -17,6 +18,10 @@ const EN = {
   carry: (n, given) => given
     ? `People carry ${num(n)} shoe ${n === 1 ? "box" : "boxes"} on a trip, as you said.${n > CART ? " Somebody with a cart passes others here as freely as somebody with a tote, so this is the best case for a cart." : ""}`
     : `People carry a tote of ${n} shoe boxes on a trip, a guess. What people carry moves the crew more than the shape of the room (on a busy test day 5 pickers with a tote of 4, 3 with a cart of 24): say carry= the shoe boxes one person takes on a trip.`,
+  // pace: question.js paceIn (the lines an hour given, or the engine's own here; lab/lib/pace.js, docs/design/pace.md).
+  pace: (p) => p.given
+    ? `One person picks ${num(p.perHour)} order lines in an hour of picking, as you said: here, with what people carry, that is ${sec(p.pickSec)} s a pick at the shelf; the rest of each line is the walk and the start and end of its trip.${p.on !== undefined && Math.abs(p.on - p.perHour) >= 1 ? ` On this day the same people make about ${Math.round(p.on)} an hour.` : ""} Any waiting in your hour is in that pick too, so the crew errs on the side of one too many.`
+    : `One person picks about ${Math.round(p.own)} order lines an hour here, a guess: the simulation's own pace (15 s a pick at waist height). If your people pick more lines an hour, the crew comes out smaller; if fewer, larger. Say pace= the order lines one person picks in an hour of picking (from shelves usually 50 to 100).`,
   trips: (lines, min, n, cap) => `A pick trip ends when ${lines} units or ${min} min of orders have come in, when ${n === 1 ? "the one shoe box" : `the ${n} shoe boxes`} a person carries are full, or at ${cap} orders, whichever is first; a larger order goes out over several trips.`,
   places: {
     "beside-packing": (given) => `Products stand by the sales of the file's other days, the best sellers in the aisles beside packing${given ? ", as you said" : " (assumed; say products=fronts or products=scattered if yours stand otherwise)"}.`,
@@ -38,6 +43,9 @@ const KO = {
   carry: (n, given) => given
     ? `한 번에 신발 상자 ${num(n)}개를 나릅니다(말씀하신 대로).${n > CART ? " 여기서는 카트를 든 사람도 토트를 든 사람처럼 자유롭게 지나치므로, 카트에 가장 좋은 경우입니다." : ""}`
     : `한 번에 신발 상자 ${n}개짜리 토트를 나른다고 짐작했습니다. 무엇을 나르는지가 방 모양보다 인원을 더 크게 바꿉니다(바쁜 시험 날에 토트 4개로 피커 5명, 카트 24개로 3명): carry= 로 한 사람이 한 번에 나르는 신발 상자 수를 알려 주세요.`,
+  pace: (p) => p.given
+    ? `한 사람이 피킹하는 한 시간에 주문 ${num(p.perHour)}줄을 집습니다(말씀하신 대로): 이 방에서 이만큼 나르면 선반에서 한 번 집는 데 ${sec(p.pickSec)}초이고, 줄마다 나머지는 걷기와 그 피킹의 출발과 내려놓기입니다.${p.on !== undefined && Math.abs(p.on - p.perHour) >= 1 ? ` 이 날에는 같은 사람들이 한 시간에 약 ${Math.round(p.on)}줄을 집습니다.` : ""} 여러분의 한 시간에 들어 있는 기다림도 이 시간에 들어가므로, 인원은 모자라기보다 한 명 남는 쪽으로 틀립니다.`
+    : `이 방에서 한 사람이 한 시간에 주문 약 ${Math.round(p.own)}줄을 집는다고 짐작했습니다: 시뮬레이션의 기본 속도(허리 높이에서 한 번 집는 데 15초)입니다. 실제로 더 많이 집으면 인원이 줄고, 적게 집으면 늘어납니다: pace= 로 한 사람이 피킹하는 한 시간에 집는 주문 줄 수를 알려 주세요(선반에서는 보통 50~100).`,
   trips: (lines, min, n, cap) => `피킹 한 번은 주문이 ${lines}개 또는 ${min}분어치 들어오거나, 한 사람이 나르는 신발 상자 ${n}개가 차거나, 주문 ${cap}건이 되면 끝납니다(먼저 오는 쪽). 더 큰 주문은 여러 번에 나갑니다.`,
   places: {
     "beside-packing": (given) => `상품은 파일의 다른 날 판매량 순으로, 잘 팔리는 것이 포장 옆 통로에 있습니다${given ? "(말씀하신 대로)" : "(가정; 다르면 products=fronts 또는 products=scattered)"}.`,
@@ -59,6 +67,8 @@ const KO = {
 EN.page = {
   carry: (n, given) => given ? EN.carry(n, given)
     : `People carry a tote of ${n} shoe boxes on a trip, a guess. What people carry moves the crew more than the shape of the room (on a busy test day 5 pickers with a tote of 4, 3 with a cart of 24): choose what one person carries under "Your warehouse".`,
+  pace: (p) => p.given ? EN.pace(p)
+    : `One person picks about ${Math.round(p.own)} order lines an hour here, a guess: the simulation's own pace (15 s a pick at waist height). If your people pick more lines an hour, the crew comes out smaller; if fewer, larger. Type under "Your warehouse" how many order lines one person picks in an hour.`,
   places: {
     "beside-packing": (given) => `Products stand by the sales of the file's other days, the best sellers in the aisles beside packing${given ? ", as you said" : " (assumed; say otherwise under \"Your warehouse\" if yours stand elsewhere)"}.`,
     scattered: (given) => `Products stand in no order (one map)${given ? ", as you said" : ""}.`,
@@ -71,6 +81,8 @@ EN.page = {
 KO.page = {
   carry: (n, given) => given ? KO.carry(n, given)
     : `한 번에 신발 상자 ${n}개짜리 토트를 나른다고 짐작했습니다. 무엇을 나르는지가 방 모양보다 인원을 더 크게 바꿉니다(바쁜 시험 날에 토트 4개로 피커 5명, 카트 24개로 3명): "우리 창고"에서 한 사람이 한 번에 나르는 것을 골라 주세요.`,
+  pace: (p) => p.given ? KO.pace(p)
+    : `이 방에서 한 사람이 한 시간에 주문 약 ${Math.round(p.own)}줄을 집는다고 짐작했습니다: 시뮬레이션의 기본 속도(허리 높이에서 한 번 집는 데 15초)입니다. 실제로 더 많이 집으면 인원이 줄고, 적게 집으면 늘어납니다: "우리 창고"에 한 사람이 한 시간에 집는 주문 줄 수를 적어 주세요.`,
   places: {
     "beside-packing": (given) => `상품은 파일의 다른 날 판매량 순으로, 잘 팔리는 것이 포장 옆 통로에 있습니다${given ? "(말씀하신 대로)" : "(가정; 다르면 \"우리 창고\"에서 알려 주세요)"}.`,
     scattered: (given) => `상품은 순서 없이 놓여 있습니다(지도 하나)${given ? "(말씀하신 대로)" : ""}.`,
@@ -90,7 +102,7 @@ function roomSentences(r, lang = "en", { page = false, unit = null } = {}) {
   const w = words(lang, { page }), rw = roomWords.words(lang, { page }), cap = r.orderCap ?? ORDERS_A_TRIP;
   const pl = r.where ? whereSaid(r.where, rw, r.form.perShelf) : r.places.oneDay ? w.places.oneDay(r.places.seed) : r.places.rule === "scattered" ? w.places.scattered(r.places.given, r.places.seed) : w.places[r.places.rule](r.places.given);
   const u = unit || r.unit;
-  return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven),
+  return [rw.room(rw, r.form, u), ...notesOf(r, rw, u), w.yours, w.carry(r.carry, r.carryGiven), ...(r.pace ? [w.pace(r.pace)] : []),
     w.trips(r.linesPerWave, r.waveWindowMin, r.carry, cap) + (r.byOrders > 0 ? " " + rw.cartOrders(rw, cap) : ""), pl, w.products(r.products, r.kept), ...(busy(r) ? [rw.mostTrips(rw, r.mostTrips.aisle, r.mostTrips.share)] : []), ...(r.slow ? [w.slow(r.slow)] : [])];
 }
 // The shop's own list (question.js whereData), in the rooms tool's words: where it puts the products, what was moved, what has
@@ -116,9 +128,9 @@ function withRoom(assumptions, room, lang = "en", { replace = null, after = null
   if (open) out.open = [...open.slice(0, i), ...roomOpen(room, lang, { page }), ...open.slice(i + drop)];
   return out;
 }
-// Open on the page: the sentences of what was guessed (people passing freely, what people carry, where products stand).
+// Open on the page: the sentences of what was guessed (people passing freely, what people carry, how fast they pick, where products stand).
 function roomOpen(r, lang = "en", { page = false } = {}) {
-  return [false, ...notesOf(r, roomWords.words(lang, { page })).map(() => false), true, !r.carryGiven, false, !r.places.given || r.places.oneDay, false, ...(busy(r) ? [false] : []), ...(r.slow ? [true] : [])];
+  return [false, ...notesOf(r, roomWords.words(lang, { page })).map(() => false), true, !r.carryGiven, ...(r.pace ? [!r.pace.given] : []), false, !r.places.given || r.places.oneDay, false, ...(busy(r) ? [false] : []), ...(r.slow ? [true] : [])];
 }
 
 /** A refusal of this block's own (null: not one of them; roomWords.js words the room's). */
@@ -127,4 +139,8 @@ const errorWords = (e, lang = "en") => {
   return words(lang).error[e.code] ?? null;
 };
 
-module.exports = { roomSentences, withRoom, roomOpen, words, errorWords, CART };
+// How one of the visitor's codes was read and where it stands in the room (ctx.room.where.read, question.js): the first thing
+// under the answer (people's and why's listRead), because a list read wrongly gives a confident wrong room. null: no list.
+const listRead = (r, lang = "en", { page = false } = {}) => { const x = r?.where?.read, rw = roomWords.words(lang, { page }); return x ? rw.listRead(rw, x) : null; };
+
+module.exports = { roomSentences, withRoom, roomOpen, words, errorWords, listRead, CART };

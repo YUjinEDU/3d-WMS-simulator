@@ -71,7 +71,7 @@ place an order uses is drawn from its real record and empties when picked. A cli
 "behind"): somebody pushing a trolley is always in the picture, where the overview is mostly bare floor. The card says so ("press 1 for the whole floor", `day.camera`); with
 reduced motion the camera stays where it was. The packing moment looks at the benches the day has (`goBenches`, from `sim.anchors.packTables`: their number moves them), the aisle
 moment from the aisle's end. The tiles "Stock accuracy" and "Short pick lines" are gone on a visitor's day (`OwnDay.GONE`): both say 100 % and 0 whatever happens.
-`yourday.js` takes the pictures `cam-follow-*` and `cam-overview-*` (start, 5 minutes, one hour) to compare the two cameras.
+Compared in CI pictures at the start, after 5 minutes and after an hour: every overview picture shows a bare, far floor, every follow picture somebody at work; `yourday.js` keeps `cam-follow-5min` and `cam-overview-5min`.
 
 ## Notes
 

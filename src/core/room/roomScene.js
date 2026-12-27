@@ -50,10 +50,11 @@ export const toWorld = (x, y, z, out = new Vector3()) => out.set(x, y, -z);
 
 /**
  * The room's static parts. layout: roomLayout(...).layout (the sim's own: floor, locs). levels: the form's shelves. Returns
- * { root, top, centre, span, numbers, walls } with root the mirrored group everything of the room goes into; walls: roomWalls.js.
+ * { root, top, centre, span, numbers, walls } with root the mirrored group everything of the room goes into; walls: roomWalls.js for
+ * the crew's `pickers`.
  */
-export function buildRoom(layout, levels) {
-  const f = layout.floor, W = wallsOf(f), root = new Group();
+export function buildRoom(layout, levels, pickers = 1) {
+  const f = layout.floor, W = wallsOf(f, pickers), root = new Group();
   root.scale.z = -1;
   const w = W.east - W.west, d = W.south - W.north, cx = (W.west + W.east) / 2, cz = (W.north + W.south) / 2;
   const ground = new Mesh(new PlaneGeometry(w + 0.6, d + 0.6), new MeshStandardMaterial({ color: 0xcfccc4, roughness: 0.95 }));

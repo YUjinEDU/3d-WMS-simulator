@@ -365,7 +365,9 @@ for (const f of [...PAGE_FILES, ...ENGINE_FILES]) {
   // days/example.json, or the engine's own day, under the key the 3D page reads), which the example needs without the engine.
   // 2026-12-27: + 1,500 bytes for a day that climbs (every order there at the start and no deadline, lab/lib/crew.js climbOf): its chart
   // has a row per crew, pickers and packers, with the crews named marked, and the words for it in the language loaded.
-  const LIMIT = 72000 + 7437 + 800 + 3000 + 400 + 1500; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
+  // 2026-12-27: + 141 bytes for the line on how one code of the visitor's list of places was read (answer.words.<lang>.listRead,
+  // product-layout-study): the model's field and the line under the answer's paragraph.
+  const LIMIT = 72000 + 7437 + 800 + 3000 + 400 + 1500 + 141; // + 400: the css that keeps the button hidden when the answer has no day, and the empty lines out of sight
   console.log("page script and style, bytes before compression: " + sizes.map(([f, b]) => `${f} ${b}`).join(", ") + `; total ${total} of ${LIMIT}`);
   ok(total < LIMIT, `page script and style are ${total} bytes, more than ${LIMIT}`);
 }
@@ -384,6 +386,21 @@ for (const W of [EN, KO]) {
   ok(fig.length === 1 && fig[0] === "chart crews", `${W.lang} climb: the chart has the wide label column (${fig})`);
   const ex = []; walk(View.answer(doc, Content.contentOf({ kind: "example", label: "example", answer: SAVED.example }, W), W, () => {}), (n) => { if (n.tagName === "figure") ex.push(n.attributes.class); });
   ok(ex.join() === "chart", `${W.lang}: the example's chart keeps the narrow one (${ex})`);
+}
+
+// How one code of the visitor's list of places was read (answer.words.<lang>.listRead): a line after the answer's paragraph, for one
+// day and once over several days, in the copied text too.
+{
+  const Take = require("../src/ask/take.js");
+  for (const W of [EN, KO]) for (const name of ["example", "twodays"]) {
+    const said = W.lang === "en" ? '"B-03-4" was read as aisle B, bay 3, shelf 4' : '"B-03-4"는 통로 B, 3번 칸, 4번째 선반으로 읽었습니다';
+    const a = JSON.parse(JSON.stringify(SAVED[name])); a.words[W.lang].listRead = said;
+    const m = Content.contentOf({ kind: "final", label: "yours", fileName: "x.csv", answer: a }, W), shown = [];
+    walk(View.answer(fakeDocument(), m, W, () => {}), (n) => { if (n.tagName === "p" && (n.children || []).some((c) => c.data === said)) shown.push(n); });
+    const without = Content.contentOf({ kind: "final", label: "yours", fileName: "x.csv", answer: SAVED[name] }, W);
+    ok(m.listRead === said && shown.length === 1 && Take.text(m, W, null, "x").split("\n").includes(said) && without.listRead === null,
+      `${W.lang} ${name}: the list's reading is one line of the answer and of the copied text, and nothing without a list`);
+  }
 }
 
 // ---------- the answer to take along (take.js): the copied text is the page's own sentences ----------

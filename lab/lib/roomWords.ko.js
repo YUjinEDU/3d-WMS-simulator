@@ -4,6 +4,7 @@
 const FT = 0.3048;
 const { LIMITS, PILOT } = require("./roomCount"); // the form's range, written once
 const num = (n) => Math.round(n).toLocaleString("ko-KR");
+const part = (v) => (/^\d+$/.test(String(v)) ? String(Number(v)) : String(v));
 const pctOf = (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)}%`; };
 const dir = (x) => (x < 0 ? "덜" : "더");
 /** A range of differences as a person says it: "2~4% 더 걷습니다", across zero "1% 덜 걷거나 3% 더 걷습니다". end: the verb. */
@@ -12,7 +13,7 @@ function walkRange(lo, hi, end = "걷습니다") {
   const [a, b] = [pctOf(lo), pctOf(hi)].sort((p, q) => parseFloat(p) - parseFloat(q));
   return `${a === b ? a : `${a.replace("%", "")}~${b}`} ${dir(hi)} ${end}`;
 }
-const FIELD = { aisles: "통로 수", length: "통로 길이", width: "통로 폭", shelves: "선반 단수", perShelf: "한 칸의 상품 수", carry: "나르는 양", buildingWidth: "건물", buildingDepth: "건물", bayLength: "칸 길이", "--now": "지금의 방" };
+const FIELD = { aisles: "통로 수", length: "통로 길이", width: "통로 폭", shelves: "선반 단수", perShelf: "한 칸의 상품 수", carry: "나르는 양", pace: "한 시간의 주문 줄 수", buildingWidth: "건물", buildingDepth: "건물", bayLength: "칸 길이", "--now": "지금의 방" };
 module.exports = {
   len: (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)}ft` : `${+m.toFixed(1)}m`),
   pct: (x) => { const a = Math.abs(100 * x); return `${a >= 1 ? a.toFixed(0) : a.toFixed(1)}%`; },
@@ -45,6 +46,9 @@ module.exports = {
   listWays: (w, x, lo, hi) => `목록만으로는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지 알 수 없습니다. 경우마다 세어 보아도 답은 같습니다(${walkRange(lo, hi, "걸음")}). 1번 칸은 포장대 쪽, 홀수와 짝수는 마주 본다고 봅니다.`,
   listWay: (w, way) => `알려 준 칸 번호: ${w.wayName(w, way)}.`,
   listWaysWalk: (w, x) => `목록에는 통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 보는지가 없습니다. ${w.wayName(w, x.way)}(으)로 보았습니다. 다른 방식으로 읽으면 이날 걷는 거리는 ${x.ways.matters ? `${w.signed(w, x.ways.lo)}~${w.signed(w, x.ways.hi)}입니다: 칸 번호가 어떻게 매겨지는지 알려 주세요` : "거의 같습니다"}.`,
+  listRead: (w, r) => `목록에서 "${r.code}" 자리는 통로 ${part(r.aisle)}, 칸 ${part(r.bay)}, ${r.shelf === null ? "선반 없음" : `선반 ${part(r.shelf)}`}로 읽었습니다${r.in ? `. 방에서는 ${[
+    ...(r.in.aisles > 1 ? [`통로 ${num(r.in.aisles)}개 중 왼쪽에서 ${r.in.aisle}번째`] : []), `포장대 쪽에서 ${r.in.fromPacking}번째 칸`, ...(r.in.shelves > 1 ? [`선반 ${num(r.in.shelves)}단 중 ${r.in.shelf}번째`] : [])].join(", ")}입니다` : ""}.${r.in ? ` ${w.listReadCheck}` : ""}`,
+  listReadCheck: "코드가 이렇게 매겨져 있지 않다면 이 답은 다른 방의 답입니다: --parts와 --numbering으로 어떻게 매겨지는지 알려 주세요.",
   listLabels: (w, ex) => `코드에 각 부분의 이름이 붙어 있어("${ex}"처럼) 그 이름대로 읽습니다.`,
   listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭. --now "bay=1.2 width=1.5"처럼 쓰면 됩니다(통로 전체 길이는 length=).`,
   listRoomSides: (w, r) => `홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 본다면 통로마다 ${r.bays.parity}칸이고, bay=는 그렇게 셉니다. 그렇지 않다면 length=로 알려 주세요.`,
@@ -78,7 +82,7 @@ module.exports = {
   parts: (w, p, r) => `${r ? `${w.rule[r]} 놓여 있을 때, ` : ""}이 차이 가운데 쓰는 자리 수 때문에 ${w.pct(p.places)} ${p.places < 0 ? "줄고" : "늘고"}, 모양 때문에 ${w.pct(p.shape)} ${p.shape < 0 ? "줍니다" : "늡니다"}.`,
   closeUp: (w, s, rule, n, known) => `선반을 옮기지 않고도: ${rule === "given" ? "지금 자리에 있는" : "순서 없이 놓인"} 상품 ${num(n)}가지를 모두 포장대에서 가까운 ${num(n)}자리로 모으면(먼 자리는 비워 두고) 걷는 거리가 ${w.pct(s.mean)} 줄어듭니다${w.pct(s.max) === w.pct(s.min) ? "" : `(날마다 ${w.pct(s.max).replace("%", "")}~${w.pct(s.min)})`}.${known ? "" : w.closeUpGuess}`,
   closeUpGuess: " 파일의 상품만 센 것입니다. 주문되지 않은 보관 상품도 자리를 차지하므로 실제로는 덜 줄어듭니다(보관하는 상품 가짓수는 --products로 알려 주세요).",
-  passNo: (w, r, b) => `통로에 한 사람만 들어갈 수 있다면(${w.rule[r]}): 가장 붐비는 통로 하나만 해도 지금 하루 약 ${Math.round(b.now.mean)}분, 바꾼 뒤 ${Math.round(b.then.mean)}분 동안 사람이 있어야 합니다(한 번 들를 때 15.1초로 셈). 사람을 몇 명 더 두어도 마지막 주문은 시작 후 그보다 일찍 포장할 수 없습니다.`,
+  passNo: (w, r, b, s = 15.1, pace = null) => `통로에 한 사람만 들어갈 수 있다면(${w.rule[r]}): 가장 붐비는 통로 하나만 해도 지금 하루 약 ${Math.round(b.now.mean)}분, 바꾼 뒤 ${Math.round(b.then.mean)}분 동안 사람이 있어야 합니다(한 번 들를 때 ${s.toFixed(1)}초로 셈${pace === null ? "" : `, 한 시간에 ${num(pace)}줄`}). 사람을 몇 명 더 두어도 마지막 주문은 시작 후 그보다 일찍 포장할 수 없습니다.`,
   also: (w, list) => `이렇게도 알려 줄 수 있습니다: ${list.map((o) => `${o.in ? `${o.in}에 ` : ""}${o.example}(${w.alsoWhat[o.option]})`).join(", ")}.`,
   alsoWhat: { carry: "한 사람이 한 번에 나르는 신발 상자 수", numbering: "통로의 어느 끝이 1번 칸인지, 홀수 칸과 짝수 칸이 마주 보는지", parts: "자리 코드의 어느 부분이 통로, 칸, 선반인지", where: "상품이 있는 곳: beside-packing, fronts 또는 scattered", list: "상품마다 어디 있는지 적은 목록", pass: "통로에서 두 사람이 비켜 지나갈 수 없음: 그러면 가장 붐비는 통로가 한계를 정합니다", start: "작업 시작 시각", cutoff: "그날 주문 마감 시각" },
 
@@ -164,6 +168,10 @@ module.exports = {
     bayNeedsList: () => "bay=는 칸 하나의 길이로, 목록의 칸 수와 곱해 셉니다: --where도 주거나, 통로 전체 길이를 length=로 주세요.",
     needsWhere: (w, v) => `--${v.key}는 상품 위치 목록에 대한 것입니다: --where stock.csv도 주세요.`,
     carryThen: (w, v) => `나르는 양은 바꾸기 전과 뒤가 같습니다(지금 신발 상자 ${v.from}개, 바꾼 뒤 ${v.to}개): 이 계산은 방을 비교합니다. carry=는 --now에만 쓰세요.`,
+    paceThen: (w, v) => `피킹 속도는 바꾸기 전과 뒤가 같습니다(지금 ${v.from === null ? "말하지 않음" : `한 시간에 ${v.from}줄`}, 바꾼 뒤 ${v.to}줄): 방이 아니라 사람의 것입니다. pace=는 --now에만 쓰세요.`,
+    notNumber: (w, v) => `${v.key}=${v.value}: ${v.lo}부터 ${v.hi}까지의 수여야 합니다.`,
+    paceHigh: (w, v) => `이 방에서 한 번에 신발 상자 ${v.carry}개를 나르면 한 시간에 주문 ${v.pace}줄은 피킹할 수 없습니다: 한 번 집는 데 3초라 해도, 걷기와 매번의 출발·내려놓기로 많아야 ${v.hi}줄입니다. 한 번에 더 많이 나르거나(carry=) 걷는 길이 짧으면 더 됩니다.`,
+    paceLow: (w, v) => `한 시간에 주문 ${v.pace}줄은 선반 피킹보다 느립니다: 한 번 집는 데 1분이라 해도 이 방에서는 ${v.lo}줄입니다. 쉬는 시간이나 다른 일이 아니라 피킹한 시간의 줄 수만 세어 주세요.`,
     lengthAndBay: () => "length=(통로 전체)와 bay=(칸 하나) 가운데 하나만 주세요.",
     whereNeedsRoom: () => "--then에는 --now도 있어야 합니다. --where가 있으면 --now에는 통로의 길이와 폭만 있으면 됩니다.",
     notClock: (w, v) => `--${v.key} ${v.value}: 15:00처럼 시각으로 쓰세요(마감은 24:00도 됩니다).`,
@@ -177,6 +185,7 @@ module.exports = {
     listRoom: (w, r) => `목록에 통로 ${r.aisles}개, 통로마다 칸이 최대 ${r.bays.along}개, 선반 ${r.shelves}단이 있습니다. 두 가지를 재어 주세요: 선반 한 칸의 길이와 통로 폭.`,
     listRoomSides: (w, r) => `홀수 칸과 짝수 칸이 통로를 사이에 두고 마주 본다면 통로마다 ${r.bays.parity}칸입니다.`,
     listAskHow: () => "어느 부분이 무엇인지 알려 주세요.",
+    listReadCheck: "코드가 이렇게 매겨져 있지 않다면 이 답은 다른 방의 답입니다: 어떻게 매겨지는지 알려 주세요.",
     listSays: (s) => String(s).replace(/ (?:Add|Name it with|say so with) --column .*?(?: to say so)?\.(?= |$)/g, "").replace(/--column "(\w+)=([^"]*)"/g, '"$2" as the $1'), // the reader's sentence without its setting, as in roomWords.js
     note: {
       widthAssumed: (w, n, unit) => `통로 폭은 ${w.len(n.m, unit)}로 봅니다(폭을 알려 주면 바뀝니다).`,
@@ -193,6 +202,9 @@ module.exports = {
       bayNeedsList: () => "칸 하나의 길이는 목록의 칸 수와 곱해 셉니다: 목록도 주거나, 통로 전체 길이를 주세요.",
       needsWhere: () => "상품 위치 목록에 대한 것입니다: 목록도 주세요.",
       carryThen: (w, v) => `나르는 양은 바꾸기 전과 뒤가 같습니다(지금 신발 상자 ${v.from}개, 바꾼 뒤 ${v.to}개): 이 계산은 방을 비교합니다.`,
+      paceThen: (w, v) => `피킹 속도는 바꾸기 전과 뒤가 같습니다(지금 ${v.from === null ? "말하지 않음" : `한 시간에 ${v.from}줄`}, 바꾼 뒤 ${v.to}줄): 방이 아니라 사람의 것입니다.`,
+      notNumber: (w, v) => `${FIELD[v.key] ?? v.key} ${v.value}: ${v.lo}부터 ${v.hi}까지의 수여야 합니다.`,
+      paceHigh: (w, v) => `이 방에서 한 번에 신발 상자 ${v.carry}개를 나르면 한 시간에 주문 ${v.pace}줄은 피킹할 수 없습니다: 한 번 집는 데 3초라 해도, 걷기와 매번의 출발·내려놓기로 많아야 ${v.hi}줄입니다. 한 번에 더 많이 나르거나 걷는 길이 짧으면 더 됩니다.`,
       lengthAndBay: () => "통로 전체 길이와 칸 하나의 길이 가운데 하나만 주세요.",
       whereNeedsRoom: () => "변경에는 지금의 방도 있어야 합니다.",
       notLength: (w, v) => `${FIELD[v.key] ?? v.key} ${v.value}는 길이가 아닙니다: 미터(12 또는 12m)나 피트(40ft)로 쓰세요.`,

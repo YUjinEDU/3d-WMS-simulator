@@ -80,6 +80,9 @@
 .rm-carry-other label { font-weight: 600; }
 .rm-carry-other input[type="text"] { width: 4.6rem; height: 44px; text-align: center; font-size: 1.1rem; }
 .rm-carry-other .rm-hint { flex: 1 1 100%; }
+.rm-pace { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; margin-top: 1rem; }
+.rm-pace > .rm-field-label, .rm-pace > .rm-hint, .rm-pace > .rm-note { flex: 1 1 100%; margin: 0; }
+.rm-pace input { width: 10rem; max-width: 100%; height: 44px; text-align: center; font-size: 1.1rem; }
 
 /* Step 3 and "What if". */
 .rm-fit { font-weight: 600; font-size: 1.05rem; }
@@ -99,7 +102,8 @@
 .rm-line.rm-refused, .rm-line.rm-error { border-left: 4px solid var(--warn-line); padding-left: 0.6rem; }
 .rm-products-then { font-weight: 600; }
 .rm-people { justify-self: start; min-height: 48px; margin-top: 0.25rem; }
-.rm-small { display: grid; gap: 0.1rem; }
+.rm-side { display: contents; }
+.rm-small { display: grid; gap: 0.1rem; order: 1; }
 .rm-small .rm-key { margin: 0.2rem 0; }
 
 /* The plan. Its numbers are in metres: text is sized against the room, and hidden where the drawing is too small to read it. */
@@ -144,10 +148,12 @@
 }
 @container rm (min-width: 840px) {
   .rm-body { grid-template-columns: clamp(300px, 40%, 520px) minmax(0, 1fr); column-gap: 1.75rem; align-items: start; }
-  .rm-stage { order: 2; top: 0.75rem; border-bottom: 0; padding: 0; }
+  .rm-side { display: grid; gap: 0.75rem; order: 2; position: sticky; top: 0.75rem; }
+  .rm-stage { position: static; border-bottom: 0; padding: 0; }
+  .rm-small { order: 0; }
   .rm-steps { order: 1; }
-  .rm-plan { max-height: min(calc(100vh - 3rem), 780px); }
-  .rm-two .rm-plan { max-height: min(calc(100vh - 5rem), 640px); }
+  .rm-plan { max-height: min(calc(100vh - 13rem), 780px); }
+  .rm-two .rm-plan { max-height: min(calc(100vh - 15rem), 640px); }
 }
 @media (forced-colors: active) {
   .rm-face, .rm-s0, .rm-s1, .rm-s2, .rm-s3, .rm-s4 { fill: CanvasText; } .rm-empty, .rm-floor { fill: Canvas; } .rm-wall, .rm-route { stroke: CanvasText; }

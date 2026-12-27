@@ -152,17 +152,14 @@ async function run() {
         assert.ok(look.scenery > 0 && look.ordered > 0, "places the orders use are real, the others scenery: " + JSON.stringify(look));
         log.push(`${tag}: follows ${look.who}, ${Math.round(look.full * 100)} % of the places hold boxes (${look.ordered} cells from orders, ${look.scenery} scenery), the two tiles are gone`);
         if (lang === "en" && width === 1440) {
-          // the camera to choose: follow or the overview, at the start, after 5 minutes and after an hour (pictures to compare)
-          const playTo = async (target) => { for (let i = 0; i < 400 && (await tick()) < target; i++) await ev("__wms.timeline.update(1)"); await sleep(600); };
-          for (const [name, at] of [["start", 0], ["5min", 1200], ["1h", 14400]]) {
-            await playTo(at);
-            await shot(`cam-follow-${name}`);
-            await ev("__wms.goPreset(1)"); await sleep(2500);
-            await shot(`cam-overview-${name}`);
-            await ev("__wms.followFirstPicker()"); await sleep(600);
-          }
+          // the camera: behind a picker five minutes in too (compared with the overview on 2026-12-27 at the start, 5 minutes and an hour: in every overview picture the floor
+          // is bare and far, in every follow picture somebody is working), and 1 (Overview) leaves the picker
+          for (let i = 0; i < 100 && (await tick()) < 1200; i++) await ev("__wms.timeline.update(1)");
+          await sleep(600);
+          await shot("cam-follow-5min");
           await ev("__wms.goPreset(1)"); await sleep(1500);
           assert.equal(await ev("!!__wms.nav.followAgent"), false, "1 (Overview) leaves the picker");
+          await shot("cam-overview-5min");
           await ev("__wms.followFirstPicker()");
         }
 
