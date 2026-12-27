@@ -137,7 +137,7 @@ We would rather tell you than have you find out.
 - **The size of your items can halve the answer.** For one day of a [gift shop](docs/data/public-datasets.md), 6 pickers when one item fills a shoe box, 3 when
   four fit in it. Say it with `--perShoeBox`. [What moves the answer](docs/design/people-review.md)
 - **The reader can misread a file.** On 57 exports it had never seen (column names of real programs, rows we made up) it read
-  27 right at once, asked the right question for 21, refused 6 and got 3 wrong without saying so. Every answer begins with the columns it read: check them.
+  27 right at once, asked the right question for 21, refused 6 and got 3 wrong without saying so (repaired since). Every answer begins with the columns it read: check them.
 
 Everything you did not give is listed beside the answer. All known gaps: [docs/product.md](docs/product.md#known-gaps-in-the-model).
 
