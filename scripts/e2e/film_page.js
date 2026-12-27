@@ -1,11 +1,10 @@
-// Two films of the answer page for the README, made in headless Chrome from the page itself (dist/, the site as Pages serves
-// it), and taken again with one command whenever the page's words change:
-//   room    about 12 s: an order file over the drop zone (the deadline 16:00 given); dropped, the visitor's room (the
+// The film of the people page for docs/your-warehouse.md (and its Korean twin), made in headless Chrome from the page itself
+// (dist/, the site as Pages serves it), and taken again with one command whenever the page's words change:
+//   room    about 15 s: an order file over the drop zone (the deadline 16:00 given); dropped, the visitor's room (the
 //           candle garage) stands drawn with its people and the round of the file; one aisle more, longer aisles and
-//           "A cart" change the drawing; "How many people does this room need?"; the crews come in; the answer, held 3 s.
-//   whatif  about 6 s: the same room and file; "What if I change it?" and the ready change that saves most: both rooms side
-//           by side with the same round, and the line that says what it saves, held 3 s.
-// Each for desktop (a page 1200 px wide, drawn 1200 px) and phone (390 px at 2x), light and dark, English and Korean.
+//           "A cart" change the drawing; "How many people does this room need?"; the crews come in; the answer, held, and the
+//           button that takes the day to 3D.
+// A page 1200 px wide, drawn 1200 px, light, English and Korean.
 //
 // Time is the film's, not the browser's: every picture is taken at a film second chosen here (a press, a pan, a hold), so a
 // slow runner makes the same film. Only the page's own work runs in real time (reading the file, counting the crews); it is
@@ -14,9 +13,9 @@
 // decides what is in the picture) and watches AskEngine.ask to know when the answer is final.
 //
 //   npm run build && npm run film:page                      everything (Chrome via CHROME_PATH, ffmpeg and Python with Pillow)
-//   node scripts/e2e/film_page.js [--film=room,whatif] [--device=desktop,phone] [--scheme=light,dark] [--lang=en,ko] [outDir]
+//   node scripts/e2e/film_page.js [--lang=en,ko] [outDir]
 //   node scripts/e2e/film_page.js --assemble [outDir]       the films again from the pictures kept in outDir, without Chrome
-//   node scripts/e2e/film_page.js --publish [outDir]        copy the films of outDir into docs/img/film/ (page-*.webp|gif|jpg, page.json)
+//   node scripts/e2e/film_page.js --publish [outDir]        copy the films of outDir into docs/img/film/ (page-*.webp, page.json)
 // outDir defaults to scripts/e2e/out/film-page. Exit 1 when the page gives no answer or a film is over its limits.
 "use strict";
 const fs = require("fs");
@@ -24,10 +23,11 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "../..");
+const { PATHS } = require("./addresses");
 // Everything the film relies on in the page. When the page changes, change it here.
 const ROOM = require("../../src/ask/make/candles_csv").GARAGE.address; // the candle garage: 4 aisles of 3.6 m, 1.2 m wide, 3 shelves, 6 products a shelf
 const PAGE = {
-  path: "/",
+  path: PATHS.people,
   query: (lang) => `?lang=${lang}&room=${ROOM}`,
   ready: "!!document.querySelector('[data-ready]') && !!window.AskEngine", // drawn, and the engine loaded (page.js ready())
   drop: "#ask-drop",
@@ -40,27 +40,21 @@ const PAGE = {
   lengthMore: "#rm-now-length ~ .rm-plus",
   cart: "label[for=rm-carry-cart]",
   people: "#ask-room-form .rm-people",
-  whatif: "#ask-room-form .rm-whatif",
-  readyOf: (i) => `#ask-room-form .rm-readies .rm-ready:nth-of-type(${i + 1})`, // the ready changes of "What if"
-  line: "#ask-room-form .rm-line",
-  whereNone: "#rm-where-scattered",                       // "No, in no particular order"
   stage: "#ask-room-form .rm-stage",
   answer: "#ask-answer",
   head: "#ask-head",
+  watch: "[data-watch-day]:not([hidden])",                            // "Watch this day in 3D", under the answer in a room
   busy: ".busy",
 };
 const FILE = "candles-orders.csv", DEADLINE = "16:00"; // the van comes at 16:00
 const DEVICES = {
   // width, height: the window the page is laid out in (CSS px); film: the film's size; minW: the narrowest box filmed (the
-  // closest the camera comes: 1200 / 560, about 2x on a wide page; none on a phone, whose page is already the film's width).
-  // fps, keyEvery (s): a phone's film is mostly scrolling, every picture new: fewer of them to stay under its limit.
-  desktop: { width: 1200, height: 900, mobile: false, film: [1200, 675], minW: 560, maxBytes: 1.6e6, fps: 15, keyEvery: 2,
+  // closest the camera comes: 1200 / 560, about 2x on a wide page). fps, keyEvery (s).
+  desktop: { width: 1200, height: 900, mobile: false, film: [1200, 675], minW: 560, maxBytes: 2e6, fps: 15, keyEvery: 2,
     ladder: [[1200, 85], [1200, 78], [1200, 70], [1080, 70], [960, 66], [840, 60]] },
-  phone: { width: 390, height: 844, mobile: true, film: [780, 1388], minW: 390, maxBytes: 1.2e6, fps: 12, keyEvery: 3,
-    ladder: [[780, 80], [780, 72], [702, 72], [702, 64], [624, 64], [624, 56], [546, 56]] },
 };
-const LIMIT = { gif: 2e6, still: 250e3 };
-const SCHEMES = ["light", "dark"], LANGS = ["en", "ko"], FILMS = ["room", "whatif"];
+const LIMIT = { still: 250e3, sec: 18 };
+const SCHEMES = ["light"], LANGS = ["en", "ko"], FILMS = ["room"];
 
 // The order file: a made-up candle shop the week before Christmas (src/ask/make/candles_csv.js, the README's and the room
 // form's checks use the same file).
@@ -264,8 +258,8 @@ async function film(cdp, url, name, device, scheme, lang, keep) {
     const f = new File([${JSON.stringify(text)}], ${JSON.stringify(FILE)}, { type: "text/csv" }), dt = new DataTransfer(); dt.items.add(f); window.__filmDrag = dt;
     for (const t of ${JSON.stringify(only ? ["drop"] : ["dragenter", "dragover"])}) z.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true })); return true; })()`);
 
-  let answer = null, chosen = null, tried = null;
-  if (name === "room") {
+  let answer = null;
+  {
     // Frame 0: the file held over the drop zone, lit as the page lights it, the deadline 16:00 beside it.
     await cut(await aim([PAGE.drop, PAGE.deadline]));
     const z = await view(PAGE.drop);
@@ -278,10 +272,10 @@ async function film(cdp, url, name, device, scheme, lang, keep) {
     pointer = { ...pointer, card: 0, cardScale: 1 };
     await real(`${PAGE.withFile} && ${PAGE.settled}`, 0.25, 60, "the file read: the room drawn with it");
     await go(await aim([PAGE.aislesMore, PAGE.lengthMore], { withStage: true }), 0.5, "to the room");
-    await press(PAGE.aislesMore, "one aisle more");
-    await press(PAGE.lengthMore, "aisles one bay longer", { travel: 0.3 });
+    await press(PAGE.aislesMore, "one aisle more", { after: 0.7 });
+    await press(PAGE.lengthMore, "aisles one bay longer", { travel: 0.35, after: 0.7 });
     await go(await aim([PAGE.cart], { withStage: true }), 0.35);
-    await press(PAGE.cart, "a cart", { after: 0.5 });
+    await press(PAGE.cart, "a cart", { after: 0.8 });
     await go(await aim([PAGE.people], { withStage: true }), 0.3);
     // The button; the camera goes up to the answer while the crews come in.
     const r = await view(PAGE.people), to = { x: r.x + r.w / 2, y: r.y + r.h / 2 }, from = { ...pointer };
@@ -296,52 +290,20 @@ async function film(cdp, url, name, device, scheme, lang, keep) {
     await ev("document.fonts.ready.then(() => true)");
     await cut(await aim([PAGE.head], { pad: 18 })); // the answer grew when it was final
     await hold(3, "the answer");
+    // The button under the answer that takes this day to the room in 3D: the pointer on it, not pressed.
+    if (await view(PAGE.watch)) {
+      await go(await aim([PAGE.head, PAGE.watch], { pad: 18 }), 0.5, "to the button to 3D"); // the whole answer line and the button
+      const b = await view(PAGE.watch), to = { x: b.x + b.w * 0.5, y: b.y + b.h * 0.55 }, from = { x: to.x + 120, y: to.y + 90 };
+      await move(0.5, (u) => setPointer((pointer = { ...pointer, show: 1, card: 0, press: -1, x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u })), "the button to 3D");
+      await hold(1.5);
+    } else throw Error(`${name} ${lang}: no button to 3D under the answer`);
     answer = await ev(`(document.querySelector(${JSON.stringify(PAGE.head)})?.textContent || window.__film.answer || "").slice(0, 400)`);
     if (!/\d/.test(answer)) throw Error(`${name} ${lang}: no answer on the page: ${answer}`);
-  } else {
-    // Not filmed: the file dropped and read; "Do your best sellers stand next to packing?" answered "no particular order"
-    // (otherwise every change "depends on where your products stand"); each ready change tried for what it saves; the
-    // room back as it was.
-    await dropFile(true);
-    await waitFor(`${PAGE.withFile} && ${PAGE.settled}`, 60000);
-    await ev(`(() => { const r = document.querySelector(${JSON.stringify(PAGE.whereNone)}); if (r) r.click(); return true; })()`);
-    await waitFor(PAGE.settled, 20000);
-    await ev(`(document.querySelector(${JSON.stringify(PAGE.whatif)}).click(), true)`);
-    tried = [];
-    for (let i = 0; i < 3; i++) {
-      const ok = await ev(`(() => { const b = document.querySelector(${JSON.stringify(PAGE.readyOf(i))}); if (!b || b.disabled) return false; b.click(); return true; })()`);
-      if (!ok) { tried.push({ i, text: null }); continue; }
-      await waitFor(PAGE.settled, 30000);
-      const said = await ev(`(() => { const l = document.querySelector(${JSON.stringify(PAGE.line)}); return { text: l.textContent, kind: l.getAttribute("class"), button: document.querySelector(${JSON.stringify(PAGE.readyOf(i))}).textContent }; })()`);
-      // What it saves: the line's verdict "less" first, then the largest "N % less" it says anywhere (a rule of products).
-      const less = [...said.text.matchAll(/(\d+(?:[.,]\d+)?)\s?%\s?(?:less|덜|줄)/g)].map((m) => Number(m[1].replace(",", ".")));
-      const pct = less.length ? Math.max(...less) : 0, saves = /rm-less/.test(said.kind);
-      tried.push({ i, ...said, pct, saves, score: (saves ? 1000 : 0) + pct });
-    }
-    chosen = tried.filter((x) => x.text).sort((a, b) => b.score - a.score)[0];
-    if (!chosen) throw Error(`${name} ${lang}: no ready change could be pressed`);
-    await ev(`(document.querySelector("#ask-room-form .rm-back").click(), document.querySelector(${JSON.stringify(PAGE.whatif)}).click(), true)`);
-    await waitFor(PAGE.settled, 20000);
-    await settle();
-    // Filmed: the room, "What if I change it?", the ready change, both rooms and the line.
-    await cut(await aim([PAGE.whatif], { withStage: true }));
-    const w = await view(PAGE.whatif);
-    pointer = { x: w.x + w.w * 0.75, y: Math.min(D.height - 40, w.y + w.h + 50), show: 1, card: 0, press: -1 };
-    await setPointer(pointer);
-    await hold(0.5, "the room");
-    await press(PAGE.whatif, "what if I change it?", { travel: 0.35, after: 0.25 });
-    await go(await aim([PAGE.readyOf(chosen.i)], { withStage: true }), 0.3);
-    await press(PAGE.readyOf(chosen.i), chosen.button, { travel: 0.35, after: 0.1 });
-    pointer = { ...pointer, show: 0 };
-    await setPointer(pointer);
-    await go(await aim([PAGE.line], { withStage: true }), 0.35, "the line");
-    await hold(3, "what it saves");
-    answer = await ev(`document.querySelector(${JSON.stringify(PAGE.line)}).textContent`);
   }
   // The room the answer was given for, as the page itself writes it in its address (room.js addressWith: #room= the room,
   // then= the changed one, behind the #).
   const address = JSON.parse(await ev(`JSON.stringify((() => { const p = new URLSearchParams(location.hash.slice(1)); return { room: p.get("room"), then: p.get("then") }; })())`));
-  fs.writeFileSync(path.join(keep, "frames.json"), JSON.stringify({ film: name, device, scheme, lang, fps: D.fps, size: D.film, room: ROOM, address, file: FILE, deadline: DEADLINE, answer, chosen, tried, marks, frames }, null, 1));
+  fs.writeFileSync(path.join(keep, "frames.json"), JSON.stringify({ film: name, device, scheme, lang, fps: D.fps, size: D.film, room: ROOM, address, file: FILE, deadline: DEADLINE, answer, marks, frames }, null, 1));
   console.log(`${name} ${device} ${scheme} ${lang}: ${frames.length} pictures, ${(frames.length / D.fps).toFixed(1)} s; ${marks.map((m) => `${m.note} ${m.workSec} s shown in ${m.shownSec} s`).join("; ")}; ${String(answer).split(/(?<=[.다])\s/)[0]}`);
 }
 
@@ -398,19 +360,12 @@ const firstSentence = (text) => (String(text || "").replace(/\s+/g, " ").trim().
  *  that gives the same first sentence (film_check.py --answers runs it). */
 function labOf(film, lang, address, answer) {
   const room = roomOf(address.room), env = {};
-  let args;
-  if (film === "room") args = ["lab/cli.js", "people", FILE, "--lang", lang, "--deadline", DEADLINE, "--room", wordsOf(room), "--jobs", "2"];
-  else {
-    const then = roomOf(address.then), change = {};
-    for (const k of ["aisles", "length", "width", "shelves", "perShelf"]) if (then[k] !== room[k]) change[k] = then[k];
-    if (then.products) change.products = then.products;
-    args = ["lab/cli.js", "rooms", FILE, "--lang", lang, "--now", wordsOf(room), "--then", wordsOf(change)];
-  }
+  const args = ["lab/cli.js", "people", FILE, "--lang", lang, "--deadline", DEADLINE, "--room", wordsOf(room), "--jobs", "2"];
   const q = (a) => (/^[\w./:=-]+$/.test(a) ? a : `"${a}"`);
-  return { address, room, then: address.then ? roomOf(address.then) : null, sentence: firstSentence(answer), lab: { make: ["src/ask/make/candles_csv.js", FILE], args, env },
+  return { address, room, sentence: firstSentence(answer), lab: { make: ["src/ask/make/candles_csv.js", FILE], args, env },
     command: `node src/ask/make/candles_csv.js ${FILE} && node ${args.map(q).join(" ")}` };
 }
-const base = (v) => `page-${v.film}${v.device === "phone" ? "-phone" : ""}-${v.scheme}-${v.lang}`;
+const base = (v) => `page-${v.film}-${v.scheme}-${v.lang}`;
 const size = (f) => fs.statSync(f).size;
 function ffmpeg(args) {
   const r = spawnSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: ["ignore", "inherit", "inherit"] });
@@ -438,34 +393,23 @@ function encode(v, keep) {
   // The still for reduced motion: the last picture.
   const last = path.join(keep, kept.frames[n - 1].file);
   for (const q of [2, 3, 4, 5, 6, 8]) { ffmpeg(["-i", last, "-q:v", String(q), name + ".jpg"]); made.jpg = { q, bytes: size(name + ".jpg") }; if (made.jpg.bytes <= LIMIT.still) break; }
-  // A GIF beside the desktop film in light (the README's old readers), every second picture.
-  if (v.device === "desktop" && v.scheme === "light") {
-    const gif = path.join(out, `page-${v.film}-${v.lang}.gif`);
-    for (const [width, colors] of [[960, 128], [880, 96], [800, 80], [720, 64], [640, 64]]) {
-      ffmpeg(["-framerate", String(kept.fps), "-i", seq, "-vf", `fps=${kept.fps / 2},scale=${width}:${2 * Math.round((width * D.film[1]) / D.film[0] / 2)}:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`, "-loop", "0", gif]);
-      made.gif = { file: path.basename(gif), width, colors, bytes: size(gif) };
-      if (made.gif.bytes <= LIMIT.gif) break;
-    }
-  }
   ffmpeg(["-framerate", String(kept.fps), "-i", seq, "-vf", `select='not(mod(n\\,${Math.max(1, Math.floor(n / 12))}))',scale=400:${2 * Math.round((400 * D.film[1]) / D.film[0] / 2)},tile=4x3`, "-frames:v", "1", "-q:v", "4", path.join(out, `sheet-${base(v)}.jpg`)]);
   return { kept, made };
 }
 function assemble(which) {
-  const report = { startAddress: ROOM, steps: "The room film starts from startAddress, adds an aisle, makes the aisles one bay longer and chooses a cart; the what-if film answers that products stand in no particular order and takes a ready change. Each film's room says the room its answer was given for.", file: FILE, deadline: DEADLINE, films: {} }, problems = [];
+  const report = { startAddress: ROOM, steps: "The room film starts from startAddress, adds an aisle, makes the aisles one bay longer and chooses a cart; its room says the room its answer was given for.", file: FILE, deadline: DEADLINE, films: {} }, problems = [];
   for (const v of which) {
     const keep = path.join(out, `frames-${base(v)}`);
     if (!fs.existsSync(path.join(keep, "frames.json"))) { problems.push(`${base(v)}: no pictures in ${keep}`); continue; }
     const { kept, made } = encode(v, keep), D = DEVICES[v.device], sec = kept.frames.length / kept.fps;
     const work = kept.marks.reduce((s, m) => s + m.workSec, 0), shown = kept.marks.reduce((s, m) => s + m.shownSec, 0);
-    if (kept.chosen && !kept.chosen.saves) problems.push(`${base(v)}: no ready change saves walking on this file (${kept.chosen.button}: ${kept.chosen.text.slice(0, 120)})`);
-    report.films[base(v)] = { ...v, sec: +sec.toFixed(1), answer: kept.answer, ...(kept.address ? labOf(v.film, v.lang, kept.address, kept.answer) : {}), chosen: kept.chosen && { button: kept.chosen.button, line: kept.chosen.text, pct: kept.chosen.pct, saves: kept.chosen.saves },
+    report.films[base(v)] = { ...v, sec: +sec.toFixed(1), answer: kept.answer, ...(kept.address ? labOf(v.film, v.lang, kept.address, kept.answer) : {}),
       workSec: +work.toFixed(1), shownSec: +shown.toFixed(1), marks: kept.marks, made,
       readme: work > shown * 1.05 ? `Shortened: the page worked ${Math.round(work)} s; the film shows it in ${Math.round(shown) || 1} s.` : "Real time, not shortened." };
     if (made.webp.bytes > D.maxBytes) problems.push(`${base(v)}: WebP ${made.webp.bytes} bytes, over ${D.maxBytes}`);
-    if (made.gif && made.gif.bytes > LIMIT.gif) problems.push(`${base(v)}: GIF ${made.gif.bytes} bytes`);
     if (made.odd.length) problems.push(`${base(v)}: pictures that do not belong between their neighbours: ${made.odd.join(", ")}`);
     if (made.jpg.bytes > LIMIT.still) problems.push(`${base(v)}: JPG ${made.jpg.bytes} bytes`);
-    if (sec > (v.film === "room" ? 13.5 : 7.5)) problems.push(`${base(v)}: ${sec.toFixed(1)} s long`);
+    if (sec > LIMIT.sec) problems.push(`${base(v)}: ${sec.toFixed(1)} s long`);
   }
   fs.writeFileSync(path.join(out, "page.json"), JSON.stringify(report, null, 1));
   return { report, problems };
@@ -480,7 +424,7 @@ function publish() {
   for (const d of dirs) {
     const r = JSON.parse(fs.readFileSync(path.join(d, "page.json"), "utf8"));
     report = report ? { ...report, films: { ...report.films, ...r.films }, problems: [...report.problems, ...(r.problems || [])] } : { ...r, problems: [...(r.problems || [])] };
-    for (const f of fs.readdirSync(d).filter((f) => /^page-.*\.(webp|gif|jpg)$/.test(f))) { fs.copyFileSync(path.join(d, f), path.join(to, f)); n++; }
+    for (const f of fs.readdirSync(d).filter((f) => /^page-.*\.webp$/.test(f))) { fs.copyFileSync(path.join(d, f), path.join(to, f)); n++; }
   }
   fs.writeFileSync(path.join(to, "page.json"), JSON.stringify(report, null, 1) + "\n");
   console.log(`copied ${n} films to docs/img/film/ and page.json (${Object.keys(report.films).length} films, ${report.problems.length} problems)`);
@@ -501,7 +445,7 @@ if (require.main === module) (async () => {
     if (chk.status !== 0) problems.push(`the lab does not give a film's first sentence: ${(chk.stdout || chk.stderr || "").trim().split("\n").slice(-3).join(" / ")}`);
   }
   fs.writeFileSync(path.join(out, "page.json"), JSON.stringify({ ...report, problems }, null, 1));
-  for (const [n, f] of Object.entries(report.films)) console.log(`${n}: webp ${(f.made.webp.bytes / 1e6).toFixed(2)} MB (${f.made.webp.width} px q${f.made.webp.q})${f.made.gif ? `, gif ${(f.made.gif.bytes / 1e6).toFixed(2)} MB (${f.made.gif.width} px)` : ""}, jpg ${(f.made.jpg.bytes / 1e3).toFixed(0)} kB; ${f.sec} s; ${f.readme}`);
+  for (const [n, f] of Object.entries(report.films)) console.log(`${n}: webp ${(f.made.webp.bytes / 1e6).toFixed(2)} MB (${f.made.webp.width} px q${f.made.webp.q}), jpg ${(f.made.jpg.bytes / 1e3).toFixed(0)} kB; ${f.sec} s; ${f.readme}`);
   if (problems.length) { console.error(problems.join("\n")); process.exitCode = 1; }
 })().catch((e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 

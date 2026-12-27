@@ -323,7 +323,7 @@ jobs:
           path: scripts/e2e/out/readme-stills/*.png
           if-no-files-found: warn
           retention-days: 14
-  # The README's films of the answer page (scripts/e2e/film_page.js): run by [film] or [film:page] in the head commit's
+  # The film of the people page for docs/your-warehouse.md (scripts/e2e/film_page.js): run by [film] or [film:page] in the head commit's
   # message, one job per language and scheme; a film over its limits shows in page.json, not as a red run.
   film-page:
     if: github.event_name == 'push' && (contains(github.event.head_commit.message, '[film]') || contains(github.event.head_commit.message, '[film:page]'))
@@ -334,7 +334,7 @@ jobs:
       fail-fast: false
       matrix:
         lang: [en, ko]
-        scheme: [light, dark]
+        scheme: [light]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
