@@ -74,7 +74,7 @@
     const lines = answer.refused.split("\n"), reasons = lines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
     const more = reasons.length && /^and \d+ more$/.test(reasons.at(-1)) ? Number(/\d+/.exec(reasons.pop())[0]) : 0;
     const list = reasons.length ? reasons : [answer.refused];
-    const columns = list.length > 0 && list.every((r) => /^no (order|sku) column in: /.test(r));
+    const columns = list.length > 0 && list.every((r) => /^(no (order|sku|order number|product) column (in: |found: )|Is the (order number|product) in )/.test(r));
     return {
       refusal: { head: columns ? W.columnsHead : W.refusedHead, reasons: list, more: more ? W.refusedMore(more) : null, next: columns ? null : W.refusedNext, said: W.readerSaid },
       columns: columns ? { intro: W.columnsIntro, header: (answer.header || []).map(String), order: W.orderColumn, sku: W.skuColumn, none: W.columnNone, run: W.columnsRun } : null,

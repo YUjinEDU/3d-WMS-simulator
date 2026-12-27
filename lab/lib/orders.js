@@ -2,7 +2,7 @@
 // P17: a customer's own order file -> the engine's waves, with every assumption written down.
 // Engine fact: one wave line is one pair, so a row of quantity 3 becomes three pick lines.
 const { parse, pickColumns, when, number, dateOrder } = require("./csv");
-const { readColumns, readingSentence, askSentence } = require("./columns");
+const { readColumns, readingSentence, askSentence, columnsSetting } = require("./columns");
 
 // Best name first: a shop export has several dates and numbers. Labels are from the shops' own documentation or sample
 // files (docs/data/public-datasets.md says which were seen in a real export): Shopify "Name" and "Lineitem ...", Amazon
@@ -86,7 +86,7 @@ function readTable(text, options = {}) {
   const table = { errors, warnings, header, at, sep, rows, items, leftOut: { negativeRows: 0, negativeUnits: 0, zeroRows: 0 }, dateOrder: null, headerLine, total: 0, early: true, reading: detail.reading, seen: detail.seen, ask: detail.ask };
   if (headerLine > 1) warnings.push(`The header is on line ${headerLine}; the lines above it were ignored.`);
   const bad = (line, what) => { errors.push(`line ${line}: ${what}`); };
-  for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.label} column found: no column's name says it, and no column's cells look like one. Name it with columns: {"${a.field}": "<header>"}`);
+  for (const a of detail.ask) errors.push(a.candidates.length || a.field === "time" ? askSentence(a) : `no ${a.label} column found: no column's name says it, and no column's cells look like one. Name it with ${columnsSetting({ [a.field]: "<header>" })}.`);
   if (errors.length) return table;
   if (detail.joined) { // the date and the clock time of one order in two columns: one time column of their own
     const { date, clock } = detail.joined, name = `${header[date]} + ${header[clock]}`;
@@ -103,8 +103,8 @@ function readTable(text, options = {}) {
   }
   const seenLike = (re) => detail.seen.filter((x) => re.test(x.why)).slice(0, 3).map((x) => `"${x.column}"`);
   const qtyLike = seenLike(/quantity/), timeLike = seenLike(/date or time/);
-  if (at.qty === undefined) warnings.push(`No quantity column: every row counts as 1 pair.${qtyLike.length ? ` ${qtyLike.join(", ")} look${qtyLike.length === 1 ? "s" : ""} like a quantity: if it is, say so with columns {"qty": ${qtyLike[0]}}.` : ""}`);
-  if (at.time === undefined) warnings.push(`No time column: orders keep file order and have no arrival times.${timeLike.length ? ` ${timeLike.join(", ")} look${timeLike.length === 1 ? "s" : ""} like a date or time: if it is, say so with columns {"time": ${timeLike[0]}}.` : ""}`);
+  if (at.qty === undefined) warnings.push(`No quantity column: every row counts as 1 pair.${qtyLike.length ? ` ${qtyLike.join(", ")} look${qtyLike.length === 1 ? "s" : ""} like a quantity: if it is, say so with ${columnsSetting({ qty: qtyLike[0].slice(1, -1) })}.` : ""}`);
+  if (at.time === undefined) warnings.push(`No time column: orders keep file order and have no arrival times.${timeLike.length ? ` ${timeLike.join(", ")} look${timeLike.length === 1 ? "s" : ""} like a date or time: if it is, say so with ${columnsSetting({ time: timeLike[0].slice(1, -1) })}.` : ""}`);
   // Order numbers or SKUs a spreadsheet has rounded ("5.29102E+13") cannot be told apart: different orders would become one.
   for (const f of ["order", "sku"]) if (at[f] !== undefined) {
     const cellsOf_ = rows.slice(0, 3000).map((r) => r.cells[at[f]] ?? "").filter(Boolean), sci = cellsOf_.filter((c) => /^\d(\.\d+)?E[+-]?\d+$/i.test(c));

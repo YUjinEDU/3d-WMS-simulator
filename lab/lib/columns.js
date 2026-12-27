@@ -7,7 +7,12 @@
 //   r.joined      { date, clock } when the time is two columns (a date and a clock time), read together; at.time then points past the header
 //   r.reading     [{ field, column, how }]: what was read as what; how is "asked" (the caller's columns), "name", or "name and cells"
 //   r.seen        [{ column, why }]: columns that look as if they mattered and were not used (a second date, a second number that could be the quantity)
-//   r.ask         [{ field, label, candidates: [{ column, why }], best, option }]: what is not clear; option is the columns setting that settles it
+//   r.ask         what is not clear, as data for a question (the page shows one click per candidate; keep this shape):
+//                 [{ field: "order"|"sku"|"qty"|"time", label: "order number"|"product"|"quantity"|"time",
+//                    candidates: [{ column: <header cell>, why: <a sentence>, samples: [<one or two cells of it>] }]  (0 to 3, best first),
+//                    best: <header cell>|null (the first candidate),
+//                    option: { <field>: <best> [, clock: <header cell>] }|null  (the `columns` setting that answers it) }]
+//                 Candidates come from the names, and, when no name is known, from the cells; the cells never read a column, they only add to a question.
 //   r.errors      sentences for the answer when a field the engine needs (order, sku) is missing or unclear
 //
 // A name is split into words (camelCase, digits, punctuation, scripts that have no spaces are cut by the words they hold: 주문번호 is 주문 + 번호),
@@ -348,8 +353,13 @@ function readingSentence(r) {
 function askSentence(a, cli = true) {
   const list = a.candidates.map((c) => `"${c.column}"${c.samples?.length ? ` (${c.samples.join(", ")})` : ""}`);
   const q = a.candidates.length > 1 ? `Is the ${a.label} in ${list.slice(0, -1).join(", ")} or ${list.at(-1)}?` : a.candidates.length === 1 ? `Is the ${a.label} in ${list[0]}?` : `Which column holds the ${a.label}?`;
-  const how = a.option ? `${cli ? "Add" : "Set"} columns {${Object.entries(a.option).map(([k, v]) => `"${k}": "${v}"`).join(", ")}} to say so` : `Name it with columns, e.g. {"${a.field}": "<header>"}`;
+  const how = a.option ? `${cli ? "Add" : "Set"} ${columnsSetting(a.option, cli)} to say so` : `Name it with ${columnsSetting({ [a.field]: "<header>" }, cli)}`;
   return `${q} ${how}.`;
 }
+/** The setting that names columns, as it is typed: on the command line one `--column "field=header"` for each (PowerShell 5.1 drops the quotes inside a JSON object), and the `columns` object for a tool call. */
+function columnsSetting(option, cli = true) {
+  const object = `columns {${Object.entries(option).map(([k, v]) => `"${k}": "${v}"`).join(", ")}}`;
+  return cli ? `${Object.entries(option).map(([k, v]) => `--column "${k}=${v}"`).join(" ")} (in a tool call: ${object})` : object;
+}
 
-module.exports = { readColumns, readingSentence, askSentence, tagsOf, nameScores, wordsOf };
+module.exports = { readColumns, readingSentence, askSentence, columnsSetting, tagsOf, nameScores, wordsOf };

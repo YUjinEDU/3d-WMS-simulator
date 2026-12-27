@@ -9,6 +9,7 @@ const { createHash } = require("node:crypto");
 const { readTextInfo } = require("../../../lab/lib/spec");
 const { check } = require("../../../lab/lib/schema");
 const { parse } = require("../../../lab/lib/csv");
+const { readTable } = require("../../../lab/lib/orders");
 const [PEOPLE] = require("../../../lab/tools/people");
 const trials = require("./trials");
 const store = require("../../../lab/lib/store");
@@ -96,9 +97,9 @@ async function ask(file, options, onProgress) {
   try { out = await PEOPLE.run(input, ctx); } catch (e) {
     if (signal && signal.aborted) throw stopped();
     if (/^this order file cannot be used yet:/.test(e.message)) {
-      let header = [];
-      try { header = parse(readTextInfo(where, "/").text).header; } catch (_) { /* no header to show */ }
-      return { refused: e.message, header };
+      let header = [], ask = Array.isArray(e.ask) ? e.ask : [];
+      try { const text = readTextInfo(where, "/").text; header = parse(text).header; if (!ask.length) ask = readTable(text, { columns: options.columns }).ask; } catch (_) { /* no header to show, no question to ask */ }
+      return { refused: e.message, header, ask }; // ask: what the reader is not sure of, as data (lab/lib/columns.js, "r.ask"): a question with one click per candidate
     }
     throw e;
   }

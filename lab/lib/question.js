@@ -18,7 +18,7 @@ const { readOrders, DEFAULTS } = require("./orders");
 const { VISIT_UNIT_SEC } = require("../../src/core/sim/visitUnit"); // the measured default the engine uses
 const { splitDays } = require("./orderDay");
 const { plan } = require("./crewDays");
-const { readingSentence } = require("./columns");
+const { readingSentence, columnsSetting } = require("./columns");
 
 const CLOCK = /^(\d{1,2}):(\d{2})$/;
 const clockMin = (s) => { const m = CLOCK.exec(s); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
@@ -34,7 +34,7 @@ function readTimes(textIn, warehouse, options) {
   }
   if (!read.ok) {
     const e = Error(`this order file cannot be used yet:\n- ${read.errors.join("\n- ")}${read.errorCount > read.errors.length ? `\n- and ${read.errorCount - read.errors.length} more` : ""}\n`
-      + "Fix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.");
+      + `Fix these rows, or name your columns with ${columnsSetting({ order: "Order No", sku: "Item" })}; check_orders shows how the file is read.`);
     e.ask = read.ask ?? []; // what is not clear, as data: the columns that could be it and the setting that settles it
     throw e;
   }

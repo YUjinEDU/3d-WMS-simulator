@@ -218,9 +218,9 @@ Firefox on Windows use other system libraries and were not run; a day where two 
 
 Not edited; for the owner. From `lab/tools/people.js` and `lab/lib/orders.js`:
 
-- "Fix these rows, or name your columns with columns, e.g. {"order": …}; check_orders shows how the file is read." JSON
+- "Fix these rows, or name your columns with --column "order=…" (in a tool call: columns {"order": …}); check_orders shows how the file is read." JSON
   and a tool name; the page shows its own next step instead.
-- "no order column in: … Name it with columns: {"order": "<header>"}" JSON; the page offers two lists instead.
+- "no order number column found: no column's name says it, and no column's cells look like one. Name it with --column "order=<header>" (…)" JSON; the page offers two lists instead. When a name or the cells give candidates the sentence is "Is the order number in "A" (sample, sample) or "B" (…)? Add --column "order=A" (…) to say so." and the same question is the `ask` list of the refusal (field, candidates with samples, best, option).
 - "… 12/22/2026 09:10 AM, 09:10, or minutes)": "or minutes" says nothing to a stranger.
 
 From `lab/lib/crewWords.js`:

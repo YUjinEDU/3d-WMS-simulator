@@ -206,6 +206,9 @@ async function compare(name, file, bytes, { refused = false, expectDifferent = f
     else if (`Error: ${answer.refused}\n` !== line.stderr) bad.push(`refusals differ:\n  command line ${JSON.stringify(line.stderr)}\n  page         ${JSON.stringify(answer.refused)}`);
     const header = fs.readFileSync(file, "utf8").split(/\r?\n/)[0].split(",");
     if (answer.header && JSON.stringify([...answer.header]) !== JSON.stringify(header)) bad.push(`header ${JSON.stringify(answer.header)}, file ${JSON.stringify(header)}`);
+    // The question as data, for the page to show one click per candidate: what the lab's own reader asks of this file.
+    const lab = require("../lab/lib/orders").readTable(fs.readFileSync(file, "utf8")).ask;
+    if (JSON.stringify(answer.ask) !== JSON.stringify(lab)) bad.push(`ask differs:\n  command line ${JSON.stringify(lab)}\n  page         ${JSON.stringify(answer.ask)}`);
   } else if (line.code !== 0) bad.push(`the command line failed (exit ${line.code}): ${line.stderr.trim()}`);
   else {
     const want = JSON.parse(line.stdout); const got = JSON.parse(JSON.stringify(answer));
