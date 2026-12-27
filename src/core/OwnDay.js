@@ -5,10 +5,9 @@
 //   const seen = takeDay();            // { ok: true, depot, ... readDay's day } | { ok: false, why, sentence }
 //   seen.ok: Page.open(seen.depot) with the day's waves, replay.day = seen, replay.startDay(play)
 //
-// What kind of floor a day can be shown on is decided in one place, floorOf(): today the hall of the dataset (the class-based warehouse, the only one the
-// answers use). A second kind (a room of one's own, src/room3d on YUjinEDU/product-room3d) comes in here: the payload would name it and floorOf would
-// give the scene that builds it; the card, the lock, the end and the reading stay as they are.
-// Plain CommonJS, as session/yourDay.js, so that scripts/test_own_day.js reads it in Node.
+// What kind of floor a day can be shown on is decided in one place, floorOf(): the hall of the dataset (the class-based warehouse), or the visitor's own
+// room, whose numbers the payload carries (its own scene, src/core/room/openRoom.js; docs/design/room-in-3d.md). The reading and the refusals are the same.
+// Plain CommonJS, as session/yourDay.js, so that scripts/test_watch_day.js reads it in Node.
 "use strict";
 const { readDay, clockOf, KEY, TICKS_PER_MIN } = require("./session/yourDay");
 const { t, getLang } = require("./words");
@@ -18,7 +17,7 @@ const WHY = { damaged: "day.why.damaged", size: "day.why.size", format: "day.why
 
 /** The depots of the 3D page a day can be shown in, by the strategy of its scenario. null: no scene for that day yet. */
 function floorOf(seen) {
-  if (seen.floor) return null; // a day that names a floor of its own (a block) waits for its scene
+  if (seen.floor) return seen.floor.kind === "room" ? "ROOM" : null; // the visitor's own room: its own scene (src/core/room/openRoom.js)
   return { "CLASS-BASED": "FOOTWEAR-CLASS-BASED" }[seen.initial.strategy] || null;
 }
 
@@ -92,7 +91,11 @@ const LOCKED = ["[data-pickers]", "[data-packers]", "[data-step]", "[data-releas
 // The comparison, the repeat and the disruption windows read waves.json themselves (a worker): they would compare the dataset's day, not this one.
 const HIDDEN = [".wh_session [data-pane-tab='lab']", ".wh_session [data-pane-tab='fresh']", ".wh_session [data-pane='lab']", ".wh_session [data-pane='fresh']", "[data-disruptions]"];
 
+// Stock accuracy 100 % and no short pick lines say nothing on a day where every product is on its shelf (the tile's own display wins over `hidden`).
+const GONE = [".fw_stats [data-tile='short']", ".fw_stats [data-tile='ira']"];
+
 function lockDay(root = document) {
+  for (const sel of GONE) for (const el of root.querySelectorAll(sel)) el.style.display = "none";
   for (const sel of LOCKED) for (const el of root.querySelectorAll(sel)) { el.disabled = true; el.title = t("day.locked"); }
   for (const sel of HIDDEN) for (const el of root.querySelectorAll(sel)) el.hidden = true;
 }
@@ -101,7 +104,7 @@ function lockDay(root = document) {
  * The card: whose day it is and what the answer said, and after the end how it ended. Returns { element, finish(end) }.
  * home: where the answer page is (the page's base: "./"); again: start the day again.
  */
-function dayCard(seen, { home = "./", again, reduced = false } = {}) {
+function dayCard(seen, { home = "./", again, reduced = false, follows = false } = {}) {
   const card = document.createElement("aside"), close = document.createElement("button"), line = document.createElement("p"), note = document.createElement("p"), go = document.createElement("p");
   card.className = "fw_welcome fw_day";
   card.setAttribute("aria-label", t("day.label"));
@@ -117,7 +120,7 @@ function dayCard(seen, { home = "./", again, reduced = false } = {}) {
   const saidText = () => (s ? " " + t("day.said", { tries: s.tries, mean: finishText(s.mean, s.meanMin), lo: finishText(s.lo, s.loMin), hi: finishText(s.hi, s.hiMin) }) : "");
   const finish = finishText(clock, seen.minute);
   const late = m && m.deadline !== null ? " " + t("day.moment.late", { deadline: finishText(clockOf(m.deadline, seen.origin), m.deadline) }) : "";
-  const openNote = () => (m ? t("day.moment." + m.kind, { place: m.place }) + late : t("day.note", { finish }) + saidText());
+  const openNote = () => (m ? t("day.moment." + m.kind, { place: m.place }) + late : t("day.note", { finish }) + saidText()) + (follows ? " " + t("day.camera") : "");
   note.textContent = openNote() + (reduced ? " " + t("welcome.still") : "");
   const see = document.createElement("p");
   see.className = "see"; see.hidden = true;

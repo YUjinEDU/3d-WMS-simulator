@@ -36,7 +36,7 @@
       el("span", { class: "cval" }, r.chosen ? [r.meanText, el("span", { class: "chosenword" }, ` · ${r.note}`)] : r.beyond ? `→ ${r.meanText}` : null)));
     const axis = el("div", { class: "crow axis" }, el("span", { class: "clabel" }),
       el("span", { class: "track" }, c.axis.ticks.map((t) => el("span", { class: "tick", style: { left: pct(x(t.at)) } }, t.text))), el("span", { class: "cval" }));
-    return el("figure", { class: "chart" },
+    return el("figure", { class: c.rows.some((r) => r.climb) ? "chart crews" : "chart" },
       (c.title || c.packers) && el("figcaption", null, [c.title, c.packers].filter(Boolean).join(" ")),
       el("div", { class: "plot", "aria-hidden": "true" }, rows, axis),
       (c.key || c.deadline) && el("p", { class: "key" }, c.key, c.deadline ? `${c.key ? " " : ""}${c.deadline.text}.` : null));
