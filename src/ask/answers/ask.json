@@ -1,0 +1,32 @@
+{
+ "refused": "this order file cannot be used yet:\n- Is the order number in \"transaction\" or \"basket\"? Add columns {\"order\": \"transaction\"} to say so.\nFix these rows, or name your columns with columns, e.g. {\"order\": \"Order No\", \"sku\": \"Item\"}; check_orders shows how the file is read.",
+ "header": [
+  "transaction",
+  "basket",
+  "sku",
+  "size",
+  "qty",
+  "time"
+ ],
+ "ask": [
+  {
+   "field": "order",
+   "label": "order number",
+   "candidates": [
+    {
+     "column": "transaction",
+     "why": "its name and its cells fit"
+    },
+    {
+     "column": "basket",
+     "why": "its name and its cells fit"
+    }
+   ],
+   "best": "transaction",
+   "option": {
+    "order": "transaction"
+   }
+  }
+ ],
+ "synthetic": "a file whose transaction and basket columns could both be the order number"
+}

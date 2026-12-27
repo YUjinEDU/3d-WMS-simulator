@@ -41,6 +41,17 @@ main > section, .answer, .more { background: var(--panel); border-radius: 10px; 
 .headline:focus { outline: none; }
 .headline:focus-visible { outline: 3px solid var(--focus); }
 .rest, .limit { margin: 0 0 0.5rem; max-width: 52rem; }
+/* what was read: small, above the headline; the form to correct it closed */
+.reading { margin: 0 0 0.4rem; font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+.reading p { margin: 0; }
+.reading summary { cursor: pointer; }
+/* a file of several days: each day under its title */
+.part { margin: 0.9rem 0 0; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.part h3 { margin-bottom: 0.2rem; }
+.partline { margin: 0 0 0.3rem; font-weight: 600; overflow-wrap: anywhere; }
+/* what the reader is not sure of: a button per column */
+.choices { list-style: none; margin: 0.4rem 0 0.75rem; padding: 0; display: grid; gap: 0.5rem; }
+.choices li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; overflow-wrap: anywhere; }
 .caution { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; max-width: 52rem; }
 /* Korean breaks between words (a Hangul title broke inside one), and a long run without spaces still wraps */
 :lang(ko) :is(h1, h2, h3, p, li, dt, dd, figcaption, summary, label, th, td) { word-break: keep-all; overflow-wrap: anywhere; }
