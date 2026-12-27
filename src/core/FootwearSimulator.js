@@ -215,8 +215,8 @@ class FootwearSimulator {
   }
 
   // The first view a visitor gets (Page.welcome): low in the packing area, the benches and the take-away line in front of the lens, the racks behind (where the film of the arrival ends).
-  // On a canvas that is not wide (a phone upright, a narrow window) that view shows the take-away line and an empty bench, the people being off to the right: the camera then stands near
-  // the packer closest to the place of the wide view, a person at work large under the card (openingView.js; docs/design/static-site.md, First sight).
+  // On a canvas that is taller than wide (a phone upright, a narrow window) that view shows the take-away line and an empty bench, the people being off to the right: the camera then
+  // stands in the same hall at the packer closest to the place of the wide view, a person at work large under the card (openingView.js; docs/design/static-site.md, First sight).
   goWelcome() {
     this.focus = null;
     this.placeOpening();
@@ -230,7 +230,7 @@ class FootwearSimulator {
     const benches = ((sim && sim.anchors && sim.anchors.packTables) || []).slice(0, (sim && sim.packStationCount) || 0);
     const bench = benches.reduce((a, b) => (!a || Math.hypot(b.x - from.x, b.z - from.z) < Math.hypot(a.x - from.x, a.z - from.z) ? b : a), null);
     // only in the hall the wide view is made for: a bench farther off is another room (the visitor's own), where the wide view stays as it was
-    const view = bench && Math.hypot(bench.x - from.x, bench.z - from.z) < 8 && openingView({ width: this.container.clientWidth, height: this.container.clientHeight, person: { x: bench.x, z: bench.z + 0.7 }, from }); // the packer stands 0.7 m south of the bench (PackingStation)
+    const view = bench && Math.hypot(bench.x - from.x, bench.z - from.z) < 8 && openingView({ width: this.container.clientWidth, height: this.container.clientHeight, person: { x: bench.x, z: bench.z + 0.7 } }); // the packer stands 0.7 m south of the bench (PackingStation)
     this.nav.goTo(view ? new Vector3(...view.position) : wide.position, view ? new Vector3(...view.target) : wide.target);
     this.opening = { position: this.nav.camera.position.clone(), target: this.nav.target.clone() }; // where it stands, to see whether somebody has moved it since (reopen)
   }

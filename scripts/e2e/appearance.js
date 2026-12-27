@@ -7,7 +7,6 @@ const fs = require("node:fs");
 const { simulator } = require("./addresses");
 const path = require("node:path");
 const { launch } = require("./cdp");
-const { openingView } = require("../../src/core/openingView");
 
 const out = process.env.APPEARANCE_OUT || path.join(__dirname, "out", "appearance");
 const PROPS = ["display", "position", "top", "right", "bottom", "left", "z-index", "float", "width", "height", "min-width", "min-height",
@@ -301,34 +300,42 @@ async function front(b, base) {
     rows.push({ lang, width, ...seen, portrait, crowd, free: free.map((p) => p.id), bad });
     for (const m of bad) problems.push(`${lang}-${width}: ${m}`);
   }
-  await candidates(b, base, dir); // TEMPORARY: pictures of other places for the camera
+  problems.push(...await turned(b, base));
   fs.writeFileSync(path.join(dir, "front.json"), JSON.stringify(rows, null, 1));
   console.log("front:", rows.map((r) => `${r.lang}-${r.width} "${r.name}"${r.bad.length ? " BAD" : ""}`).join(", "), "->", dir);
   if (problems.length) throw Error("the header of the front page:\n  " + problems.join("\n  "));
 }
 
-// TEMPORARY (removed once the place of the camera is chosen from the pictures): the first picture at 390 px from other sides of the same packer
-async function candidates(b, base, dir) {
-  const { send, ev, waitFor, sleep } = b, folder = path.join(dir, "candidates");
-  fs.mkdirSync(folder, { recursive: true });
+// The phone turned (docs/design/static-site.md, First sight): the camera the page opened with follows the shape of the canvas as long as nobody has moved it; one that was dragged stays.
+async function turned(b, base) {
+  const { send, ev, waitFor, sleep } = b, problems = [];
   const url = new URL(base);
   url.searchParams.set("debug", "1"); url.searchParams.set("lang", "en");
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, mobile: false, deviceScaleFactor: 1 });
+  const camera = async () => JSON.parse(await ev("JSON.stringify([...__wms.nav.camera.position.toArray(), ...__wms.nav.target.toArray()].map((v) => Math.round(v * 1000) / 1000))"));
+  const apart = (p, q) => Math.max(...p.map((v, i) => Math.abs(v - q[i])));
+  const size = async (width, height) => { await send("Emulation.setDeviceMetricsOverride", { width, height, mobile: false, deviceScaleFactor: 1 }); await sleep(700); };
+  await size(390, 844);
   await send("Page.navigate", { url: url.href });
   await waitFor("!!document.querySelector('.fw_welcome') && !!window.__wms?.timeline");
-  await sleep(3000);
-  const tables = JSON.parse(await ev("JSON.stringify(__wms.timeline.sim.anchors.packTables.slice(0, __wms.timeline.sim.packStationCount))"));
-  const box = JSON.parse(await ev("JSON.stringify((() => { const r = __wms.renderer.domElement.getBoundingClientRect(); return { width: r.width, height: r.height }; })())"));
-  const near = tables.reduce((a, c) => (Math.hypot(c.x - 22.8, c.z - 10.6) < Math.hypot(a.x - 22.8, a.z - 10.6) ? c : a));
-  const person = { x: near.x, z: near.z + 0.7 }, base0 = Math.atan2(10.6 - person.z, 22.8 - person.x);
-  const sides = { "se": 0, "s-sw": -0.5, "ssw": -0.9, "e": 0.6, "e0": Math.atan2(0, 1) - base0, "sw": -1.4, "s": Math.atan2(1, 0) - base0 };
-  for (const [name, turn] of Object.entries(sides)) {
-    const angle = base0 + turn, view = openingView({ ...box, person, from: { x: person.x + Math.cos(angle) * 10, z: person.z + Math.sin(angle) * 10 } });
-    await ev(`(() => { const w = __wms, n = w.nav; n.goTo(n.camera.position.clone().set(${view.position}), n.target.clone().set(${view.target})); w.hoverDirty = true; })()`);
-    await sleep(700);
-    const s = await send("Page.captureScreenshot", { format: "png" });
-    fs.writeFileSync(path.join(folder, `${name}.png`), Buffer.from(s.data, "base64"));
-  }
+  await sleep(1500);
+  const upright = await camera();
+  await size(844, 390);
+  const flat = await camera();
+  if (apart(flat, [22.8, 2.7, 10.6, 17, 1.05, 5]) > 0.01) problems.push(`turned to wide the camera is ${flat}, not the view of the wide screen`);
+  await size(390, 844);
+  if (apart(await camera(), upright) > 0.01) problems.push(`turned back the camera is ${await camera()}, not ${upright}`);
+  // dragged with the mouse, as a finger does: the camera moves, and a turn does not move it again
+  const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  await mouse("mousePressed", 200, 500); for (const x of [215, 230, 250, 270]) { await mouse("mouseMoved", x, 500); await sleep(60); } await mouse("mouseReleased", 270, 500);
+  await sleep(300);
+  const dragged = await camera();
+  if (apart(dragged, upright) < 0.05) problems.push("the drag did not move the camera: the check below proves nothing");
+  await size(844, 390);
+  if (apart(await camera(), dragged) > 0.01) problems.push(`a camera that was dragged moved when the phone was turned: ${dragged} -> ${await camera()}`);
+  await size(390, 844);
+  if (apart(await camera(), dragged) > 0.01) problems.push(`a camera that was dragged moved when the phone was turned back: ${dragged} -> ${await camera()}`);
+  console.log("front: the phone turned:", problems.length ? "BAD" : "the camera follows the shape of the canvas until it is dragged");
+  return problems;
 }
 
 async function run() {
