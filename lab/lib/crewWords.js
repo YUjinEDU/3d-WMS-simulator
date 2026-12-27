@@ -28,14 +28,14 @@ const EN = {
   oneMoreLittle: (w, n, saved, little, bad) => `${/^[aeiou]/.test(w.ordinal(n)) ? "An" : "A"} ${w.ordinal(n)} picker would save ${saved}` +
     (bad ? ` on average, which is little (under ${little}), but on ${bad.count} of ${bad.of} tries it saves ${bad.most}: plan for that day if a late order costs you.` : `, which is little (under ${little}).`),
   impossible: (w, deadline, last, k) => `No crew can have every order packed ${w.by(deadline, k)}: the last orders only arrive ${w.when(last, k)}.`,
-  noneMeets: (w, hi, deadline, top, k) => `No crew of up to ${w.pickers(hi)} has every order packed ${w.by(deadline, k)}: even ${w.pickers(hi)} finish ${w.when(top, k)}.`,
+  noneMeets: (w, hi, deadline, top, k, pk) => `No crew of up to ${w.pickers(hi)} has every order packed ${w.by(deadline, k)}: even ${w.crew(w, hi, pk)} finish ${w.when(top, k)}.`,
   earliest: (w, n, t, range, k, pk) => `The best plan is ${w.crew(w, n, pk)}, who finish${w.many(n, pk) ? "" : "es"} ${w.when(t, k)}${range}; more people save little after that.`,
   // Small steps add up (crew.js addsUp): a larger crew of the table that finishes at least little earlier.
   addsUp: (w, n, pk, saved, t, one, k) => `But small steps add up: ${w.crew(w, n, pk)} would have it packed ${saved} earlier, ${w.when(t, k)}${one ? " (one try)" : ""}.`,
   // One picker fewer finishes inside the noise of the tries (crew.js nearBelow): a near tie, said beside the pick.
   nearBelow: (w, n, later, noise, one) => `With ${w.pickers(n)} the last order is packed ${later} later${one ? " (one try)" : ""}, within the ${noise} the tries differ by.`,
   // The earliest finish of the table (crew.js earliestOf), when it is not little: said with its crew.
-  earliestTried: (w, n, pk, saved, t, one, k) => `The earliest finish tried is ${w.when(t, k)}, ${saved} earlier, with ${w.crew(w, n, pk)}${one ? " (one try)" : ""}.`,
+  earliestTried: (w, n, pk, saved, t, one, k) => `The earliest finish tried is ${w.when(t, k)}, with ${w.crew(w, n, pk)}${one ? " (one try)" : ""}.`,
   // With packers found (crew.js fewerPackersSaid): one packer fewer at the same pickers.
   fewerPackers: (w, pk, later, t, one, k) => `With ${w.packers(pk)} it would be ${later} later, ${w.when(t, k)}${one ? " (one try)" : ""}.`,
   bothJobs: (w, n, pk) => `In a shop this small one person often picks and packs. The model keeps the two jobs apart, so ${w.crew(w, n, pk)} means ${n + pk} people here, not ${n + pk} jobs one person shares.`,
@@ -129,7 +129,7 @@ function render(decision, ctx, lang = "en") {
   else if (decision.mode === "unfinished") answer.push(w.unfinished(w, ctx.hi, ctx.hours));
   else if (!c || !c.ok) answer.push(w.nothing());
   else {
-    if (decision.mode === "none") answer.push(ctx.deadlineImpossible ? w.impossible(w, deadline, at(ctx.lastArrival), k) : decision.top ? w.noneMeets(w, ctx.hi, deadline, at(decision.top.packed.mean), k) : w.noneMeetsAll(w, ctx.hi, deadline, k),
+    if (decision.mode === "none") answer.push(ctx.deadlineImpossible ? w.impossible(w, deadline, at(ctx.lastArrival), k) : decision.top ? w.noneMeets(w, ctx.hi, deadline, at(decision.top.packed.mean), k, decision.top.packers) : w.noneMeetsAll(w, ctx.hi, deadline, k),
       w.earliest(w, n, at(c.packed.mean), range(c.packed), k, pk));
     else if (decision.mode === "deadline") {
       answer.push(w.meets(w, n, at(c.packed.max), c.packed.max - c.packed.min >= 1 ? at(c.packed.min) : null, deadline, k, pk));

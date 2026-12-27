@@ -28,10 +28,10 @@ const crew = {
     ? `${w.ordinal(n)} 피커를 더 두면 평균 ${saved} 앞당겨져 효과가 작지만(${little} 미만), 시도 ${bad.of}번 중 ${bad.count}번은 ${bad.most} 앞당겨집니다: 늦은 주문이 손해라면 그날에 맞춰 계획하세요.`
     : `${w.ordinal(n)} 피커를 더 두어도 ${saved} 앞당겨질 뿐이라 효과가 작습니다(${little} 미만).`,
   impossible: (w, deadline, last, k) => `어떤 인원으로도 모든 주문을 ${w.by(deadline, k)} 포장할 수 없습니다: 마지막 주문이 ${w.when(last, k)}야 들어옵니다.`,
-  noneMeets: (w, hi, deadline, top, k) => `${w.pickers(hi)}까지 어떤 인원으로도 모든 주문을 ${w.by(deadline, k)} 포장하지 못합니다: ${w.pickers(hi)}도 ${w.when(top, k)} 끝납니다.`,
+  noneMeets: (w, hi, deadline, top, k, pk) => `${w.pickers(hi)}까지 어떤 인원으로도 모든 주문을 ${w.by(deadline, k)} 포장하지 못합니다: ${w.crew(w, hi, pk)}도 ${w.when(top, k)} 끝납니다.`,
   earliest: (w, n, t, range, k, pk) => `가장 좋은 계획은 ${w.crew(w, n, pk)}이고, ${w.when(t, k)} 끝납니다${range}. 그보다 사람을 늘려도 줄어드는 시간이 작습니다.`,
   addsUp: (w, n, pk, saved, t, one, k) => `하지만 작은 차이도 쌓입니다: ${w.crew(w, n, pk)}이면 ${saved} 이른 ${w.when(t, k)} 포장됩니다${one ? "(시도 1번)" : ""}.`,
-  earliestTried: (w, n, pk, saved, t, one, k) => `시도한 것 중 가장 이른 완료는 ${w.crew(w, n, pk)}으로 ${saved} 이른 ${w.when(t, k)}입니다${one ? "(시도 1번)" : ""}.`,
+  earliestTried: (w, n, pk, saved, t, one, k) => `시도한 것 중 가장 이른 완료는 ${w.crew(w, n, pk)}으로 ${w.when(t, k)}입니다${one ? "(시도 1번)" : ""}.`,
   nearBelow: (w, n, later, noise, one) => `${w.pickers(n)}이면 마지막 주문이 ${later} 늦게 포장됩니다${one ? "(시도 1번)" : ""}. 시도끼리 차이 나는 ${noise} 안입니다.`,
   fewerPackers: (w, pk, later, t, one, k) => `${w.packers(pk)}이면 ${later} 늦은 ${w.when(t, k)} 끝납니다${one ? "(시도 1번)" : ""}.`,
   bothJobs: (w, n, pk) => `이렇게 작은 곳에서는 한 사람이 피킹과 포장을 함께 하기도 합니다. 이 모델은 두 일을 나눠 두므로, ${w.crew(w, n, pk)}은 여기서 ${n + pk}명이지, 한 사람이 나눠 맡는 일 ${n + pk}개가 아닙니다.`,

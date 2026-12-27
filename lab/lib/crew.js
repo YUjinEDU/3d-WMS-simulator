@@ -260,7 +260,7 @@ function decide(asked, seen) {
     crew: c && c.ok ? { pickers: at, packers, picked: c.picked, packed: c.packed, complete: c.complete } : null, addsUp: c && c.ok && step.mode === "knee" ? addsUp(question, seen, c) : null,
     earliest: c && c.ok && step.mode === "knee" ? earliestOf(question, seen, c) : null,
     fewerPackers: c && c.ok && found ? fewerPackersSaid(question, seen, c) : null, nearBelow: c && c.ok && step.mode !== "none" ? nearBelow(question, seen, c) : null,
-    limit, rows, others, problems, top: top.ok ? { pickers: top.pickers, packed: top.packed } : null, rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
+    limit, rows, others, problems, top: bestOf(found, top, crewOf(question, seen, question.hi, PACKERS_MAX)), rule: { ...RULE, little: c ? round(littleFor(c), 1) : RULE.littleMin, given: question.little ?? null } };
 }
 
 // Small steps add up: of the crews tried with two or more pickers more at the same packers (one more has its own
@@ -282,6 +282,12 @@ function nearBelow(question, seen, c) {
   if (!s || s.mean === Infinity || !c.packed) return null;
   const noise = Math.max(c.packed.max - c.packed.min, b.packed ? b.packed.max - b.packed.min : 0);
   return s.mean <= noise && Math.round(s.mean) >= 1 ? { pickers: b.pickers, later: s, packed: b.packed, tries: s.seeds, noise: round(noise, 1) } : null;
+}
+// The most people the search tried: the most pickers at the chart packers, or with packers found the reference crew
+// (the most pickers with 8 packers), which finishes earlier still. Null when it did not finish soundly.
+function bestOf(found, top, reference) {
+  const crew = found && reference.ok ? reference : top;
+  return crew.ok ? { pickers: crew.pickers, packers: found ? crew.packers : null, packed: crew.packed } : null;
 }
 // The earliest finish of any crew tried, when it is at least little earlier than the answer (try by try): the table
 // shows it, so the answer says it (whatever its size; usually the most pickers with 8 packers, tried once).
