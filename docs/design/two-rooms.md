@@ -781,7 +781,12 @@ tool and from Python (`lab.rooms(file=..., now=..., then=...)`). What it does:
 - **Time:** the one-day example 0.3 s a call. On UCI (4,984 products, 88,645 trips over the 20 days) the count takes about
   3 s of CPU (7.7 s before the places were cached per room and the trips' maps reused; byte-identical counts), but
   reading the 45 MB workbook takes 26 s first. Closing up (the note that costs no shelf) is counted on the first
-  scattered map only.
+  scattered map only. Closing up holds every product kept, not only the file's (`roomCount.closeUpOf`, fixed 2026-12-27:
+  before, `--products` did not move it, and 1,250 products in 1,296 places were "closed up" by 47 %). The products
+  nobody ordered are taken as spread evenly between the ordered ones, and all of them go to the places nearest packing:
+  as many kept as places saves nothing. Without `--products` the line says it counted the file's products only. Walking
+  now does not change with `--products`, and that is right: products nobody ordered stand on the places the ordered
+  ones leave free (in no order they are as scattered as the rest; by best sellers they rank behind).
 - **Tests:** `lab/test/test_rooms.js` in `npm run test:lab`.
 
 **What people carry** (`carry=24` in `--now`; the page's form passes `compare(..., { toteUnits })`): trips are cut with it
@@ -818,6 +823,61 @@ keeps it.
   the names are written another way (as `joinOrders` refuses).
 - **Test:** a list written from one of the block's own placements with invented codes (`G07-03-B`) puts every product on the
   shelf it came from and gives the count of that placement to 1e-9 m on every day (`test_rooms.js`).
+
+## Where the packing table stands, and a garage (counting only, 2026-12-27)
+
+Exploratory, by the count alone (no engine runs). The script is in the run's notes and is not part of the repository.
+
+**Setup.** The rooms have 2, 4, 8, 12 and 20 aisles of 9.6 m, 1.5 m wide, 4 shelves, 6 products to a shelf. The days are:
+- `webshop.csv`, its busiest day (78 orders, 58 products), under all four rules;
+- `morning_peak.csv`, `single_lines.csv` and `long_orders.csv`, under scattered only (one day each, so best sellers cannot be told), seeds 1–3 averaged.
+
+**Which walking is counted.** Only the walking in the aisles. The packing legs (10.8 m a trip) stay the same.
+
+**The table at an end.** The table stands at the left or right end of the front wall, level with the outer aisle. The rules behave in three ways:
+- *Best sellers beside packing* are placed again for the moved table.
+- *Kept* means the middle's placement stays when the table moves.
+- *Fronts* and *scattered* do not depend on the table.
+
+**The table on a side wall.** This is approximated as the end position plus the walk along the side wall from the middle of the aisles' length to the front cross aisle and back, one aisle length a trip. That is an upper bound: a side walkway to the back is not counted.
+
+The table shows the change against the middle: the worse of the two ends / the side wall.
+
+| aisles | best sellers, placed again | kept (table moved, products not) | fronts | scattered, webshop | scattered, morning_peak | scattered, single_lines | scattered, long_orders |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 0 % / +196 % | +102 % / +298 % | +31 % / +150 % | 0 % / +37 % | +0.5 % / +37 % | 0 % / +36 % | 0 % / +34 % |
+| 4 | 0 % / +196 % | +204 % / +400 % | +93 % / +212 % | +6.5 % / +34 % | +3.3 % / +26 % | +3.9 % / +28 % | 0 % / +16 % |
+| 8 | 0 % / +196 % | +408 % / +604 % | +217 % / +337 % | +13.5 % / +34 % | +8.5 % / +24 % | +10.0 % / +27 % | 0 % / +7.6 % |
+| 12 | 0 % / +196 % | +612 % / +808 % | +342 % / +461 % | +21.1 % / +37 % | +12.4 % / +25 % | +14.1 % / +28 % | +0.2 % / +5.4 % |
+| 20 | 0 % / +196 % | +1020 % / +1216 % | +590 % / +709 % | +30.2 % / +42 % | +14.3 % / +23 % | +18.3 % / +28 % | +0.1 % / +3.7 % |
+
+**What the table says.**
+- **Best sellers placed for the table:** an end costs nothing in the count. The 58 products fill the first bays of the nearest aisle wherever that aisle is. That one aisle then carries every trip; the count does not see the crowding, the simulation would.
+- **Small orders over many aisles:** the end costs 3–30 %, growing with the number of aisles.
+- **Long orders** visit every aisle anyway: 0 %.
+- **Kept and fronts:** when the table moves and the products do not, the walking doubles to twelvefold. That is the case a form question would catch.
+- **The side wall** (upper bound) adds an aisle length to every trip: +4 % to +37 % for spread orders, about +200 % when every product is beside packing.
+
+So "where is your packing table" changes the answer by more than the margin in most rooms of more than two aisles. It belongs in the form when the visitor's products are not placed for it.
+
+**What it would take.** The engine builds packing level with the middle aisle (`floorPlan.js`). An end of the front wall is a choice of `io` row there and in `geometryOf`. Then the waiting places and the hall must be checked by the liveness sample. A side wall is a different block.
+
+**The garage** (10 m x 6 m, two aisles of 7.2 m, 1.2 m wide, 4 shelves). `rooms`, `people --room` and `why --room` refuse it in the same words. The block needs 4.4 m across and 15.2 m in depth: 1.5 m back walkway + 7.2 m + 2.5 m front walkway + 4 m packing strip.
+
+**Which of the fixed parts the engine needs.**
+- **The back walkway** is needed. The route can walk through an aisle (`tripLength`, `planWaveRoute`), and the traffic grid has two corridors (LC behind, CC in front). Removing it is a large change.
+- **The 2.5 m front and the 4 m strip** are mostly habit. They hold the two keep-right lanes, the walkway along the tables, the unload place and the table's distance from the wall. Making them smaller per room is a moderate change: the BLOCK constants and `PACKING_LEGS_M` become per room, checked by the liveness sample.
+
+**Walking with no back walkway.** Each aisle is entered and left from the front. Counted in the two aisles:
+
+| file | 7.2 m aisles | 8.4 m aisles |
+|---|---:|---:|
+| `webshop.csv`, best sellers | +0 % | +0 % |
+| `webshop.csv`, scattered | +12 to +19 % | +7 to +24 % |
+| `long_orders.csv` | +56 to +57 % | +61 % |
+| `single_lines.csv` | +20 to +23 % | +23 to +27 % |
+
+The compact form is not built (decided 2026-12-27): the page's form never asks for the building, so a garage's owner is not refused there, and the 6 m too many at the front cost a few seconds a trip. When the building given is too shallow, the refusal of `rooms`, `people --room` and `why --room` ends: "The nearest room this tool builds has a walkway behind the shelves and is 15.2 m deep for aisles of 7.2 m. In a room closed at the back people walk 10 to 60 % more in the aisles than it counts."
 
 ## Interfaces
 
@@ -950,7 +1010,18 @@ for the tools and for the answer worded again (`answerWords.js`, the page's othe
 - The room as typed, with readRoom's notes (a width or products per shelf assumed, a length counted as whole bays).
 - What is assumed: shelf bays of 1.2 m, and people pass each other freely, with no cost for company.
 - What is not in the room: stock and refilling, the building's walls and doors, sorting orders on a cart.
-- What people carry (`carry=`, 1 to 27, default a tote of 4).
+- What people carry (`carry=`, 1 to 24, default a tote of 4). Above 24 it is refused with the reason: a trip also closes
+  when 24 units of orders have come in (the wave), and the simulated trolley holds 27 boxes and 8 orders, fixed in the
+  engine. On morning_peak, 6 aisles, 4 pickers: 337 trips with 4, 181 with 8, 93 with 16, 47 with 24, 27 and 48 alike (45
+  with waves of 200 lines), and the count's trips are 47 at 24 too.
+  The count closes a trip at the engine's 8 orders too, and at its 9 compartments of 4 boxes (decided 2026-12-27; `prepareDay`
+  reads `TROLLEY_TOTES`, `TOTAL_COMPARTMENTS` and `TOTE_CAPACITY` from `footwear/routing.js`). Before, on orders of one box,
+  the engine walked a trip per 8 orders whatever the cart and the count did not: `single_lines` (400 one-line orders) 50 trips
+  at carry 8, 16 and 24 against the count's 50, 25 and 17. Now (`lab/test/test_room_trips.js`, 4 pickers, seed 11001):
+  - `single_lines` at carry 4, 8, 16 and 24: 100, 50, 50, 50 trips in both;
+  - `webshop`'s busiest day: 38/40, 18/21, 10/11, 10/11 (count/engine). The engine never mixes two waves on a trip; the count's day is one wave.
+
+  When the orders close a trip before the boxes do, `rooms` and `people --room` say so in the assumed list: "A cart takes at most 8 orders at a time, each in its own box; a shop that picks many one-item orders in one go and sorts them at the table walks less than this." A setting for it is a known gap (`docs/product.md`).
   - Given: said back.
   - Guessed: said as a guess, with how far it moves the crew (what-to-ask.md: 5 pickers with a tote of 4, 3 with a cart of 24).
   - Above 8: the sentence adds that somebody with a cart passes others here as freely as somebody with a tote, so this is

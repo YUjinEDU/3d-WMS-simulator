@@ -50,13 +50,16 @@ The visitor's own file is on the first screen: at 1440x900 the answer, its chart
    two steps one below the other. **1 Your orders**: the drop zone, the deadline, paste. **2 Your warehouse**: one line
    that says which room is played ("Played: the shoe warehouse of the example." or "Your room: 7 aisles of 9.6 m, 4 shelves,
    a cart.", with the note that the answer cannot take it yet) and a button. The button opens the room form (`#ask-room`,
-   `room.js`, `docs/design/two-rooms.md`) directly under the answer, in its column (the steps stay beside both; the form lays itself out by its own width), with the file the visitor chose (its
+   `room.js`, `docs/design/two-rooms.md`) after the steps: on a phone directly under its button, from 900 px under the answer and the steps (which are as tall as each other) across the page, so the form takes its wide layout with the drawing beside the numbers; with the file the visitor chose (its
    text as the engine reads it, `AskEngine.text`) or none; "Close the form" closes it back to the line. The form's script,
    count, style and words (`room.words.<lang>.js`) load only then, or at once for a room in the address (`?room=`), which the
-   line then says. The form's first guess is not the visitor's room: the page takes it out of the address again; a changed
-   number is. The answer's line "This is not your warehouse" links to step 2. The form's button "How many people does this
+   line then says. The form's first guess is not the visitor's room: the page takes it out of the address again and the form guesses again
+   for every file (the people button asks in a guess, but a later file is not asked in it); a changed number, what people
+   carry or where products stand makes it the visitor's, and then it stays, also for a file it is too small for: that
+   answer says the room is short with the counts, and the form, which counts the file at once, keeps its people button
+   from running and offers the smallest change as a button. The answer's line "This is not your warehouse" links to step 2. The form's button "How many people does this
    room need?" asks the engine with the room (`AskEngine.ask(file, { room })`, people's object form, lengths in metres): the
-   visitor's file shown above, or the example's orders when they gave none; every later file is asked in the room too. Such
+   visitor's file shown above, or the example's orders when they gave none; every later file is asked in the visitor's room too. Such
    an answer says so in its label, its caution ("your room on a few guesses"), the room's own sentences among what was
    assumed (`peopleRoomWords.js`, the page's form: nothing to type, no seed) and what it does not cover (no 1.47 m aisles);
    the day played through draws the room's floor from the trace; the 3D link says it shows the example's warehouse.

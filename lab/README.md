@@ -61,8 +61,11 @@ the last picker added, share of time waiting in aisles), what limits the finish,
 - Files are read as Excel saves them, for every tool: UTF-8 with or without BOM, UTF-16, and Korean (cp949), Western
   (cp1252) or Japanese (shift_jis) Windows code pages, chosen by which gives known column names; the answer names the
   encoding when it was not UTF-8. An `.xlsx` workbook is read too (the first sheet with an order and a SKU column, and every later sheet with the same header, a year each); the note says which sheets.
-- **The warehouse is not yours yet**: it is the footwear layout of the public dataset. Compare crew sizes; do not read
-  the times as a promise. At most 8 pickers and 8 packers.
+- **The warehouse is the footwear layout of the public dataset, unless you give your own room**: with `--room "aisles=8
+  length=12 shelves=3 carry=24"` (and `--products`, how many products you keep) the answer is for a block of parallel
+  aisles of your size, with people passing each other freely; what to measure and what does not fit:
+  [your warehouse](../docs/your-warehouse.md). `rooms` asks the other question, whether changing the room makes people
+  walk less. Either way compare crew sizes and do not read the times as a promise. At most 8 pickers and 8 packers.
 - It does not simulate every crew: one try per crew finds the way, all tries settle the answer and its neighbours.
   `--json` (or JSON input) gives the whole answer, with `decision` and the trial ids; `history` and `explain` open them.
 
@@ -293,12 +296,12 @@ shared computer.
   bays (a packing bench read as part of the east cross aisle) are gone (`docs/design/layout-study.md`). `layout` runs two test shifts with 6 pickers
   before it says "supported"; that is not proof for every load.
 - **A block of shop shelving** (the pilot, `docs/design/layout-study.md` section 8): `"layout": {"aisles": 6, "aisleLengthM": 9.6,
-  "aisleWidthM": 1.5, "levels": 4, "packing": "front-middle"}` instead of the keys above. Aisles 4 to 12, 3.6 to 12 m long
+  "aisleWidthM": 1.5, "levels": 4, "packing": "front-middle"}` instead of the keys above. Aisles 1 to 20, 2.4 to 30 m long
   in 1.2 m bays, 1.2 to 2.4 m clear, 1 to 6 shelves, all of them pick shelves; a cross aisle at the back (1.5 m) and the
   front (2.5 m), packing against the front wall. It runs with no reach truck, `stockRule "enough"`, `lineRule "visit"`
   and pickers who walk with a tote of 4 shoe boxes at 1.2 m/s (`carrier "tote"`; capacity and speed are guesses, the
   rules `tripUnits` and `walkSpeedTote` change them). Checked for 1 to 8 pickers. Where products stand is generated
-  (most demanded nearest the front), not the dataset's. `people` does not take a layout yet.
+  (most demanded nearest the front), not the dataset's. `people --room` takes the block, not the layout of the dataset.
 - **Slotting.** `affinity` does not count the work of moving stock.
 - **Capacity** is the range between the last rate that keeps up and the first that does not, in this model.
 - **Futures** replay the run from its start and check that every branch begins in the same state. They cannot start from

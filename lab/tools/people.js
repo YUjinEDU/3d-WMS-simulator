@@ -58,7 +58,9 @@ const PEOPLE = {
     const parts = [], allRecords = [];
     let version = null;
     for (const ask of q.asks) {
-      const day = q.forDay(ask), deadline = q.deadlineOf(day, "first order");
+      let day;
+      try { day = q.forDay(ask); } catch (e) { throw e instanceof RoomError ? roomSaid(e, input.lang) : e; } // a room that does not fit the building
+      const deadline = q.deadlineOf(day, "first order");
       let question = { lo, hi, seeds, packers, little: input.little ?? null, deadline, deadlineImpossible: deadline !== null && deadline <= day.lastArrival,
         climb: deadline === null && day.lastArrival <= 0 }; // every order there at the start and no deadline: the answer names crews and asks (crew.js climbOf)
       if (ask?.role === "busiest" && parts.length) { // the busiest day needs at least the normal day's crew: it starts there

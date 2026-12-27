@@ -40,10 +40,11 @@ const unsupported = (missing) => Object.assign(new Error(`this browser has no ${
  * 7 rounds of one or two (test_ask_engine.js --timeline, the example: 8 pickers with 8 packers, then with 2, then pairs
  * around the answer), and the most pickers with few packers is a crowded day that takes about 4 trials' time (30 s of the
  * example's 73 s). A round waits for its longest trial (x 1.5). The range is half to twice that: another computer, another
- * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s).
+ * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s). In a room the slow case runs 6 more
+ * (the crew and one picker more on each of the 3 tries, people.js), as many rounds as that takes at once.
  */
-function estimate(rows, jobs) {
-  const perTrial = 0.8 + 0.0019 * rows, rounds = (jobs >= 2 ? 7 : 12) + 4, sec = rounds * perTrial * 1.5;
+function estimate(rows, jobs, room) {
+  const perTrial = 0.8 + 0.0019 * rows, rounds = (jobs >= 2 ? 7 : 12) + 4 + (room ? Math.ceil(6 / jobs) : 0), sec = rounds * perTrial * 1.5;
   return { rows, jobs, lowSec: Math.max(5, Math.round(sec / 2)), highSec: Math.max(10, Math.round(sec * 2)) };
 }
 
@@ -76,9 +77,10 @@ async function bytesOf(file) {
 }
 
 /**
- * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, signal, jobs }
+ * file: { name, file? (a File), bytes?, text? }   options: { deadline, day, columns, room, unit, signal, jobs }
  * room: the visitor's own room as people takes it (question.js open(): { aisles, aisleLengthM, aisleWidthM, levels,
- * productsPerShelf, products, carry }, lengths in metres); the answer is then for that room (ctx.room says it).
+ * productsPerShelf, products, carry }, lengths in metres); the answer is then for that room (ctx.room says it). unit: "ft" to
+ * say its lengths in feet in the page's words.
  * onProgress(done, partial): trials finished so far; partial is { estimate: { rows, jobs, lowSec, highSec }, rounds: [{ role,
  * day, decision }] }, the decision so far of each day (people.js ctx.onRound).
  * Returns people's answer with words: { en, ko } (lab/lib/answerWords.js, from the answer's own data) and the file's header (for
@@ -97,7 +99,13 @@ async function ask(file, options, onProgress) {
   const headerOf = () => { try { return parse(readTextInfo(where, "/").text).header; } catch (_) { return []; } };
   // A sentence about the file or the question (the reader's, the day's, the deadline's) is a refusal: a plain Error before any trial.
   // Anything else, or anything once trials run, is a fault of the engine, shown as one.
-  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: refusalWords(e.message) } : null);
+  const refusal = (e) => (e && e.constructor === Error && e.name === "Error" && !e.kind && !done && !rounds ? { refused: e.message, header: headerOf(), ask: e.ask || [], words: tooSmall(e) || refusalWords(e.message) } : null);
+  // The count found the room short of places for the file (roomFill.js "room: ..."): said in both languages, with the way out.
+  const tooSmall = (e) => {
+    if (!options.room || !/^room: /.test(e.message)) return null;
+    const n = /holds (\d+) products and the file has (\d+)/.exec(e.message);
+    return Object.fromEntries(["en", "ko"].map((l) => [l, { refused: peopleRoomWords.words(l, { page: true }).tooSmall(n && +n[2], n && +n[1]), room: true }]));
+  };
   let input, jobs, rows;
   try {
     await zlib.prepare(() => readTextInfo(where, "/")); // the lab's reader, which decode()s the bytes; a workbook's parts are unpacked here first
@@ -109,7 +117,7 @@ async function ask(file, options, onProgress) {
   } catch (e) { const r = refusal(e); if (r) return r; throw e; }
   // What the page draws while it runs: the estimate before the first trial, then the decision after each round, kept per day
   // (a round of a new day starts a second chart), and the number of trials done.
-  const partial = { estimate: estimate(rows, jobs), rounds: [], trying: null };
+  const partial = { estimate: estimate(rows, jobs, !!options.room), rounds: [], trying: null };
   const tell = () => { if (onProgress) try { onProgress(done, partial); } catch (_) { /* the page's own fault; the answer goes on */ } };
   tell();
   races = []; // what race() traces after this answer: per day answered, the plan, its jobs and the day (people.js ctx.onRace)
@@ -127,7 +135,8 @@ async function ask(file, options, onProgress) {
     if (r) return r;
     throw e;
   }
-  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true }), ko: wordsOf(out, "ko", { page: true }) } };
+  const unit = options.room && options.unit === "ft" ? "ft" : null; // the room's lengths as the visitor chose them in the form
+  return { ...out, header: headerOf(), words: { en: wordsOf(out, "en", { page: true, unit }), ko: wordsOf(out, "ko", { page: true, unit }) } };
 }
 
 /** A file's text as the people tool reads it (spec.js decode: CP949, UTF-16, a workbook's first sheet), for the room form. */

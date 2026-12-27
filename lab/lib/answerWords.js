@@ -24,13 +24,13 @@ const CELL = { ko: (c) => c.replace(/^(.+) to (.+)$/, "$1~$2").replace(/^(\d+) %
 const fileOf = (said, lang, page) => (w) => said.map((x) => (typeof x === "string" ? (page ? pageNote(x, lang) : x) : say(x, w)));
 const cells = (table, lang) => (CELL[lang] ? { ...table, rows: table.rows.map((row) => row.map(CELL[lang])) } : table);
 
-function dayOf(part, lang, page) {
+function dayOf(part, lang, page, unit = null) {
   const said = part.ctx.said || [], file = fileOf(said, lang, page);
   const r = render(part.decision, { ...part.ctx, file }, lang), out = Object.fromEntries(KEYS.map((k) => [k, r[k]]));
   // render's order: the packers, the file's sentences, then what the model fixes (stock, layout) and the rest (crewWords.js render).
   const f = said.length, layout = words(lang).layout;
   out.open = r.assumptions.map((a, i) => i === 0 || a === layout || (i >= 1 && i < 1 + f && !!said[i - 1] && START.has(said[i - 1].$w)));
-  if (part.ctx.room) Object.assign(out, withRoom(out.assumptions, part.ctx.room, lang, { replace: layout, open: out.open, page })); // the visitor's room instead of the dataset's (peopleRoomWords.js)
+  if (part.ctx.room) Object.assign(out, withRoom(out.assumptions, part.ctx.room, lang, { replace: layout, open: out.open, page, unit })); // the visitor's room instead of the dataset's (peopleRoomWords.js)
   if (page) {
     out.assumptions = out.assumptions.map((a) => (a === layout ? words(lang).layoutPage : a.replace(/ ?\(by-demand\)/, ""))); // the page has the form, not --room
     out.table = cells(out.table, lang);
@@ -38,13 +38,14 @@ function dayOf(part, lang, page) {
   return out;
 }
 
-function wordsOf(answer, lang = "en", { page = false } = {}) {
+// unit: a room's lengths in that unit ("ft" where the visitor chose feet on the page); the answer's data stays in metres.
+function wordsOf(answer, lang = "en", { page = false, unit = null } = {}) {
   const said = dayWords(lang);
   if (!answer.parts) {
-    return dayOf(answer, lang, page); // the day's lead (ctx.lead) is placed by render, after the answer
+    return dayOf(answer, lang, page, unit); // the day's lead (ctx.lead) is placed by render, after the answer
   }
   const top = headline(answer.parts.map((p) => ({ role: p.role, day: p.day, units: p.units, decision: p.decision ?? null, why: p.skipped })), answer.ctx, lang);
-  return { answer: top, parts: answer.parts.map((p) => ({ title: said.title(p.role, p.day, answer.ctx.withYear), ...(p.decision ? dayOf(p, lang, page) : { answer: said.skipped(p.skipped) }) })) };
+  return { answer: top, parts: answer.parts.map((p) => ({ title: said.title(p.role, p.day, answer.ctx.withYear), ...(p.decision ? dayOf(p, lang, page, unit) : { answer: said.skipped(p.skipped) }) })) };
 }
 
 /** The why answer (lab/tools/why.js) worded again: { answer, causes, table, assumptions, problems }. */
