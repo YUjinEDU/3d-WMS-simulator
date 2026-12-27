@@ -52,6 +52,8 @@ const copied = [
   // the 3D page, in 3d/ (it carries <base href="../">: its scripts, styles and data stay where they are, at the root); ask/ forwards to the root
   ["src/static/index.html", "3d/index.html", { transform: stampPage("3d/") }],
   ["src/static/og.jpg", "og.jpg"],
+  ["src/static/favicon.svg", "favicon.svg"],
+  ["src/static/apple-touch-icon.png", "apple-touch-icon.png"],
   ["src/static/404.html", "404.html", { transform: (content) => pagesMeta.notFound(content.toString("utf8"), publicSite) }],
   ["src/static/ask-forward.html", "ask/index.html"],
   ["src/static/page.css", "page.css"],

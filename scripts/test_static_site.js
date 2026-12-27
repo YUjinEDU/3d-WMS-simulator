@@ -108,13 +108,30 @@ async function previewOf(page, html, pageAddress, base, get, prefix) {
   if (!url.startsWith(base)) fail(`${where}: the picture is outside the site (${url})`);
 }
 
+// The sign of the site: an SVG for the tab, a 180 px PNG for the home screen of a phone (not on the page that only forwards), both files of this build
+async function iconsOf(page, html, pageUrl, get, prefix) {
+  const where = `${prefix} ${page || "/"}`, links = headTags(html).filter((m) => m.tag === "link" && /icon/.test(m.rel || ""));
+  const svg = links.find((m) => m.rel === "icon" && m.type === "image/svg+xml"), touch = links.find((m) => m.rel === "apple-touch-icon");
+  if (!svg) fail(`${where}: no <link rel="icon" type="image/svg+xml">`);
+  else { const b = await get(new URL(svg.href, pageUrl).href, `the sign of ${where}`); if (b && !/<svg\b/.test(b.toString("utf8"))) fail(`${where}: the sign is not an SVG`); }
+  if (FORWARD.has(page)) return;
+  if (!touch) { fail(`${where}: no apple-touch-icon`); return; }
+  const b = await get(new URL(touch.href, pageUrl).href, `the home screen icon of ${where}`);
+  const size = b && imageSize(b);
+  if (b && (!size || size.join("x") !== "180x180" || b[0] !== 0x89)) fail(`${where}: apple-touch-icon is ${size ? size.join("x") : "not a PNG"}, not a 180x180 PNG`);
+}
+
 // 404.html: for any address that is not a file, at that address, so it has to be self-contained and its links cannot be relative
 async function notFoundPage(base, get, prefix) {
   const buf = await get(base + "404.html", "the host's page for a missing address");
   if (!buf) return;
   const html = buf.toString("utf8");
   if (!/<title\b[^>]*>[^<]+<\/title>/i.test(html)) fail(`${prefix} 404.html: no title`);
-  if (/\b(?:src)=/i.test(html) || headTags(html).some((m) => m.tag === "link" && m.rel !== "canonical")) fail(`${prefix} 404.html: a script, picture or stylesheet to load; it must be self-contained`);
+  if (/\b(?:src)=/i.test(html) || headTags(html).some((m) => m.tag === "link" && m.rel !== "canonical" && !/icon/.test(m.rel || ""))) fail(`${prefix} 404.html: a script, picture or stylesheet to load; it must be self-contained`);
+  // its sign is the site's own, by an address that does not depend on where the page is shown
+  const icons = headTags(html).filter((m) => m.tag === "link" && /icon/.test(m.rel || ""));
+  if (icons.length < 2) fail(`${prefix} 404.html: no sign (icon and apple-touch-icon)`);
+  for (const m of icons) if (!/^(\/|https?:\/\/)/.test(m.href)) fail(`${prefix} 404.html: the sign ${m.href} is relative, so it breaks at any other depth`);
   const links = [...html.matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi)].map((m) => m[1] ?? m[2] ?? m[3]);
   if (!links.length) fail(`${prefix} 404.html: no way back`);
   for (const l of links) if (!/^(\/|https?:\/\/)/.test(l)) fail(`${prefix} 404.html: the link ${l} is relative, so it breaks at any other depth`);
@@ -158,6 +175,7 @@ async function checkSite(prefix) {
       if (FORWARD.has(page)) { assert.ok(/location\.replace\(\s*["'`]\.\.\//.test(html), `${file}: no forward to the root`); assert.ok(!tags.length || tags.every((r) => r.startsWith("../")), `${file}: a forwarding page holds only a link to the root`); }
       for (const ref of tags) { const u = resolve(ref, file, pageUrl); if (u) pending.push([u, file, pageUrl]); }
       if (!FORWARD.has(page)) await previewOf(page, html, pageAddress, base, get, prefix);
+      await iconsOf(page, html, pageUrl, get, prefix);
     }
     await notFoundPage(base, get, prefix);
     // the answers and the example the answer page can ask for by name
@@ -251,6 +269,13 @@ async function localServer() {
     if (!(await (await fetch(origin + "/3d/")).text()).includes("<title")) fail("serve.js: /3d/ is not the 3D page");
     const bare = await fetch(origin + "/3d?lang=ko", { redirect: "manual" });
     if (bare.status !== 301 || bare.headers.get("location") !== "/3d/?lang=ko") fail(`serve.js: /3d?lang=ko is answered with ${bare.status} ${bare.headers.get("location")}, not a redirect to /3d/?lang=ko`);
+    // a missing address gets the page a static host shows (404.html), with the status 404
+    const gone = await fetch(origin + "/nope/");
+    if (gone.status !== 404 || !(await gone.text()).includes("This page does not exist")) fail(`serve.js: a missing address is not answered with the 404 page (${gone.status})`);
+    for (const [f, type] of [["favicon.svg", "image/svg+xml"], ["apple-touch-icon.png", "image/png"]]) {
+      const r = await fetch(origin + "/" + f);
+      if (!r.ok || r.headers.get("content-type") !== type) fail(`serve.js: /${f} is sent as ${r.headers.get("content-type")}, not ${type}`);
+    }
     for (const bad of ["/api/GetDepots", "/package.json", "/%2e%2e/package.json", "/..%2fpackage.json", "/nope.json"]) {
       const res = await fetch(origin + bad);
       if (res.status !== 404) fail(`serve.js answers ${bad} with ${res.status}, not 404`);

@@ -46,7 +46,9 @@ const CLIPPED = `(() => {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     const hidden = /hidden|clip|auto|scroll/.test(cs.overflowX);
     const cut = el.scrollWidth > el.clientWidth + 1 && (hidden || cs.textOverflow === "ellipsis") && cs.display !== "inline";
-    const out = r.right > innerWidth + 1 || r.left < -1;
+    // what lies inside a scrolling box (a table, the row of camera buttons) is reached by scrolling it: only the box itself has to fit the window
+    const scrolls = (() => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (/auto|scroll/.test(o) && p.scrollWidth > p.clientWidth + 1) return true; } return false; })();
+    const out = !scrolls && (r.right > innerWidth + 1 || r.left < -1);
     if (!cut && !out) continue;
     const text = el.textContent.trim().replace(/\\s+/g, " ").slice(0, 60), k = name(el) + "|" + text;
     if (seen.has(k)) continue;
