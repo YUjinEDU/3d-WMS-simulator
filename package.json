@@ -1,5 +1,5 @@
 {
-  "name": "3d-wms-simulator",
+  "name": "warehouse-whatif",
   "version": "0.0.1",
   "private": true,
   "description": "Drop in an order file and see how many pickers you need: a 3D footwear-warehouse simulator and a local what-if lab. Runs on your computer; nothing is sent anywhere.",
@@ -13,7 +13,7 @@
     "logistics",
     "picking",
     "simulator",
-    "discrete-event"
+    "staffing"
   ],
   "homepage": "https://github.com/YUjinEDU/3d-WMS-simulator#readme",
   "bugs": {
@@ -25,7 +25,7 @@
   },
   "license": "MIT",
   "bin": {
-    "3d-wms-simulator": "bin/cli.js"
+    "warehouse-whatif": "bin/cli.js"
   },
   "engines": {
     "node": ">=20"
@@ -66,6 +66,7 @@
     "test:ask": "node scripts/test_ask_page.js",
     "test:ask:engine": "node scripts/test_ask_engine.js",
     "test:ask:screen": "node scripts/e2e/ask.js",
+    "test:ask:film": "node scripts/e2e/film_ask.js",
     "test:monitor": "node scripts/e2e/monitor.js",
     "test:appearance": "node scripts/e2e/appearance.js",
     "test:observation": "node scripts/e2e/observation.js",
@@ -93,7 +94,7 @@
     "test:mix": "node scripts/test_disruption_mix.js",
     "test:operations": "node scripts/e2e/operations.js",
     "test:handling": "node scripts/e2e/handling.js",
-    "test:lab": "node lab/test/test_lab.js",
+    "test:lab": "node lab/test/test_room_count.js && node lab/test/test_lab.js",
     "test:layouts": "node scripts/test_layouts.js --quick --jobs=2",
     "test:layouts:full": "node scripts/test_layouts.js --full",
     "lab": "node lab/cli.js",

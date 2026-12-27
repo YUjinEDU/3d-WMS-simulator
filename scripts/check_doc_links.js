@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Documentation link check. Scans README.md and every *.md under docs/ for
+// Documentation link check. Scans README.md, README.ko.md and every *.md under docs/ for
 //   1. Markdown links  [text](relative/path.md#anchor)   (resolved against the file's own folder),
 //   2. backticked repository paths  `docs/...`           (resolved against the repository root),
 //   3. backticked document names    `name.md`, `../x/y.md` (resolved against the file's folder, then docs/, then the root).
@@ -20,7 +20,7 @@ function walk(dir, out) {
   return out;
 }
 
-const files = [path.join(ROOT, 'README.md'), ...walk(DOCS, [])].filter(f => fs.existsSync(f));
+const files = [path.join(ROOT, 'README.md'), path.join(ROOT, 'README.ko.md'), ...walk(DOCS, [])].filter(f => fs.existsSync(f));
 const rel = f => path.relative(ROOT, f).split(path.sep).join('/');
 const exists = p => fs.existsSync(p);
 
