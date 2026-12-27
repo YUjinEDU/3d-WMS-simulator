@@ -148,6 +148,7 @@ if (process.argv.includes("--plan")) {
       const cpu = results.reduce((s, x) => s + (x.cpuSec || 0), 0);
       console.log(`\nsweep_rooms seed ${d.seed}: ${results.length} of ${d.list.length} runs, ${failed.length} failed (stuck, short or thrown); ${unfinished.length} ran out of hours without a finding; ${(cpu / 60).toFixed(1)} min CPU in the runs, ${((Date.now() - started) / 60000).toFixed(1)} min wall, ${jobs} processes`);
       for (const f of failed) console.log(`  ${f.index}: ${f.problems.join("; ")}`);
+      if (unfinished.length) console.log(`  out of hours (crew too small for the day in people's hours, not a finding): ${unfinished.map((x) => `${x.index} (crew ${d.list[x.index].crew}, ${d.list[x.index].file}, ${x.packed} of ${x.orders} orders packed)`).join("; ")}`);
       process.exitCode = failed.length || results.length !== d.list.length ? 1 : 0;
     });
   }

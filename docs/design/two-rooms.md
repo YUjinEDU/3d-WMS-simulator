@@ -265,6 +265,65 @@ What it says:
 - `lab/tools/rooms.js`: the inputs of `people` plus `now`, `changed` and optionally `locations`; returns the counts, the two people answers, the paired difference with its verdict, `assumed`, `notCounted`. `node lab/cli.js rooms orders.csv --now '{"aisles":6}' --changed '{"aisles":7}'`.
 - The page asks the same functions in the same workers; nothing leaves the computer.
 
+### No room stalls (liveness, 2026-12-27)
+
+`scripts/sweep_rooms.js` covers every room the form allows: 4 to 12 aisles, 3 to 10 bays, 1.2 to 2.4 m, 1 to 6 shelves
+and 1 to 40 products a shelf, with crews of 1 to 8. Each job is built as `people` builds it in a room of the file's own
+products and is watched by the strict watch:
+- gridlock and stalls of 600 s, silent stops of 3 s, locks and places;
+- check C, people against people, is off by name, since bodies may overlap;
+- a short pick is a failure too.
+
+**The sample was fixed before the run.** Seed 20261228 draws 320 runs. The 8 corners are forced in first: the smallest
+and the largest room, 1 shelf and 6, 1.2 m and 2.4 m, crew 8, and crew 1 in the largest room. Each room gets a bundled
+order file it can hold. One room too small for any of them got more products on a shelf, and that is counted. The list
+(`lab/test/room_liveness_sample.json`) was committed and pushed as `dfba3c2` before the first run, and `--run` refuses a
+list the seed does not draw.
+
+**The harness was checked first.** It was smoked on another seed (7, 12 runs, 0 failed), and it fails as it should when a
+planted error makes people block each other: gridlock, 8 stalls and 8 silent stops on one run.
+
+**Result: 0 of 320 runs stuck, short or thrown.** That is 9.8 min of CPU and 5.2 min of wall time with 2 processes,
+twice: a second, identical run named the runs that ran out of hours.
+- 13 runs did not finish within `people`'s hours. Every one was crew 1 on the long days: `long_orders` (7),
+  `morning_peak` (5) and `single_lines` (1).
+- They were watched for the whole run with no finding, so they count as live, not as finished.
+
+### What `people` has to pass to run in a room (hand-over, 2026-12-27)
+
+`lab/tools/people.js`, `question.js` and `crew.js` are not changed here. `lab/test/test_room_fill.js` part 4 makes this
+call and runs it.
+
+```js
+const { fillRoom, productsWarehouse } = require("../lib/roomFill");
+// input.room: roomCount's form { aisles, aisleLengthM, aisleWidthM, levels, productsPerShelf }, optionally productsKept,
+// buildingWidthM and buildingDepthM; input.places: { rule: "sellers" | "scattered" | "given", seed, list }.
+const read = { columns: input.columns, dateOrder: input.dateOrder };
+const warehouse = productsWarehouse(info.text, read);   // instead of floor({ strategy, layout: null }, {}).warehouse
+const q = open(info, input, warehouse);                  // so day.mapping is null and base() adds no skuMapping
+for (const ask of q.asks) {
+  const day = q.forDay(ask);
+  const fill = fillRoom(input.room, info.text, { day: day.day ? day.day.used : null, places: input.places, read });
+  const base = { ...q.base(file, day, { packers }), layout: fill.layout };
+  // ... the trials as today: freeze({ ...base, pickers, packers, seed }, baseDir)
+  // the slow case (layout-study.md section 9): the recommended crew once more with
+  //   freeze({ ...base, pickers: crew, packers, seed, rules: { ...base.rules, companySec: 6 } }, baseDir)
+}
+```
+
+- `fillRoom` takes the whole file (`info.text`), not the day's text. The products not ordered on the day stand in
+  between (decision 1), and best sellers are ranked by the other days.
+- `fill.count` is the count for the same room and day: fit, walking, and the products that carry the day. The packing
+  legs it leaves out differ between odd and even aisle counts (above).
+- Every refusal is a thrown sentence:
+  - a room too small (with the count's numbers);
+  - `packingAt: "middle"`;
+  - several days and no day;
+  - best sellers on a file of one day;
+  - `skuMapping: "by-demand"` with such a room.
+- A shop where only one person fits in an aisle gets no crew from this engine (layout-study.md section 9, "Decided"):
+  the form asks, and the count's busiest aisle gives the lower limit.
+
 ## Order of work
 
 | Step | What | Waits for |
