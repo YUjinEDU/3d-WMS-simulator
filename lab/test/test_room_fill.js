@@ -95,12 +95,14 @@ checkPlaces("scattered seed 7, morning_peak", runCase("people/morning_peak.csv",
   const name = path.join(tmp, "people-day.csv");
   fs.writeFileSync(name, day.text);
   const base = { ...q.base(path.basename(name), day, { packers: 2 }), layout: fill.layout };
-  const one = (extra) => { const { job, inputs } = freeze({ ...base, pickers: 3, seed: 11002, ...extra }, tmp); return runJob(job, inputs); };
+  const one = (extra) => { const { job, inputs } = freeze({ ...base, pickers: 3, seed: 11002, ...extra }, tmp); let charged = null; const rec = runJob(job, inputs, (w) => { charged = w.sim.traffic.chargedSec; }); return { ...rec, charged }; };
   const normal = one({}), slow = one({ rules: { ...base.rules, companySec: 6 } });
   assert.equal(normal.status, "ok"); assert.equal(slow.status, "ok");
   assert.ok(normal.metrics.ordersPacked === fill.day.orders.length && slow.metrics.ordersPacked === fill.day.orders.length, "both pack every order");
+  assert.equal(normal.charged, 0, "nothing is charged without companySec");
+  assert.ok(slow.charged > 0 && slow.charged % 6 === 0, `the slow case charges 6 s a pick with company (${slow.charged} s)`);
   assert.ok(slow.metrics.finishedAtMin >= normal.metrics.finishedAtMin, `the slow case finishes no earlier (${slow.metrics.finishedAtMin} against ${normal.metrics.finishedAtMin} min)`);
-  ok(`people's call: open(info, input, productsWarehouse(text)), fillRoom(room, text, { day, places, read }), base.layout = fill.layout; 3 pickers finish at ${normal.metrics.finishedAtMin} min, the slow case (rules.companySec 6) at ${slow.metrics.finishedAtMin} min`);
+  ok(`people's call: open(info, input, productsWarehouse(text)), fillRoom(room, text, { day, places, read }), base.layout = fill.layout; 3 pickers finish at ${normal.metrics.finishedAtMin} min, the slow case (rules.companySec 6, ${slow.charged} s charged) at ${slow.metrics.finishedAtMin} min (this day is bound by its arrivals)`);
 }
 
 // 5. Refusals in words.

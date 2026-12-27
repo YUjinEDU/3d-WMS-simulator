@@ -183,23 +183,24 @@ Every term below holds in all 120 runs. The terms are named and counted from the
 | D | `picking.js` leads the last leg to the table straight for its last 1.6 m, not on the plan's L: saved once a trip | in the packing legs |
 | packing legs U + A + B − D | together | 24 % |
 | lanes | a leg along a cross aisle walks 0.5 m beside the line and steps on and off it: the leftover lies in [0, 0.6 m × lane legs] | 2.0 % |
-| large orders | trips holding a piece of an order larger than the tote: the engine cuts such an order in file order, the count along the walk; every other trip walks exactly the count's metres for it | 2.2 % (on orders.csv −1.7 to +8.0 % of the count) |
+| large orders | trips holding a piece of an order larger than the tote: the engine cuts such an order in file order, the count along the walk. Each such trip walks exactly what the count gives for the same pieces cut in file order (to 1e-6 m); every other trip walks exactly the count's metres for it | 2.2 % (on orders.csv −1.7 to +8.0 % of the count) |
 | waves | `people`'s waves never share a tote: the count made again wave by wave equals the engine's trips one by one | −0.3 to +15.4 % more metres than one wave of the day |
 
 So the two agree: the engine's trips are the count's trips (one by one, the same orders in the same order) and walk the
 count's metres, apart from the large-order cut and the terms above.
 
 **What the check found wrong in the count.** It says that the steps from the cross aisle to the packing table and back
-are "the same in every room of the same width". They are not. U + A + B − D is 11.7 to 13.4 m a trip over the 20
-rooms, and it turns on the number of aisles:
-- With an odd number, I/O stands on the middle aisle's line, 0.9 m north of the table, and staging to I/O is 5.85 m.
-- With an even number, I/O stands on the south one of the two middle aisles, and staging to I/O is 4.15 to 4.30 m,
-  depending on the width.
+are "the same in every room of the same width". They are not. U + A + B − D, computed from the floor's own numbers for
+every room of the form, is 13.44 m a trip with an odd number of aisles and 11.69 to 12.11 m with an even number (by
+width):
+- With an odd number, I/O stands on the middle aisle's line, 0.9 m north of the table.
+- With an even number, I/O stands on the south one of the two middle aisles, nearer the table.
 
-One aisle more or fewer, the form's own button, therefore moves every trip by about 1.6 m. On the webshop day (26 trips)
-that is about 42 m against the count's 96 to 400 m, enough to cross the 2 % margin for walking. `roomCount.js` should add
-U + A + B − D per trip from the pilot's numbers, or the page should not compare rooms of odd and even aisle counts on
-walking alone. This is not changed here: `roomCount.js` is the count's own file, and the choice belongs with it.
+One aisle more or fewer, the form's own button, therefore moves every trip by 1.32 to 1.75 m. On the webshop day (26
+trips) that is 34 to 46 m, against the count's 96 to 400 m in the drawn rooms: enough to cross the 2 % margin for
+walking. `roomCount.js` should add U + A + B − D per trip from the pilot's numbers, or the page should not compare rooms
+of odd and even aisle counts on walking alone. This is not changed here: `roomCount.js` is the count's own file, and the
+choice belongs with it.
 
 ## How often can the page name a winner? (counting only, 2026-12-27)
 

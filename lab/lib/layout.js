@@ -248,7 +248,7 @@ function geometryProblems(sim) {
 }
 
 const slottingCsv = (sim, refs) => write(["location", "level", "aisle", "x_m", "z_m", "cell", "sku"], sim.locs.flatMap((l) =>
-  (l.cells.length ? l.cells : [null]).map((c, i) => [l.id, l.level, sim.traffic.aisleIdAt(l.sx, sim.T.z(l.aisleY)) || "", +l.sx.toFixed(2), +l.sz.toFixed(2), i, c ? `${refs[c[0]]}|${c[1]}` : ""])));
+  (l.cells.length ? l.cells : [null]).map((c, i) => [l.id, l.level, sim.traffic.aisleIdAt(l.sx, sim.T.z(l.aisleY)) || "", +l.sx.toFixed(2), +l.sz.toFixed(2), i, c ? (c[1] === "" ? refs[c[0]] : `${refs[c[0]]}|${c[1]}`) : ""]))); // a file's own product (layout.placement) has no size
 
 function planSvg(sim) {
   const B = sim.bounds, s = 12, X = (x) => ((x - B.west) * s + 20).toFixed(1), Z = (z) => ((z - B.north) * s + 20).toFixed(1);

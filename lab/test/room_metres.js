@@ -13,8 +13,8 @@
 //   Trips. Phase 1 makes them equal by construction (one wave of the whole day, released at once): the engine's trips are
 //      the count's, one by one (the same orders in the same order), and their walks add up to the count's metres, except
 //      trips that hold a piece of an order larger than the tote: the engine cuts such an order in file order, the count
-//      along the walk (nearest packing first). Every other trip walks exactly the count's metres for it; the trips with a
-//      piece of a large order are counted and their metres reported.
+//      along the walk (nearest packing first). Every other trip walks exactly the count's metres for it, and every trip with
+//      a piece of a large order walks exactly what the count gives for the same pieces cut in file order (to 1e-6 m).
 //   Phase 2 runs the job exactly as `people` builds it (waves of 24 lines or 30 min, released as the orders arrive): the
 //      engine never puts two waves in one tote. The count is then made again wave by wave; the engine's trips must
 //      equal that, as in phase 1, and the difference to the one-day count is what waves cost.
@@ -88,10 +88,17 @@ function countByWaves(fill, sim) {
     out.metres += c.walking.metres;
     // A trip without a piece of a large order visits every row of its orders: its walk is fixed by the count's places.
     const locs = new Map(rc.placesOf(c.room, c.geometry).locs.map((l) => [l.id, l]));
+    const at = (stops, sku) => { const loc = locs.get(placeOf[sku]), v = stops.get(loc.aisle); if (!v) stops.set(loc.aisle, [loc.x, loc.x]); else { v[0] = Math.min(v[0], loc.x); v[1] = Math.max(v[1], loc.x); } };
     for (const t of day.trips) {
-      const big = t.some(([k]) => day.orders[k].units > d.toteUnits), stops = new Map();
-      if (!big) for (const [k] of t) for (const l of day.orders[k].lines) { const loc = locs.get(placeOf[l.sku]), v = stops.get(loc.aisle); if (!v) stops.set(loc.aisle, [loc.x, loc.x]); else { v[0] = Math.min(v[0], loc.x); v[1] = Math.max(v[1], loc.x); } }
-      out.trips.push({ orders: t.map(([k]) => day.orders[k].id), big, length: big ? null : rc.tripLength(stops, c.geometry) });
+      const big = t.some(([k]) => day.orders[k].units > d.toteUnits), stops = new Map(), file = new Map();
+      for (const [k, from, n] of t) {
+        const o = day.orders[k];
+        if (o.units <= d.toteUnits) { for (const l of o.lines) { at(stops, l.sku); at(file, l.sku); } continue; }
+        // The engine's cut (routing.js batchStops): the order's units in file order, tote-sized pieces.
+        const units = o.lines.flatMap((l) => Array(l.qty).fill(l.sku));
+        for (const sku of units.slice(from, from + n)) at(file, sku);
+      }
+      out.trips.push({ orders: t.map(([k]) => day.orders[k].id), big, length: big ? null : rc.tripLength(stops, c.geometry), fileLength: rc.tripLength(file, c.geometry) });
     }
   }
   return out;
@@ -126,7 +133,10 @@ function terms(label, { fill, record, sim, walked: walkedM }, countTrips, countM
   for (let i = 0; i < n; i++) {
     const a = lengths[i].orders.slice().sort().join(), b = [...new Set(countTrips[i].orders)].sort().join();
     if (a !== b) sameOrders = false;
-    if (countTrips[i].big) bigTrips++;
+    if (countTrips[i].big) {
+      bigTrips++;
+      if (Math.abs(lengths[i].length - countTrips[i].fileLength) > EPS) fails.push(`trip ${i + 1}: a large order cut in file order walks ${countTrips[i].fileLength.toFixed(3)} m by the count, the engine ${lengths[i].length.toFixed(3)} m`);
+    }
     else if (Math.abs(lengths[i].length - countTrips[i].length) > EPS) { sameOrders = false; fails.push(`trip ${i + 1}: no large order, the engine walks ${lengths[i].length.toFixed(3)} m and the count ${countTrips[i].length.toFixed(3)} m`); }
   }
   const diff = engineSum - countMetres;
