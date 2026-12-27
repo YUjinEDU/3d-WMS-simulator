@@ -147,6 +147,12 @@ a static copy would have needed the whole `footwear.json` (1.9 MB, 319 KB gzip) 
 | Fewer three.js parts in `app.js` | unknown, imports are already named so unused classes are dropped | measure with a bundle analyser first |
 | Pre-compress (brotli) in the build for hosts that serve it | about 15 to 20 per cent of the text files | GitHub Pages does its own compression; needed only for other hosts |
 
+## After a publication (2026-12-27)
+
+1. `node scripts/check_published.js https://yujinedu.github.io/3d-WMS-simulator/ --commit=<the commit that was published>` (Node 20, no browser, one process, under a minute); `--dist=<folder>` names the build to compare sizes with (default `dist/`: run `npm run build` first).
+2. One line per thing, exit 1 when any is wrong: the front page, `/3d/`, `/ask/`, a missing address (404 with the page that says so), `?lang=ko`; every script, style, font, image, json and worker found by reading the pages and the built files, and what loads later and fails in silence (the answer engine and its worker, `ask/days/*.json`, the example's csv, the 3D page's data); the whole addresses of the link preview and of `404.html`; the build stamp equal to `--commit` (a short sha is enough); nothing asked of another origin. Each file must answer 200 with a content type that fits its name and a size like `dist/`'s.
+3. If it says the site is not there, Pages has not finished or the address is not the one the deployment shows; if a file is wrong, the line names it. `scripts/test_check_published.js` (in `npm run check`) serves `dist/` under `/3d-WMS-simulator/` and shows that each fault above is found; a build made without `PAGES_BASE_URL` is accepted on a local port only.
+
 ## What only a browser can confirm (to look at in CI after a push)
 
 1. The page at `/` of `npm start` and at the sub-path of a Pages deployment shows the four depots.
