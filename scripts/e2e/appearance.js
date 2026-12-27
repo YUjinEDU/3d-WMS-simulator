@@ -49,6 +49,8 @@ const CLIPPED = `(() => {
     // what lies inside a scrolling box (a table, the row of camera buttons) is reached by scrolling it: only the box itself has to fit the window
     const scrolls = (() => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (/auto|scroll/.test(o) && p.scrollWidth > p.clientWidth + 1) return true; } return false; })();
     const out = !scrolls && (r.right > innerWidth + 1 || r.left < -1);
+    // a cell of a table of the sheets is cut by design (an ellipsis, 300 px at most): the whole text is in the detail line under the table when its row is chosen
+    if (cut && !out && /^(td|th)$/.test(el.tagName.toLowerCase()) && cs.textOverflow === "ellipsis" && el.closest(".wm_rows,.wm_lines")) continue;
     if (!cut && !out) continue;
     const text = el.textContent.trim().replace(/\\s+/g, " ").slice(0, 60), k = name(el) + "|" + text;
     if (seen.has(k)) continue;
