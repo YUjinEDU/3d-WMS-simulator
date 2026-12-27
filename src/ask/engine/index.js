@@ -40,7 +40,8 @@ const unsupported = (missing) => Object.assign(new Error(`this browser has no ${
  * 7 rounds of one or two (test_ask_engine.js --timeline, the example: 8 pickers with 8 packers, then with 2, then pairs
  * around the answer), and the most pickers with few packers is a crowded day that takes about 4 trials' time (30 s of the
  * example's 73 s). A round waits for its longest trial (x 1.5). The range is half to twice that: another computer, another
- * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s). In a room the slow case runs 6 more
+ * day (the example took 73 s in Node and 105 s in a browser; this says 31 to 125 s). Not yet measured again since the chart's
+ * packers are settled on every seed when the first try is close (crew.js chartPackers): the example now runs 22 trials. In a room the slow case runs 6 more
  * (the crew and one picker more on each of the 3 tries, people.js), as many rounds as that takes at once.
  */
 function estimate(rows, jobs, room) {
