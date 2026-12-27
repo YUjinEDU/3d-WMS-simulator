@@ -22,8 +22,10 @@ function readingOf(a) {
 function checkText(a, { cmd, file, columns = {}, day, which }) {
   const out = [readingOf(a)], s = a.summary, days = a.days || { count: 0, list: [] };
   if (a.ok && s) {
-    const day = days.count > 1 ? `on ${days.count} days (${days.list[0].day} to ${days.list.at(-1).day}); the day read is ${days.chosen?.day ?? days.busiest}` : days.count === 1 ? `on ${days.list[0].day}` : "without dates";
-    out.push(`${plural(s.rows, "row")}: ${plural(s.orders, "order")}, ${plural(s.skus, "product")}, ${plural(s.pairs, "unit")}, ${day}.`);
+    // The counts are of the day read: a file of several days says so before them.
+    const counts = `${plural(s.rows, "row")}, ${plural(s.orders, "order")}, ${plural(s.skus, "product")}, ${plural(s.pairs, "unit")}`;
+    out.push(days.count > 1 ? `${days.chosen?.day ?? days.busiest}, the day read (the file has ${days.count} days, ${days.list[0].day} to ${days.list.at(-1).day}): ${counts}.`
+      : days.count === 1 ? `${days.list[0].day}: ${counts}.` : `${counts}; the file has no dates.`);
     if (a.clock) out.push(`Orders arrive from ${a.clock.first} to ${a.clock.last}.`); // without one the reader's warnings say how orders arrive
     const left = a.leftOut || {}, said = (a.warnings || []).some((w) => /^Left out/.test(w));
     if (!said && (left.zeroRows || left.negativeRows)) out.push(`Left out: ${[left.zeroRows && `${plural(left.zeroRows, "row")} with quantity 0`, left.negativeRows && `${plural(left.negativeRows, "row")} with a negative quantity (${plural(left.negativeUnits, "unit")}, returns or cancellations)`].filter(Boolean).join(" and ")}.`);

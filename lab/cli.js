@@ -10,6 +10,7 @@ const readline = require("node:readline");
 const { TOOLS, call } = require("./lib/tools");
 const { check } = require("./lib/schema");
 const { checkText, quote } = require("./lib/checkWords");
+const { toolHelp } = require("./lib/toolHelp");
 const store = require("./lib/store");
 // the command as the person started it: `npx <package>` from the package command (bin/cli.js), else the script of a checkout
 const CMD = process.env.WAREHOUSE_LAB_CMD || "node lab/cli.js";
@@ -54,7 +55,7 @@ The file is CSV or Excel, one row per order line. Options:
   ${CMD} <tool> input.json
       every other tool: JSON in a file, - for standard input, or the text itself
   ${CMD} <tool> --help
-      a tool's input, as a JSON Schema
+      a tool's options with examples (--schema: as a JSON Schema)
   ${CMD} mcp
       the tools for an MCP client, on standard input and output
   ${CMD} wms-connect <name>
@@ -151,7 +152,7 @@ function connectWms(name) {
   });
 }
 
-const OWN = ["jobs", "out", "help", "json", "column", "version"];
+const OWN = ["jobs", "out", "help", "json", "column", "version", "schema"];
 const options = (tool, plain) => {
   const top = Object.keys(tool.schema.properties || {}), orders = tool.schema.properties?.orders?.properties;
   return plain ? [...top, ...Object.keys(orders || {})].filter((k) => k !== "file" && k !== "orders") : top;
@@ -162,6 +163,15 @@ function unknownOption(arg, tool, first, takes = tool ? options(tool, !!tool.fro
   if (!tool) return wrong(`unknown option ${arg}.${first ? ` Start with a tool: ${CMD} people orders.csv` : ""}`);
   const near = arg.startsWith("--") ? nearest(arg.slice(2), [...takes, ...OWN]) : null;
   return wrong(`unknown option ${arg}. ${near ? `Did you mean --${near}?` : `${CMD} ${tool.name} --help lists what ${tool.name} takes.`}`);
+}
+// A value an option does not take, in words: what it takes and an example, not the schema's pattern.
+function refusedValue(tool, fields, e) {
+  const k = Object.keys(fields).find((f) => e.message.startsWith(`${tool.name}.${f} `) || e.message.startsWith(`${tool.name}.orders.${f} `) || e.message.startsWith(`${tool.name}.${f}[`));
+  if (!k) return `${e.message}. ${CMD} ${tool.name} --help shows what it takes.`;
+  const spec = tool.schema.properties?.[k] ?? tool.schema.properties?.orders?.properties?.[k] ?? {}, v = fields[k];
+  const takes = spec.enum ? `one of ${spec.enum.join(", ")}` : spec.minItems ? `at least ${spec.minItems} numbers` : spec.minimum !== undefined && spec.maximum !== undefined ? `a number from ${spec.minimum} to ${spec.maximum}` : null;
+  const shown = Array.isArray(v) ? v.join(",") : typeof v === "object" ? JSON.stringify(v) : String(v);
+  return `--${k} ${shown} is not what it takes${takes ? `: ${takes}` : ""}.${EXAMPLE[k] ? ` For example --${k} ${EXAMPLE[k]}.` : ""} ${CMD} ${tool.name} --help lists the options.`;
 }
 /** --column order=Nr: one column of the file, the part before the first = names what it holds, the rest is the header. */
 function column(text) {
@@ -195,6 +205,7 @@ async function main(argv) {
       if (arg === "--column") { const [k, v] = column(next); columns[k] = v; }
       else if (field) fields[key] = value(next); else flags[key] = next;
     } else if (arg === "--help" || arg === "-h" || arg === "/?") flags.help = true;
+    else if (arg === "--schema") flags.schema = true;
     else if (arg === "--json") flags.json = true;
     else if (arg === "--version" || arg === "-v") flags.version = true;
     else if (tool && options(tool, true).includes(key)) throw wrong(`${arg} needs a value, e.g. ${EXAMPLE[key] ? `${arg} ${EXAMPLE[key]}` : `${arg} <value>; ${CMD} ${tool.name} --help says what it takes`}.`);
@@ -207,7 +218,8 @@ async function main(argv) {
   if (name === "mcp") return require("./mcp").serve();
   if (name === "wms-connect") return connectWms(arg);
   if (!tool) throw unknownTool(name, arg);
-  if (flags.help) return void process.stdout.write(`${tool.name}: ${tool.description}\n\n${JSON.stringify(tool.schema, null, 2)}\n`);
+  if (flags.schema) return void process.stdout.write(JSON.stringify(tool.schema, null, 2) + "\n"); // the Python client's schema() reads this
+  if (flags.help) return void process.stdout.write(toolHelp(tool, CMD, Math.max(50, Math.min(process.stdout.columns || 80, 100))));
   if (args.length > 2) throw wrong(`one input at most, got ${args.length - 1}: ${args.slice(1).map(q).join(" ")}. Put a file name with spaces in quotes.`);
   const jobs = flags.jobs === undefined ? undefined : Number(flags.jobs);
   if (jobs !== undefined && !(Number.isInteger(jobs) && jobs >= 1 && jobs <= 5)) throw wrong("--jobs must be a whole number from 1 to 5.");
@@ -233,10 +245,10 @@ async function main(argv) {
     if (spec?.type === "array" && !Array.isArray(v)) fields[k] = [v];
   }
   const request = plain ? tool.fromFile(arg, fields) : { ...input, ...fields };
-  try { check(tool.schema, request, name); } catch (e) { throw wrong(`${e.message}. ${CMD} ${name} --help shows what it takes.`); }
+  try { check(tool.schema, request, name); } catch (e) { throw wrong(plain ? refusedValue(tool, fields, e) : `${e.message}. ${CMD} ${name} --help shows what it takes.`); }
   // Ctrl+C: say what is kept. Trials that finished are saved one by one and are not run again when the same is asked.
   process.once("SIGINT", () => { process.stderr.write("\nStopped. Trials that finished are kept; ask the same again and it goes on from there.\n"); process.exit(130); });
-  const answer = await call(name, request, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} trials\n`) });
+  const answer = await call(name, request, { baseDir, ...(jobs && { jobs }), onProgress: (done, total) => process.stderr.write(`${done} of ${total} tries done\n`) });
   // Text for a plain file (people and why write their own; check_orders in checkWords.js); JSON with --json, an --out ending in .json, or JSON input.
   const asJson = !plain || flags.json || /\.json$/i.test(flags.out ?? "");
   const words = typeof answer.text === "string" ? answer.text : name === "check_orders" ? checkText(answer, { cmd: CMD, file: arg, columns: fields.columns, day: fields.day, which: fields.which }) : null;
