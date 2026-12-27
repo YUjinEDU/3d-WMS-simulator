@@ -41,22 +41,27 @@ const RUN = { strategy: "RANDOM", seed: 9173, pickers: 6 }; // the page's defaul
 // subjects(w): sim agents whose place on the screen is measured (in frame, step per frame).
 const SHOTS = [
   {
-    name: "arrival", tick: 7300, speed: 1, sec: 8.5, fps: 15, size: [1200, 514], still: 0.99, hide: ["pickNumbers"], maxBytes: 2.5e6, maxSec: 9,
+    name: "arrival", tick: 7300, speed: 1, sec: 7, fps: 15, size: [1200, 514], still: 0.99, hide: ["pickNumbers"], maxBytes: 5e6, gifBytes: 2e6,
+    // 960 px or more (the README draws it 830 wide); a key frame every 4 frames: when every frame moves they cost no more,
+    // and the plain floor of the dive breaks into blocks less (worst 32 px block 9.8 against 16.4 at q 66, round 5's frames).
+    ladder: [[1200, 72], [1080, 72], [1080, 66], [960, 72], [960, 66], [960, 60]], keyEvery: 4,
     // Over the yard with the trucks at the docks, over the east wall above the eaves (the roof is off from up there) midway
     // between two of its columns (z -1.3 and 6.3; over one, its top fills the picture), into the hall through the gap in
     // the line of columns at x 29 (none between z -8.3 and 14.2; 10 m from both), below the eaves only once inside and
     // looking steeply down, more than 3 m from any lamp or sprinkler main: the walls and the ceiling switch on below
     // the eaves (exterior.js, building.js), and nothing of them is then in the picture. On to the packers at benches 3
-    // and 4, then a second still. Moving from the first frame.
+    // and 4, then a second still. Moving from the first frame, which already has the trucks at doors B and C (z -14.0
+    // and -7.7) in it; the keys at times in proportion to the way between them, so the camera goes as fast down to the
+    // floor as over the yard.
     camera: (f, w, S) => {
-      const B = w.building.bounds, fly = 7.5, k = [
-        [[B.east + 30, 24, 2], [B.east - 6, 0, -8]],
-        [[B.east + 7, 17.5, 2.5], [32, 0, -1]],
+      const B = w.building.bounds, fly = 6, k = [
+        [[B.east + 20, 16, -2], [B.east - 1, 0, -11]],
+        [[B.east + 6.5, 15, 2.5], [32, 0, -1]],
         [[31.5, 10.0, 3.2], [25, 0.5, 3.8]],
         [[26.0, 5.6, 3.0], [19.5, 0.8, 4.8]],
         [[22.8, 2.7, 10.6], [17.0, 1.05, 5.0]],
       ], u = Math.min(1, f.sec / fly);
-      return { ...S.lib.spline(k, 1 - (1 - u) * (1 - u)), fov: 50 };
+      return { ...S.lib.spline(k, 1 - Math.pow(1 - u, 1.5), true), fov: 50 };
     },
     subjects: () => [],
   },
@@ -88,9 +93,20 @@ function filmLib(at) {
     dt: 0,
     at,
     ease: (u) => u * u * u * (u * (u * 6 - 15) + 10),
-    // Catmull-Rom through the keys [[pos, target], ...] at u in 0..1.
-    spline(keys, u) {
-      const n = keys.length - 1, s = Math.min(n - 1e-9, Math.max(0, u * n)), i = Math.floor(s), x = s - i;
+    // Catmull-Rom through the keys [[pos, target], ...] at u in 0..1; byWay: each key at a time in proportion to the
+    // way of the camera up to it, else all at equal times.
+    spline(keys, u, byWay) {
+      const n = keys.length - 1;
+      let s = Math.min(n - 1e-9, Math.max(0, u * n));
+      if (byWay) {
+        const at = [0];
+        for (let j = 1; j <= n; j++) at.push(at[j - 1] + Math.hypot(...keys[j][0].map((v, m) => v - keys[j - 1][0][m])));
+        const v = Math.min(1, Math.max(0, u)) * at[n];
+        let j = 0;
+        while (j < n - 1 && v > at[j + 1]) j++;
+        s = Math.min(n - 1e-9, j + (v - at[j]) / (at[j + 1] - at[j]));
+      }
+      const i = Math.floor(s), x = s - i;
       const k = (j) => keys[Math.max(0, Math.min(n, j))];
       const cr = (a, b, c, d) => a.map((_, m) => 0.5 * ((2 * b[m]) + (-a[m] + c[m]) * x + (2 * a[m] - 5 * b[m] + 4 * c[m] - d[m]) * x * x + (-a[m] + 3 * b[m] - 3 * c[m] + d[m]) * x * x * x));
       return { pos: cr(k(i - 1)[0], k(i)[0], k(i + 1)[0], k(i + 2)[0]), target: cr(k(i - 1)[1], k(i)[1], k(i + 1)[1], k(i + 2)[1]) };
@@ -252,10 +268,10 @@ function encode(dir, shot, frames) {
   // them, measured on the frames of the wait: the same error in every second).
   const limit = shot.maxBytes || LIMIT.bytes, webp = path.join(__dirname, "film_webp.py");
   if (!PYTHON) throw Error("Python with Pillow is needed for the WebP (PYTHON=<path>)");
-  for (const [width, q] of [[1200, 82], [1200, 76], [1080, 72], [960, 68], [960, 62], [880, 58], [800, 54], [800, 48], [720, 48]]) {
-    const r = spawnSync(PYTHON, ["-I", webp, seq, base + ".webp", String(width), String(q), String(Math.round(1000 / fps)), String(2 * fps)], { stdio: ["ignore", "pipe", "inherit"] });
+  for (const [width, q] of shot.ladder || [[1200, 82], [1200, 76], [1080, 72], [960, 68], [960, 62], [880, 58], [800, 54], [800, 48], [720, 48]]) {
+    const r = spawnSync(PYTHON, ["-I", webp, seq, base + ".webp", String(width), String(q), String(Math.round(1000 / fps)), String(shot.keyEvery || 2 * fps)], { stdio: ["ignore", "pipe", "inherit"] });
     if (r.error || r.status !== 0) throw Error("Pillow could not make the WebP");
-    made.webp = { width, q, keyEvery: 2 * fps, bytes: size(base + ".webp"), by: "Pillow" };
+    made.webp = { width, q, keyEvery: shot.keyEvery || 2 * fps, bytes: size(base + ".webp"), by: "Pillow" };
     if (made.webp.bytes <= limit) break;
   }
   // GIF: every second frame, one palette for the film.
@@ -263,7 +279,7 @@ function encode(dir, shot, frames) {
     ffmpeg([...input, "-vf", `fps=${fps / 2},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colors}:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle`,
       "-loop", "0", base + ".gif"]);
     made.gif = { width, colors, fps: fps / 2, bytes: size(base + ".gif") };
-    if (made.gif.bytes <= LIMIT.bytes) break;
+    if (made.gif.bytes <= (shot.gifBytes || LIMIT.bytes)) break;
   }
   // The still: one frame as JPEG, 1200 px.
   const still = Math.min(frames.length - 1, Math.round(shot.still * (frames.length - 1)));
@@ -323,7 +339,7 @@ function assemble(dir, names) {
     report.shots[shot.name] = { seed: initial.seed, pickers: initial.pickers, tick: shot.tick, simSec: shot.tick / 4, speed: shot.speed,
       fps: shot.fps || FPS, filmSec: +(frames.length / (shot.fps || FPS)).toFixed(2), size: shot.size, msPerFrame, check, made, seen };
     if (made.webp.bytes > (shot.maxBytes || LIMIT.bytes)) problems.push(`${shot.name}: WebP ${made.webp.bytes} bytes`);
-    if (made.gif.bytes > LIMIT.bytes) problems.push(`${shot.name}: GIF ${made.gif.bytes} bytes`);
+    if (made.gif.bytes > (shot.gifBytes || LIMIT.bytes)) problems.push(`${shot.name}: GIF ${made.gif.bytes} bytes`);
     if (made.jpg.bytes > LIMIT.still) problems.push(`${shot.name}: still ${made.jpg.bytes} bytes`);
     const sec = frames.length / (shot.fps || FPS);
     if (sec < LIMIT.minSec - 0.01 || sec > (shot.maxSec || LIMIT.maxSec) + 0.01) problems.push(`${shot.name}: ${sec} s long`);
@@ -352,7 +368,7 @@ async function record(out, names) {
       try {
         await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
         await send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
-        await send("Page.navigate", { url: url + "/" + PAGE.query });
+        await send("Page.navigate", { url: url + "/3d/" + PAGE.query });
         await waitFor(`!!document.querySelector(${JSON.stringify(PAGE.list)})`, 30000);
         await ev(`[...document.querySelectorAll(${JSON.stringify(PAGE.list)})].find((l) => l.textContent.includes(${JSON.stringify(PAGE.depot)})).click()`);
         await waitFor(PAGE.ready, 90000);
