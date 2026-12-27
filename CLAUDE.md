@@ -32,6 +32,7 @@ npm run test:words            # page words: en.js and ko.js same keys and placeh
 npm run build:package          # dist-package/: the web part of the npm package (prepack runs it); docs/design/package.md
 npm run test:package           # npm pack, install the tarball in a new folder outside the repo, run people and the server (~40 s)
 npm run test:appearance        # CI only (Chrome + npm start): screenshots and computed style; scripts/e2e/appearance_diff.js compares two runs
+npm run test:visit             # CI only (Chrome): bytes, requests and time of the first visit to the answer page, as Pages would serve it; docs/design/static-site.md
 node scripts/sim_headless.js --hours 4 --pickers 6 --strategy RANDOM --seed 9173 --json   # one headless run
 ```
 
