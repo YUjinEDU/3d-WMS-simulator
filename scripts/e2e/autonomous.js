@@ -2,6 +2,7 @@
 // The move rule on screen: chosen for a new run, its decisions and counts on the floor plan, the experiment table, replay.
 const assert = require("node:assert/strict");
 const {launch} = require("./cdp");
+const depotUrl = require("./depotUrl");
 const {reproduce} = require("../session");
 (async()=>{
   const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/");
@@ -12,9 +13,7 @@ const {reproduce} = require("../session");
   const shot = name=>process.env.SHOT_DIR && b.shot("autonomous-"+name);
   try {
     await size(1280,800);
-    await send("Page.navigate",{url:url.href});
-    await waitFor("!!document.querySelector('#Depots li')");
-    await ev("[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-DEDICATED').click()");
+    await send("Page.navigate",{url:depotUrl(url,"FOOTWEAR-DEDICATED")});
     await waitFor("!!window.__wms?.timeline");
     await ev("window.q=s=>document.querySelector(s);window.w=__wms;window.t=w.timeline;t.setPickerCount(8);q('[data-play]').click();t.update(300);t.paused=true;t.display();q('[data-tab=floor]').click();q('[data-row=P1]').click()");
     // The original rule: nothing about decisions.

@@ -2,6 +2,7 @@
 // Run against npm start. Stub clipboard writes so the user's clipboard stays intact.
 const assert = require("node:assert/strict");
 const { launch } = require("./cdp");
+const depotUrl = require("./depotUrl");
 
 async function run() {
   const url = new URL("3d/", process.env.BASE_URL || "http://localhost:3001/").href;
@@ -10,10 +11,7 @@ async function run() {
   try {
     const debug = new URL(url);
     debug.searchParams.set("debug", "1"); debug.searchParams.set("lang", "ko"); // this check reads Korean text
-    await send("Page.navigate", { url: debug.href });
-    const depot = "[...document.querySelectorAll('#Depots li')].find(l=>l.textContent==='FOOTWEAR-RANDOM')";
-    await waitFor("!!" + depot);
-    await ev(depot + ".click()");
+    await send("Page.navigate", { url: depotUrl(debug, "FOOTWEAR-RANDOM") });
     await waitFor("!!document.querySelector('[data-capture]')");
     await ev(`window.el = s => document.querySelector(s);
       el('.fw_observe summary').click();
