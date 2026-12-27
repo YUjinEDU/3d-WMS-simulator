@@ -263,10 +263,10 @@ function pageLinks() {
   const threeD = fs.readFileSync(path.join(dist, "3d/index.html"), "utf8");
   if (!/<a\b[^>]*\bhref=["']?\.\/["']?[ >]/.test(threeD)) fail("3d/index.html has no link to the answer page (href=\"./\")");
   const page = fs.readFileSync(path.join(dist, "ask/page.js"), "utf8");
-  if (/new URL\(\s*["']\.\.\/3d\/["']\s*,/.test(page)) return;
-  // product-screen writes this link; until its change is merged page.js still has the old address, which at the root leads to the page itself
-  if (/threeD:\s*["']\.\.\/index\.html["']/.test(page)) console.log("NOTE ask/page.js still links to ../index.html: expected new URL(\"../3d/\", <script address>) (the answer page's change, not merged yet)");
-  else fail("ask/page.js: the link to the 3D page is not new URL(\"../3d/\", <script address>)");
+  // the link is made from the script's own address: new URL("../3d/", <script address>), directly or through a helper that does so
+  const fromScript = /new URL\(\s*["']\.\.\/3d\/["']\s*,/.test(page)
+    || (/=\s*\(?\w+\)?\s*=>\s*new URL\(\s*\w+\s*,\s*\w+\s*\)\.href/.test(page) && /threeD:\s*\w+\(\s*["']\.\.\/3d\/["']\s*\)/.test(page));
+  if (!fromScript) fail("ask/page.js: the link to the 3D page is not new URL(\"../3d/\", <script address>)");
 }
 
 // One language per visit (docs/design/languages.md): words.js writes the tag of the file of the visit before app.js, the file holds that language's table
