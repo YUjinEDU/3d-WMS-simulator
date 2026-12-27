@@ -59,8 +59,8 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3001/> and drop your file on the page. CI checks in Chrome that a dropped file gives the same
-answer as the command. The 3D warehouse is at <http://localhost:3001/3d/>.
+Open <http://localhost:3001/ask/> and drop your file on the page. CI checks in Chrome that a dropped file gives the same
+answer as the command. The 3D warehouse is at <http://localhost:3001/>.
 
 <!-- After the first release (package published, page deployed), uncomment this block and put in the real address.
 ## Without cloning
@@ -73,7 +73,7 @@ npx warehouse-whatif people orders.csv
 npx warehouse-whatif
 ```
 
-Or open the page, nothing to install: https://<owner>.github.io/<repository>/
+Or open the page, nothing to install: https://<owner>.github.io/<repository>/ask/
 -->
 
 ## What the answer says, and what it does not

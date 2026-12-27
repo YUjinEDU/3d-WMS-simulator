@@ -61,9 +61,9 @@ npm run build
 npm start
 ```
 
-<http://localhost:3001/?lang=ko>를 열고 파일을 끌어다 놓습니다. 화면 글자는 한국어지만, 내 파일에 대한 답은 여기서도
+<http://localhost:3001/ask/?lang=ko>를 열고 파일을 끌어다 놓습니다. 화면 글자는 한국어지만, 내 파일에 대한 답은 여기서도
 아직 영어입니다. 끌어다 놓은 파일이 명령과 같은 답을 내는지는 CI가 Chrome에서 확인합니다. 3D 창고는
-<http://localhost:3001/3d/>에 있습니다.
+<http://localhost:3001/>에 있습니다.
 
 <!-- 첫 릴리스(패키지 게시, 페이지 배포) 뒤에 이 블록의 주석을 풀고 실제 주소를 넣으세요.
 ## 내려받지 않고 쓰기
@@ -75,7 +75,7 @@ npx warehouse-whatif people orders.csv
 npx warehouse-whatif
 ```
 
-설치 없이 페이지를 열 수도 있습니다: https://<owner>.github.io/<repository>/
+설치 없이 페이지를 열 수도 있습니다: https://<owner>.github.io/<repository>/ask/
 -->
 
 ## 답이 말하는 것과 말하지 않는 것
