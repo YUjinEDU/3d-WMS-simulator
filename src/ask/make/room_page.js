@@ -7,7 +7,7 @@
   document.documentElement.lang = lang;
   const show = (orders) => {
     document.body.removeAttribute("data-ready");
-    const api = AskRoom.mount(slot, orders, { lang, words: window.ASK_WORDS[lang], address: true });
+    const api = AskRoom.mount(slot, orders, { lang, words: window.ASK_ROOM_WORDS[lang], address: true });
     Promise.resolve(api.settle && api.settle()).then(() => document.body.setAttribute("data-ready", slot.getAttribute("data-room") || "yes"));
   };
   pick.addEventListener("change", () => { const f = pick.files && pick.files[0]; if (f) f.text().then((text) => show({ text })); });

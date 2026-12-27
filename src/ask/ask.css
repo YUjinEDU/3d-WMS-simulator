@@ -114,6 +114,18 @@ thead th { font-weight: 600; color: var(--muted); }
 .problems { margin-top: 0.75rem; padding: 0.5rem 0.75rem; background: var(--bad-bg); border-radius: 6px; }
 
 .privacy { font-weight: 600; }
+/* the two steps of "Try your own": orders, then the warehouse; the number in a ring, the list's own numbers off */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
+.steps > li + li { border-top: 1px solid var(--line); padding-top: 1rem; }
+.steps h3 { display: flex; align-items: center; gap: 0.5rem; font-size: 1.05rem; }
+.stepno { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 2px solid var(--series); font-size: 0.9rem; flex: none; }
+#ask-room-line { margin: 0 0 0.25rem; }
+#ask-room-note:empty { display: none; }
+.caution a { color: inherit; }
+/* the room form, opened by step 2 */
+#ask-room { background: var(--panel); border-radius: 10px; padding: 1rem; }
+#ask-room[hidden] { display: none; }
+.roomclose { margin: 0; display: flex; justify-content: flex-end; }
 .drop { border: 2px dashed var(--muted); border-radius: 10px; padding: 1.25rem 1rem; text-align: center; background: var(--bg); }
 .drop.over { border-color: var(--series); border-style: solid; }
 .drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -137,9 +149,13 @@ footer { margin-top: 1.5rem; padding-top: 0.75rem; border-top: 1px solid var(--l
   main { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
   #ask-answer { grid-column: 1; grid-row: 1; }
   .yours { grid-column: 2; grid-row: 1 / span 2; }
+  /* the room form over both columns, under the answer and beside nothing; the rest moves one row down */
+  #ask-room { grid-column: 1 / -1; grid-row: 2; }
+  .room-open .yours { grid-row: 1; }
+  .room-open #ask-race { grid-row: 3; }
+  .room-open #ask-more { grid-row: 4; }
   #ask-race { grid-column: 1; grid-row: 2; }
   #ask-more { grid-column: 1; grid-row: 3; }
-  #ask-room { grid-column: 2; grid-row: 3; }
   #ask-why { grid-column: 1 / -1; }
 }
 

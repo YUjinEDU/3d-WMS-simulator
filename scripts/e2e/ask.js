@@ -160,14 +160,37 @@ else (async () => {
       assert.equal(undone, 3, `race ${lang} ${width}: the slider at 55 % of the day (clock ${mid}) leaves ${undone} of 3 rooms still working`);
       await shoot(`race-${mid.replace(":", "")}-${lang}-${width}-${scheme}`);
     }
-    // The visitor's room on the answer page (room.js, mounted by page.js after the page): its drawing, under the own orders.
+    // Step 2, the visitor's room: one line and a button; the form (room.js, mounted by page.js) opens over the page's width under
+    // the answer, a changed number is said in the line, and the form closes back to it. The caution line links to the step.
+    const STEP = { en: require("../../src/ask/words.en.js").roomStep, ko: require("../../src/ask/words.ko.js").roomStep };
     for (const [lang, width] of [["en", 1440], ["ko", 360]]) {
+      const w = STEP[lang];
       await open(`?lang=${lang}`, width, "light");
-      await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room').getAttribute('data-room') === 'no-lab'", 30000);
+      assert.equal(await ev("document.querySelector('.caution a').getAttribute('href')"), "#ask-step-room", `room ${lang} ${width}: the caution line is not the way in to step 2`);
+      assert.equal(await ev("document.getElementById('ask-room-line').textContent"), w.example, `room ${lang} ${width}: step 2 does not say the example's room is played`);
+      assert.equal(await ev("document.getElementById('ask-room').hidden"), true, `room ${lang} ${width}: the form is open before anybody asked`);
+      await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
+      await shoot(`room-step-${lang}-${width}-light`);
+      await ev("document.getElementById('ask-room-open').click(), true");
+      await waitFor("!!document.querySelector('#ask-room svg.rm-plan') || document.getElementById('ask-room-form').getAttribute('data-room') === 'no-lab'", 30000);
       assert.ok(await ev("!!document.querySelector('#ask-room svg.rm-plan')"), `room ${lang} ${width}: the form did not draw the room on the answer page`);
+      assert.equal(await ev("document.getElementById('ask-room-open').getAttribute('aria-expanded')"), "true", `room ${lang} ${width}: the button does not say the form is open`);
+      const across = await ev("(() => { const m = document.getElementById('ask-main').getBoundingClientRect(), r = document.getElementById('ask-room').getBoundingClientRect(), a = document.getElementById('ask-answer').getBoundingClientRect(); return [Math.round(r.width - m.width), Math.round(r.top - a.bottom)]; })()");
+      assert.ok(Math.abs(across[0]) <= 1 && across[1] >= 0 && across[1] < 40, `room ${lang} ${width}: the form is not over the page's width right under the answer (${across})`);
       await ev("document.getElementById('ask-room').scrollIntoView(), true");
-      await shoot(`room-on-page-${lang}-${width}-light`);
+      await shoot(`room-open-${lang}-${width}-light`);
+      await ev("document.querySelector('#ask-room .rm-plus').click(), true"); // one aisle more: now the visitor's own room
+      await waitFor(`document.getElementById('ask-room-line').textContent !== ${JSON.stringify(w.example)}`, 5000);
+      const line = await ev("document.getElementById('ask-room-line').textContent");
+      assert.ok(line.startsWith(w.yours(7, "", 1, "").slice(0, 6)) && /\d/.test(line), `room ${lang} ${width}: step 2 says "${line}" after a change`);
+      await ev("document.querySelector('#ask-room .roomclose button').click(), true");
+      assert.equal(await ev("document.getElementById('ask-room').hidden && document.activeElement === document.getElementById('ask-room-open')"), true, `room ${lang} ${width}: closing leaves the form open or the focus elsewhere`);
+      await ev("document.getElementById('ask-step-room').scrollIntoView(), true");
+      await shoot(`room-changed-${lang}-${width}-light`);
     }
+    // A room in the address (a link, a reload): said in step 2 before the form opens.
+    await open("?lang=en&room=6-9.6-1.5-4-6-m-u-c24", 1440, "light");
+    await waitFor(`document.getElementById('ask-room-line').textContent === ${JSON.stringify(STEP.en.yours(6, "9.6 m", 4, STEP.en.carry[24]))}`, 30000);
     await open("?lang=en", 1440, "light", true);
     await ev("document.querySelector('#ask-race').scrollIntoView(), true");
     const t1 = await ev("document.querySelector('#ask-race .race').getAttribute('data-at')");

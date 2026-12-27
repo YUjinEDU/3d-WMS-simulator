@@ -46,16 +46,51 @@
     put("preparing");
     engine.race({ signal: c.signal }).then(put, () => put(null));
   }
-  // The visitor's room (room.js; its style and count load with it), with the orders of their file once there is one; the
-  // room is kept for the answer to come (ask(file, { room })).
-  let roomOrders = null, roomShown = null, room = null;
+  // Step 2, the visitor's room: one line says which room is played, a button opens the form (room.js, its lab and style
+  // load then, or at once for a room in the address) over the page's width under the answer. room: the visitor's own, once
+  // they changed the form or the address had one (not the form's first guess); kept for the answer (ask(file, { room })).
+  let roomOrders = null, roomShown = null, room = null, roomOpen = false, roomStyle = null;
+  const roomFiles = () => { roomStyle = roomStyle || document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href: at("room.css") }));
+    return Promise.all([script("room.js", () => window.AskRoom), script("roomlab.js", () => window.AskRoomLab), script(`room.words.${lang}.js`, () => RMW(lang))]); };
+  const RMW = (l) => (window.ASK_ROOM_WORDS || {})[l];
+  const FT = 0.3048, len = (m, unit) => (unit === "ft" ? `${(m / FT).toFixed(m / FT >= 20 ? 0 : 1)} ft` : `${+m.toFixed(1)} m`);
+  function roomLine() {
+    const line = document.getElementById("ask-room-line"), note = document.getElementById("ask-room-note"), button = document.getElementById("ask-room-open"), w = W().roomStep;
+    if (!line) return;
+    const r = room && room.room, carry = r && r.carry ? w.carry[r.carry] || w.carryOther(r.carry) : null;
+    line.textContent = r ? w.yours(r.aisles, len(r.aisleLengthM, room.unit), r.levels, carry) : w.example;
+    note.textContent = r ? w.notPlayed : "";
+    button.textContent = r ? w.change : w.open;
+    button.setAttribute("aria-expanded", String(roomOpen));
+    const slot = document.getElementById("ask-room");
+    slot.hidden = !roomOpen;
+    document.getElementById("ask-main").setAttribute("class", roomOpen ? "room-open" : "");
+  }
   function roomForm(orders) {
     if (orders !== undefined) roomOrders = orders;
-    const slot = document.getElementById("ask-room");
-    if (!window.AskRoom) return void script("room.js", () => window.AskRoom).then(() => roomForm(), () => {});
-    if (!slot || (roomShown && roomShown.slot === slot && roomShown.orders === roomOrders && roomShown.lang === lang)) return;
+    const slot = document.getElementById("ask-room-form");
+    if (!roomOpen || !slot || (roomShown && roomShown.slot === slot && roomShown.orders === roomOrders && roomShown.lang === lang)) return;
+    if (!window.AskRoom || !window.AskRoomLab || !RMW(lang)) return void roomFiles().then(() => roomForm(), () => { slot.textContent = W().roomStep.notLoaded; });
+    let calls = 0;
+    const given = !!(room || window.AskRoom.decode(window.AskRoomLab.rc, params.get("room")));
     roomShown = { slot, orders: roomOrders, lang };
-    window.AskRoom.mount(slot, roomOrders, { lang, words: W(), address: true, onRoom: (r) => { room = r; } });
+    // The form writes its room into the address at once; its first guess is taken out again, so that a reload does not call it the visitor's.
+    const unsaid = () => { const q = new URLSearchParams(location.search); q.delete("room"); q.delete("then"); history.replaceState(history.state, "", `?${q}${location.hash || ""}`); };
+    window.AskRoom.mount(slot, roomOrders, { lang, words: RMW(lang), address: true, onRoom: (r) => { if (++calls > 1 || given) { room = r; roomLine(); } else unsaid(); } });
+  }
+  function toggleRoom(open) {
+    roomOpen = open;
+    roomLine();
+    roomForm();
+    document.getElementById(open ? "ask-room" : "ask-room-open").focus();
+  }
+  // A room in the address (?room=, the visitor's own, from a link or a reload): said in step 2 before the form opens.
+  function roomOfAddress() {
+    if (!params.get("room")) return;
+    roomFiles().then(() => {
+      const rc = window.AskRoomLab.rc, d = window.AskRoom.decode(rc, params.get("room"));
+      if (d && !room) { room = { room: { ...window.AskRoom.formOfRoom(rc, d.room), carry: d.room.carry }, unit: d.unit || "m" }; roomLine(); }
+    }, () => {});
   }
   function loadRace() {
     Promise.all([raceFiles(lang), answerFile("race")]).then(([, data]) => { raceData = data; race(); }, () => { raceData = null; });
@@ -84,7 +119,8 @@
     const zone = document.getElementById("ask-drop");
     if (zone) for (const t of ["pointerdown", "focusin"]) zone.addEventListener(t, prepare, { once: true });
     said = ""; // a new status line: say it again
-    if (window.AskRoom) roomForm();
+    roomLine();
+    roomForm();
     draw(false);
   }
   const answerFile = (name) => fetch(at(`answers/${name}.json`)).then((r) => { if (!r.ok) throw Error(`answers/${name}.json: ${r.status}`); return r.json(); });
@@ -135,6 +171,7 @@
   }
 
   function act(id, data) {
+    if (id === "room") return void toggleRoom(data.open);
     if (id === "lang") { wordsOf(data.lang).then(() => { lang = data.lang; const q = new URLSearchParams(location.search); q.set("lang", lang); history.replaceState(null, "", `?${q}`); build(); }, noWords); return; }
     if (id === "cancel") { if (controller) controller.abort(); else showExample(true); return; }
     if (id === "back") { if (controller) controller.abort(); if (raceCtl) raceCtl.abort(); controller = null; showExample(true); return; }
@@ -168,7 +205,7 @@
     draw(false);
     ready();
   }
-  const ready = () => { app.setAttribute("data-ready", state.kind); engineReady(); roomForm(); }; // the page is there: now the engine and the room
+  const ready = () => { app.setAttribute("data-ready", state.kind); engineReady(); roomOfAddress(); }; // the page is there: now the engine, and a room in the address
   for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
   window.addEventListener("dragenter", prepare, { once: true });
   start();
