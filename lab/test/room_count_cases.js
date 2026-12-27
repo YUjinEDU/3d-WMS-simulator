@@ -123,6 +123,24 @@ test("fit: places, floor, the building, and the smallest change that would fit",
   assert.deepEqual([wide.change.best.key, wide.change.best.to, wide.change.options.length], ["aisles", 4, 1]);
 });
 
+test("move over: products keep their order along the walk, into a smaller and a larger room", () => {
+  // 400 products scattered over 4 aisles x 5 bays x 4 shelves x 6 = 960 places; carried to rooms of 480 and 1,440 places.
+  const rows = Array.from({ length: 400 }, (_, k) => ["O" + k, "p" + String(k).padStart(3, "0"), 1, "2026-01-05", k]);
+  rows.push(["H", "p000", 1, "2026-01-04"]);
+  const day = prep(rows);
+  for (const changed of [{ ...FOUR, levels: 2 }, { ...FOUR, aisles: 6 }]) {
+    const c = rc.compareRooms(FOUR, changed, day, { rule: "scattered", seed: 3 });
+    assert.ok(c.now.ok && c.changed.ok, [...c.now.problems, ...c.changed.problems].join("; "));
+    const walk = (room) => { const r = rc.normalizeRoom(room).room; return rc.placesOf(r, rc.geometryOf(r)).walkIndex; };
+    const a = walk(FOUR), b = walk(changed);
+    const order = (m, key) => c.moves.slice().sort((x, y) => m.get(x[key]) - m.get(y[key]) || (x.product < y.product ? -1 : 1)).map((x) => x.product);
+    // Shelves, not cells: products on one shelf share a place; compare shelf numbers along the walk pairwise.
+    const before = new Map(c.moves.map((x) => [x.product, a.get(x.from)])), after = new Map(c.moves.map((x) => [x.product, b.get(x.to)]));
+    const seq = order(a, "from");
+    for (let i = 1; i < seq.length; i++) assert.ok(after.get(seq[i - 1]) <= after.get(seq[i]) || before.get(seq[i - 1]) === before.get(seq[i]), `${seq[i - 1]} and ${seq[i]} change their order (${changed.levels} shelves, ${changed.aisles} aisles)`);
+  }
+});
+
 test("refused in words: numbers the form does not allow", () => {
   const p = rc.countRoom({ aisles: 3, aisleLengthM: 7, aisleWidthM: 3, levels: 9 }, prep([["A", "a", 1]]), { rule: "scattered" }).problems;
   assert.equal(p.length, 4);

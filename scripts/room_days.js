@@ -16,6 +16,9 @@
 //   more, else "same". Under scattered a room wins only when the mean difference over the seeds passes the margin and every
 //   seed has the same sign; else "cannot tell".
 // - The rules disagree when their verdicts differ; they are opposite when one says "changed" and the other "now".
+// - Correction after the first run (2026-12-27, before anything was published): the scattered map was drawn again in the
+//   changed room, so a seed compared two unrelated maps. It is now drawn once in the room now and carried over (products
+//   keep their order along the walk, as a list does), and the order it is drawn from no longer depends on product names.
 // - A carrier: a product on more than a tenth of the day's trips (roomCount CARRIES).
 // - `--products stock` leaves out rows whose product code does not start with a digit (UCI: POST, DOT, M, C2, BANK
 //   CHARGES, AMAZONFEE, ...: postage, fees and manual lines, not shelf products); `all` (default) counts them as products.
@@ -82,6 +85,7 @@ for (const d of chosen) {
     sellers: s ? { nowKm: s.now.walking.metres / 1000, diff: s.diff.metres / s.now.walking.metres, verdict: sv } : { nowKm: NaN, diff: NaN, verdict: sv },
     scattered: { nowKm: scNow / SEEDS / 1000, mean, min: Math.min(...diffs), max: Math.max(...diffs), verdict: sc },
     disagree: s !== null && sv !== sc, opposite: (sv === "changed" && sc === "now") || (sv === "now" && sc === "changed"),
+    named: [sv, sc].filter((v) => v === "changed" || v === "now").length, // how many of the two rules name a winner
     carriers: anyNow.carriers.map((c) => ({ product: c.product, share: c.share })),
   });
 }
@@ -92,6 +96,7 @@ const out = {
   summary: {
     sellers: count(rows.map((r) => r.sellers.verdict)), scattered: count(rows.map((r) => r.scattered.verdict)),
     disagree: rows.filter((r) => r.disagree).length, opposite: rows.filter((r) => r.opposite).length, withCarrier: rows.filter((r) => r.carriers.length).length,
+    bothSame: rows.filter((r) => r.named === 2 && !r.disagree).length, onlyOne: rows.filter((r) => r.named === 1).length, neither: rows.filter((r) => r.named === 0).length,
     carriers: count(rows.flatMap((r) => r.carriers.map((c) => c.product))),
   },
 };

@@ -142,14 +142,13 @@ run("relations: the order of rows and the names of products change nothing", () 
   for (const places of [{ rule: "sellers" }, { rule: "scattered", seed: 4 }]) {
     assert.equal(rc.countRoom(room, renamed, places).walking.metres, rc.countRoom(room, day, places).walking.metres, `${places.rule}: renamed`);
   }
-  // Names in another order: best sellers breaks ties of the other days' sales by name, and scattered draws by name order.
+  // Names in another order: a name decides only between products that sold exactly alike (units, rows, first sale); what
+  // that moves is printed. It is a residue of the relation, not a pass.
   const names = new Map(shuffle([...new Set(rows.map((x) => x[1]))], r).map((p, k) => [p, "q" + String(k).padStart(4, "0")]));
   const mixed = prep(rows.map(([o, p, ...rest]) => [o, names.get(p), ...rest]));
-  const a = rc.countRoom(room, day, { rule: "sellers" }).walking.metres, b = rc.countRoom(room, mixed, { rule: "sellers" }).walking.metres;
-  const tied = new Map();
-  for (const p of day.products) tied.set(day.others.get(p), (tied.get(day.others.get(p)) ?? 0) + 1);
-  const inTies = day.products.filter((p) => tied.get(day.others.get(p)) > 1).length;
-  console.log(`     names reordered: best sellers walks ${((b - a) / a * 100).toFixed(2)} % more or less (${inTies} of ${day.products.length} products share their other days' sales with another)`);
+  const alike = (m) => { const c = new Map(), key = (p) => { const x = m.get(p); return `${x.units}|${x.lines}|${x.first}`; }; for (const p of day.products) c.set(key(p), (c.get(key(p)) ?? 0) + 1); return day.products.filter((p) => c.get(key(p)) > 1).length; };
+  const moved = ["sellers", "scattered"].map((rule) => { const a = rc.countRoom(room, day, { rule, seed: 4 }).walking.metres, b = rc.countRoom(room, mixed, { rule, seed: 4 }).walking.metres; return `${rule} ${((b - a) / a * 100).toFixed(2)} %`; });
+  console.log(`     names reordered: ${moved.join(", ")} (products that sold exactly alike: ${alike(day.others)} of ${day.products.length} on the other days, ${alike(day.all)} on all days)`);
 });
 
 run("relations: a room and its mirror image walk the same (packing in the middle)", () => {
@@ -168,7 +167,9 @@ run("relations: a room and its mirror image walk the same (packing in the middle
 });
 
 run("the pilot's geometry, when its branch is in this tree", () => {
-  const floorFile = path.join(__dirname, "../../src/core/sim/floorPlan.js"), layoutFile = path.join(__dirname, "../../src/core/sim/blockLayout.js");
+  // ROOM_COUNT_PILOT=<a folder holding the pilot's src/core> runs this against another tree (e.g. git archive of its branch).
+  const root = process.env.ROOM_COUNT_PILOT ? path.resolve(process.env.ROOM_COUNT_PILOT) : path.join(__dirname, "../..");
+  const floorFile = path.join(root, "src/core/sim/floorPlan.js"), layoutFile = path.join(root, "src/core/sim/blockLayout.js");
   const plan = require(floorFile);
   if (!plan.buildBlockFloor || !fs.existsSync(layoutFile)) { console.log("     skipped: src/core/sim/floorPlan.js has no buildBlockFloor yet (branch YUjinEDU/product-layout-study is not merged); PILOT is written from it by hand"); return; }
   for (const k of ["faceDepth", "bayLen", "backCross", "frontCross", "packDepth"]) assert.equal(rc.PILOT[k], plan.BLOCK[k], `BLOCK.${k}`);
@@ -185,6 +186,7 @@ run("the pilot's geometry, when its branch is in this tree", () => {
     for (const l of layout.locs) for (const [ref] of l.cells) at.set(ref, l.id);
     for (let k = 0; k < n; k += 7) assert.equal(at.get(k), pl.locs[Math.floor(k / room.productsPerShelf)].id, `place ${k}`);
   }
+  console.log(`     the pilot's BLOCK, floors and place order (${root === path.join(__dirname, "../..") ? "this tree" : root}) agree with PILOT in ${ROOMS.length} rooms`);
 });
 
 run("a key press: 2,000 order rows in a room of 8,640 places, well under 50 ms", () => {

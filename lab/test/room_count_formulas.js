@@ -121,8 +121,9 @@ function simulate(block, m, tours, seed, bays = 0) {
   return out;
 }
 
-// RV06 Table 2 (S-shape) and Table 3 (largest gap, simulation column only: the formula column did not come out of the PDF's
-// text cleanly), wa = wc = 2.5: [y, n, m, depot, S simulated, Hall (second-hand), S by their formulas, LG simulated].
+// RV06 Table 2 (S-shape) and Table 3 (largest gap, simulation column), wa = wc = 2.5: [y, n, m, depot, S simulated, Hall
+// (second-hand), S by their formulas, LG simulated]. Table 3's formula column came out of the PDF's text out of order; the
+// eleven numbers found there for the depot at the left are RV06_LG_LEFT, matched to their rows by value.
 const RV06 = [
   [10, 7, 1, "Left", 27.0, 18.8, 27.5, 27.0], [10, 7, 1, "Middle", 20.9, 18.8, 21.1, 20.9], [10, 7, 10, "Left", 98.5, 103.7, 99.0, 88.3], [10, 7, 10, "Middle", 97.4, 103.7, 97.7, 87.0],
   [10, 7, 30, "Left", 121.8, 125.6, 122.4, 125.8], [10, 7, 30, "Middle", 121.7, 125.6, 122.3, 125.8], [10, 15, 1, "Left", 46.3, 18.8, 47.5, 46.3], [10, 15, 1, "Middle", 30.9, 18.8, 31.2, 30.9],
@@ -131,6 +132,9 @@ const RV06 = [
   [30, 15, 1, "Left", 66.2, 48.8, 67.5, 66.2], [30, 15, 1, "Middle", 50.8, 48.8, 51.2, 50.8], [30, 15, 10, "Left", 309.2, 320.6, 310.6, 240.9], [30, 15, 10, "Middle", 304.4, 320.6, 306.0, 236.3],
   [30, 15, 30, "Left", 501.0, 512.4, 501.2, 432.9], [30, 15, 30, "Middle", 500.2, 512.4, 500.4, 432.2],
 ];
+
+const RV06_LG_LEFT = [[10, 7, 1, 27.5], [10, 7, 10, 88.8], [10, 7, 30, 127.0], [10, 15, 1, 47.5], [10, 15, 10, 137.7], [10, 15, 30, 217.9],
+  [30, 7, 10, 177.6], [30, 7, 30, 272.6], [30, 15, 1, 67.5], [30, 15, 10, 242.1], [30, 15, 30, 432.3]];
 
 /** Table A: the formulas as coded here against RV06's printed numbers, and the walkers here against their simulation. */
 function tableA(tours = 3000) {
@@ -172,8 +176,9 @@ function tableB(tours = 4000) {
 
 function check() {
   for (const i of [1, 2, 3, 4, 10, 30]) assert.ok(Math.abs(D(i) - { 1: 0.5, 2: 0.778, 3: 0.958, 4: 1.087, 10: 1.451, 30: 1.740 }[i]) < 0.0015 && Math.abs(E(i) - { 1: 1, 2: 1.333, 3: 1.5, 4: 1.6, 10: 1.818, 30: 1.936 }[i]) < 0.0015, `D_${i}, E_${i} against RV06 Table 1`);
+  for (const [y, n, m, v] of RV06_LG_LEFT) assert.ok(Math.abs(largestGap(n, y, m, 2.5, 2.5, 1) - v) <= 0.15, `largest gap as coded ${largestGap(n, y, m, 2.5, 2.5, 1).toFixed(2)} against RV06's ${v} (${y}, ${n}, ${m}, left)`);
   const a = tableA(1500), b = tableB(2000);
-  console.log(`     RV06's ${RV06.length} rows of Tables 2 and 3 reproduced (formula to 0.15 m, simulation to 3 %); ${b.length - 2} rooms of the count: return as derived, S-shape and largest gap within 3-4 % (+0.5 m), the count never above S-shape or return`);
+  console.log(`     RV06's ${RV06.length} rows of Tables 2 and 3 reproduced (S-shape formula to 0.15 m, largest gap formula in ${RV06_LG_LEFT.length} rows to 0.15 m, simulation to 3 %); ${b.length - 2} rooms of the count: return as derived, S-shape and largest gap within 3-4 % (+0.5 m), the count never above S-shape or return`);
 }
 
 if (require.main === module) {

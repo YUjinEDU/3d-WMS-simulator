@@ -123,7 +123,7 @@ function placesOf(room, g) {
 // ---------- the day ----------
 
 /**
- * readTable(text).items -> { days: [{ day, orders, units }], sales: Map product -> Map day -> units, ordersByDay: Map day -> orders,
+ * readTable(text).items -> { days: [{ day, orders, units }], sales: Map product -> Map day -> { units, lines, first }, ordersByDay: Map day -> orders,
  * products: [all product keys] }. An order belongs to the day of its latest row (orderDay.js does the same); a file without
  * dates is one day, null.
  */
@@ -132,7 +132,7 @@ function dayInputs(items) {
   for (const it of items) {
     let o = byOrder.get(it.order);
     if (!o) byOrder.set(it.order, o = { id: String(it.order), time: null, last: null, day: null, lines: [] });
-    o.lines.push({ sku: it.sku, qty: it.qty });
+    o.lines.push({ sku: it.sku, qty: it.qty, time: it.time ?? null });
     if (it.time !== null && it.time !== undefined) {
       if (o.time === null || it.time < o.time) o.time = it.time;
       if (o.last === null || it.time >= o.last) { o.last = it.time; o.day = it.day ?? null; }
@@ -141,11 +141,14 @@ function dayInputs(items) {
   const sales = new Map(), ordersByDay = new Map();
   for (const o of byOrder.values()) {
     if (!ordersByDay.has(o.day)) ordersByDay.set(o.day, []);
-    ordersByDay.get(o.day).push({ id: o.id, time: o.time, lines: o.lines });
+    ordersByDay.get(o.day).push({ id: o.id, time: o.time, lines: o.lines.map(({ sku, qty }) => ({ sku, qty })) });
     for (const l of o.lines) {
       let m = sales.get(l.sku);
       if (!m) sales.set(l.sku, m = new Map());
-      m.set(o.day, (m.get(o.day) ?? 0) + l.qty);
+      let d = m.get(o.day);
+      if (!d) m.set(o.day, d = { units: 0, lines: 0, first: null });
+      d.units += l.qty; d.lines++;
+      if (l.time !== null && (d.first === null || l.time < d.first)) d.first = l.time;
     }
   }
   const days = [...ordersByDay.entries()].map(([day, orders]) => ({ day, orders: orders.length, units: orders.reduce((n, o) => n + o.lines.reduce((u, l) => u + l.qty, 0), 0) }))
@@ -174,17 +177,22 @@ function prepareDay(inputs, day, { toteUnits = TOTE_UNITS } = {}) {
     }
   });
   if (cur.length) trips.push(cur);
-  // Units of each product on the other days: what "best sellers next to packing" can know without hindsight.
-  const others = new Map();
+  // Sales of each product on the other days: what "best sellers next to packing" can know without hindsight; and on all
+  // days, the order a scattered map is drawn from. Both rank by units, then rows, then the first sale, so that a product's
+  // name decides only between products that sold exactly alike (renaming then moves nothing else).
+  const others = new Map(), all = new Map();
   let otherDays = 0;
   for (const d of inputs.days) if (d.day !== (day ?? null)) otherDays++;
+  const stamp = (d, t) => `${d ?? ""} ${t === null ? "" : t.toFixed(3).padStart(12, "0")}`;
   for (const p of inputs.products) {
-    let n = 0;
-    for (const [d, u] of inputs.sales.get(p)) if (d !== (day ?? null)) n += u;
-    others.set(p, n);
+    const o = { units: 0, lines: 0, first: "~" }, a = { units: 0, lines: 0, first: "~" };
+    for (const [d, x] of inputs.sales.get(p)) {
+      for (const sum of d !== (day ?? null) ? [o, a] : [a]) { sum.units += x.units; sum.lines += x.lines; const f = stamp(d, x.first); if (f < sum.first) sum.first = f; }
+    }
+    others.set(p, o); all.set(p, a);
   }
   const rows = orders.reduce((n, o) => n + o.lines.length, 0), units = orders.reduce((n, o) => n + o.units, 0);
-  return { day: day ?? null, orders, trips, toteUnits, products: inputs.products, others, otherDays, rows, units };
+  return { day: day ?? null, orders, trips, toteUnits, products: inputs.products, others, all, otherDays, rows, units };
 }
 
 // ---------- where products stand ----------
@@ -194,16 +202,18 @@ function mulberry32(seed) {
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+const bySales = (m) => (a, b) => { const x = m.get(a), y = m.get(b); return y.units - x.units || y.lines - x.lines || (x.first < y.first ? -1 : x.first > y.first ? 1 : 0) || byKey(a, b); };
 /** Products in the order they take the places along the walk, by a rule that needs no room: sellers or scattered. */
 function rankProducts(day, places) {
   const all = day.products.slice();
   if (places.rule === "sellers") {
     if (!day.otherDays) return { problem: "best sellers next to packing needs other days in the file to tell them by; this file has one day, and that day's own sales would be hindsight. Give a location list, or use scattered" };
-    return { order: all.sort((a, b) => day.others.get(b) - day.others.get(a) || byKey(a, b)) };
+    return { order: all.sort(bySales(day.others)) };
   }
   if (places.rule === "scattered") {
     const seed = places.seed ?? 1;
     if (!Number.isInteger(seed)) return { problem: `seed is ${JSON.stringify(seed)}; it must be a whole number` };
+    all.sort(bySales(day.all)); // drawn from an order that does not depend on names (the draw is uniform whatever the order)
     const r = mulberry32(seed);
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
     return { order: all };
@@ -229,12 +239,12 @@ function placeProducts(room, pl, day, places, from = null) {
     return { slotOf, problems };
   }
   if (from) {
-    // The changed room of a given list: every product keeps its number along the walk (the 40th place from packing stays
-    // the 40th). When the changed room has fewer places, the ones past its end take its free places from the end backward.
-    const entries = [...from.entries()].sort((a, b) => a[1] - b[1] || byKey(a[0], b[0])), used = new Set(), late = [];
-    for (const [p, k] of entries) { if (k < pl.slots) { slotOf.set(p, k); used.add(k); } else late.push(p); }
-    let free = pl.slots - 1;
-    for (const p of late.reverse()) { while (free >= 0 && used.has(free)) free--; if (free < 0) { problems.push("the changed room has fewer places than the list names"); break; } slotOf.set(p, free); used.add(free); }
+    // The changed room: every product keeps its number along the walk (the 40th place from packing stays the 40th). When
+    // the changed room has fewer places, the last ones close up at its end, in the same order: the k-th of P products takes
+    // min(its number, places - (P - k)), which keeps the order and changes nothing in a room as large as the first.
+    const entries = [...from.entries()].sort((a, b) => a[1] - b[1] || byKey(a[0], b[0])), P = entries.length;
+    if (P > pl.slots) return { slotOf, problems: ["the changed room has fewer places than there are products"] };
+    entries.forEach(([p, k], i) => slotOf.set(p, Math.min(k, pl.slots - (P - i))));
     return { slotOf, problems };
   }
   const ranked = rankProducts(day, places);
@@ -383,23 +393,26 @@ function assumedOf(room, day, places) {
     places.rule === "sellers" ? "Best sellers by the other days of the file stand nearest packing, the shelves at waist height first."
       : places.rule === "scattered" ? `Products stand scattered (seed ${places.seed ?? 1}).` : "Products stand where the location list puts them.",
     "Not counted: the steps from the cross aisle to the packing table, picking time, waiting for others.",
+    "The floor is the block and its packing strip; the pilot's hall is wider when its eight packing tables and waiting places reach past the block (about 22 m), and that is not counted here.",
   ];
 }
 
 /**
- * Two rooms on one day: both counts, the differences (changed minus now), and for a given list where each product goes
- * in the changed room (each keeps its number along the walk). places.rule sellers and scattered fill both rooms by the
- * same ranking, so the two rooms differ only in their shape.
+ * Two rooms on one day: both counts, the differences (changed minus now), and for a list or a scattered map where each
+ * product goes in the changed room (each keeps its number along the walk; `moves`). Under best sellers both rooms are
+ * filled by the same ranking. So the two rooms differ only in their shape, never in a new draw of the map.
  */
 function compareRooms(now, changed, day, places = { rule: "sellers" }) {
   const a = countRoom(now, day, places);
-  const b = places.rule === "given" && a.ok ? countRoom(changed, day, places, a.slotOf) : countRoom(changed, day, places);
+  // A list and a scattered map are carried over (products keep their order along the walk); best sellers fill both rooms
+  // by the same ranking, which is the same thing.
+  const b = (places.rule === "given" || places.rule === "scattered") && a.ok ? countRoom(changed, day, places, a.slotOf) : countRoom(changed, day, places);
   const diff = a.ok && b.ok ? {
     places: b.fit.places - a.fit.places, spare: b.fit.spare - a.fit.spare, widthM: b.fit.floor.widthM - a.fit.floor.widthM, depthM: b.fit.floor.depthM - a.fit.floor.depthM,
     metres: b.walking.metres - a.walking.metres, perOrderM: b.walking.perOrderM - a.walking.perOrderM, perTripM: b.walking.perTripM - a.walking.perTripM, minutes: b.walking.minutes - a.walking.minutes,
   } : null;
   let moves = null;
-  if (places.rule === "given" && a.ok && b.ok) {
+  if (places.rule !== "sellers" && a.ok && b.ok) {
     const per = (r) => r.room.productsPerShelf, locs = (r) => placesOf(r.room, r.geometry).locs;
     const la = locs(a), lb = locs(b);
     moves = [...a.slotOf.keys()].sort(byKey).map((p) => ({ product: p, from: la[Math.floor(a.slotOf.get(p) / per(a))].id, to: lb[Math.floor(b.slotOf.get(p) / per(b))].id }));
