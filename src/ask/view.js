@@ -139,7 +139,7 @@
       el("h2", { id: "ask-why-head" }, m.head), el("p", { class: "label" }, m.intro),
       m.notice && el("p", { class: "notice" }, m.notice),
       el("div", { lang: m.lang === W.lang ? null : m.lang }, el("p", { class: "headline small" }, m.headline), m.rest && el("p", null, m.rest), m.causes && el("p", null, m.causes),
-        m.moment && el("p", { class: "hint" }, m.moment), table(el, m.table), m.problems && list(el, W.problemsHead, m.problems, "problems"),
+        table(el, m.table), m.problems && list(el, W.problemsHead, m.problems, "problems"),
         el("details", null, el("summary", null, m.assumed.head), el("ul", null, m.assumed.items.map((i) => el("li", null, i))))));
   }
 
@@ -164,6 +164,8 @@
     const whatIf = el("button", { type: "button", class: "secondary" }, W.shelvesOpen);
     whatIf.addEventListener("click", () => on("room", { open: true, whatIf: true }));
     pasteRun.addEventListener("click", () => { if (paste.value.trim()) on("paste", { text: paste.value }); });
+    const watchDay = el("button", { type: "button", class: "primary", id: "ask-watch-day", "data-watch-day": "", hidden: true }, W.watchDay);
+    watchDay.addEventListener("click", () => on("watch", {}));
     return el("div", { class: "page" },
       el("a", { href: "#ask-answer", class: "skip" }, W.skip),
       el("header", { class: "top" }, el("div", null, el("h1", null, W.title), el("p", { class: "tagline" }, W.tagline),
@@ -189,8 +191,11 @@
         el("div", { id: "ask-more", class: "answerslot" }),
         el("div", { id: "ask-why", class: "answerslot" }),
         el("section", { class: "coming", "aria-labelledby": "ask-coming" }, el("h2", { id: "ask-coming" }, W.shelvesHead), el("p", null, W.shelvesText), el("p", null, whatIf)),
-        el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText), el("p", { id: "ask-watch-room", class: "notice" }),
-          el("p", null, el("a", { href: links.threeD, class: "button" }, W.watchLink))),
+        el("section", { class: "watch", "aria-labelledby": "ask-watch" }, el("h2", { id: "ask-watch" }, W.watchHead), el("p", null, W.watchText),
+          // the day itself (page.js watchLine): the button is there when the answer shown has a day to play; the room's sentence when it is a room
+          el("p", { id: "ask-watch-what", class: "hint" }), el("p", { id: "ask-watch-room", class: "notice" }),
+          el("p", { class: "actions" }, watchDay, el("a", { href: links.threeD, class: "button secondary" }, W.watchLink)),
+          el("p", { id: "ask-watch-note", class: "notice", role: "status", "aria-live": "polite" })),
         el("section", { class: "glossary", "aria-labelledby": "ask-words" }, el("h2", { id: "ask-words" }, W.wordsHead),
           el("dl", null, W.glossary.map(([t, d]) => [el("dt", null, t), el("dd", null, d)])))),
       el("footer", null, el("p", null, W.credit, " ", el("a", { href: W.creditLink }, W.creditLink)), el("p", null, W.licence)),

@@ -144,15 +144,19 @@
 
   whyHead: (n) => `And if you stay at ${n} picker${n === 1 ? "" : "s"}?`,
   whyIntro: (n, deadline) => `The same day with ${n} picker${n === 1 ? "" : "s"}, every order due by ${deadline}: which orders are late, and where their time went.`,
-  whyMoment: "The 3D view will open at that moment; it cannot yet.",
   whyAssumed: "What this answer assumed",
 
   shelvesHead: "What if I move my shelves?",
   shelvesText: "Under \"Your warehouse\" your room as it is stands beside the room you would change, on your own orders. It says whether everything fits and how far people walk, and its button plays the day in your room.",
   shelvesOpen: "Try a change",
   watchHead: "Watch it in 3D",
-  watchRoom: "The 3D warehouse is the shoe warehouse of the example: your room cannot be watched in 3D yet.",
-  watchText: "The 3D warehouse shows pickers, aisles and packing as they move, at work from the moment it opens. This example's day cannot be chosen from here yet.",
+  watchText: "The 3D warehouse shows pickers, aisles and packing as they move, at work from the moment it opens.",
+  watchDay: "Watch this day in 3D",
+  watchWhat: "Plays one try of the answer above in the shoe warehouse, with the crew the answer names. The day stays in this browser: nothing is sent.",
+  watchBusy: "Getting the day ready…",
+  watchRoom: "The 3D view shows the shoe warehouse; the day of your own room is not played there.",
+  watchBlocked: "This browser did not keep the day for the 3D page (site data is switched off or full). The answer stays here: allow site data or free some space, then press the button again.",
+  watchFailed: (why) => `This day could not be made ready for the 3D page (${why}).`,
   watchLink: "Open the 3D warehouse",
 
   wordsHead: "Words used here",
