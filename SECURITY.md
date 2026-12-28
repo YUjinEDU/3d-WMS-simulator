@@ -16,4 +16,5 @@ reads and computes your orders in your browser; the lab reads the files you give
 - A vulnerability in a package we depend on is reported to that package; tell us too if our use makes it reachable.
 
 ## Which versions
-There is no release yet. The newest commit of the default branch is the version that is looked after.
+The newest commit of the default branch is the version that is looked after; it is what the page is published from. A repair goes there and into
+the next release, not into older releases.

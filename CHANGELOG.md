@@ -1,9 +1,12 @@
 # Changelog
 
-All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); there is no release yet, so everything
-is under Unreleased.
+All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+Nothing yet.
+
+## [0.1.0] - 2026-12-28
 
 The first release. A warehouse at work in 3D in your browser. Give it a day of your orders and your room, and it plays the day through,
 person by person, to answer: how many pickers and packers you need, why orders are late, and whether moving shelves would change how far
@@ -114,3 +117,6 @@ people walk.
 ### Removed
 - The demo of the upstream project (its A-J routing demo, history popup, mock `/api`, `axios`, `server.js`, `express` in the page's
   server, the copy of `OrbitControls`, the font file `helvetiker.json`) and every file of it. `docs/design/upstream-inventory.md`.
+
+[Unreleased]: https://github.com/YUjinEDU/3d-WMS-simulator/compare/v0.1.0...main
+[0.1.0]: https://github.com/YUjinEDU/3d-WMS-simulator/releases/tag/v0.1.0

@@ -79,8 +79,7 @@ many orders were not packed instead:
 
 - **why**: "Every order of the file is packed on each of the 3 tries." or "Not every order of the file is packed: …
   held as an exception at packing; … with every line short; … still open when the run ended."
-- **people** (`crew.js`, `crewWords.js`, the people answer's own files): not in this branch. A patch is the one commit of
-  branch `YUjinEDU/product-model-check-people-patch`: an order held or still open makes a try unfinished and the
+- **people** (`lab/lib/crew.js`, `crewWords.js`): an order held or still open makes a try unfinished and the
   problem line says how many and why; an order whose every line is short counts as done (as short picks already do)
   and is said in the assumptions; with every order packed the assumptions say that.
 

@@ -1,6 +1,6 @@
 {
   "name": "warehouse-whatif",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "Drop in your order file and see what happens before you hire people or move shelves: how many pickers you need, why orders are late, whether moving shelves would help. A browser page, a command line and a 3D warehouse; runs on your computer, nothing is sent anywhere.",
   "keywords": [
