@@ -3,8 +3,8 @@ on: [push, pull_request]
 permissions:
   contents: read
 # No run is stopped by a newer commit: a stopped run is reported as "cancelled", and nobody learns whether that commit was good.
-# Work branches get a short list instead (job "plan", scripts/ci_plan.js): Node 22 and the screens they changed. main, the
-# integration branch, pull requests and a commit message with [full] get everything.
+# Work branches get a short list instead (job "plan", scripts/ci_plan.js): Node 22 and the screens they changed. main,
+# pull requests and a commit message with [full] get everything.
 jobs:
   plan:
     runs-on: ubuntu-latest

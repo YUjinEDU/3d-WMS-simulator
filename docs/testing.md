@@ -80,7 +80,7 @@ or a panel wait for CI, or run them by name.
 
 ## What CI runs
 
-`scripts/ci_plan.js` decides per commit. `main`, the integration branch, pull requests and a commit message with `[full]` get every job on Node
+`scripts/ci_plan.js` decides per commit. `main`, pull requests and a commit message with `[full]` get every job on Node
 20, 22 and 24. The `quick` job is four parts side by side (`check`, `session`, `gates`, `lab`). Any other branch gets them on Node 22 and the browser checks of the screens it changed; the rest runs when
 the work is merged. No run is stopped by a newer commit, so every red mark is a check that failed. A check that fails now and then is
 repaired, not repeated: wait for a state, never for a time (`settle()` in `scripts/test_ask_page.js`, `waitFor()` in `scripts/e2e/cdp.js`).
