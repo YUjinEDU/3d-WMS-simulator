@@ -207,6 +207,16 @@ async function film(cdp, url, lang, text, day, moment, keep) {
     const c = document.createElement("div"); c.id = "film-cover";
     Object.assign(c.style, { position: "fixed", left: "0", top: "0", bottom: "0", width: x + "px", background: [document.body, document.documentElement].map((e) => getComputedStyle(e).backgroundColor).find((b) => b && !/^(transparent|rgba\\(.*, 0\\))$/.test(b)) || "#fff", zIndex: "50", pointerEvents: "none" });
     document.body.append(c); return x; })()`);
+  // The same above step 1: the box begins in the middle of the form's introduction, whose line was cut along its length.
+  const above = await read(`(() => { const step = document.querySelector('#rm-now-aisles').closest('.rm-stepbox').getBoundingClientRect(), bar = document.querySelector('#ask-room-form .rm-stage-bar').getBoundingClientRect();
+    const y = Math.floor(Math.min(step.top, bar.top)), c = document.createElement("div"); c.id = "film-cover-top"; if (y <= ${box.y}) return { y: 0, cut: [] };
+    Object.assign(c.style, { position: "fixed", left: "0", top: "0", right: "0", height: y + "px", background: [document.body, document.documentElement].map((e) => getComputedStyle(e).backgroundColor).find((b) => b && !/^(transparent|rgba\\(.*, 0\\))$/.test(b)) || "#fff", zIndex: "50", pointerEvents: "none" });
+    document.body.append(c);
+    // a line of text that begins under the cover and ends below it would be cut again
+    const cut = [], walk = document.createTreeWalker(document.querySelector('#ask-room-form'), NodeFilter.SHOW_TEXT), r = document.createRange();
+    for (let n; (n = walk.nextNode());) { if (!n.data.trim()) continue; r.selectNodeContents(n); for (const b of r.getClientRects()) if (b.width && b.top < y - 1 && b.bottom > y + 1) cut.push(n.data.trim().slice(0, 60)); }
+    return { y, cut }; })()`);
+  if (above.cut.length) throw Error(`room3d ${lang}: the picture's top edge cuts "${above.cut[0]}"`);
   const clip = () => ({ x: box.x, y: at.scroll + box.y, width: box.w, height: box.h, scale: FW / box.w });
   const plus = await read("(() => { const r = document.querySelector('#rm-now-aisles ~ .rm-plus').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
   const hold = async (sec, note) => { for (let i = 0, n = Math.round(sec * FPS); i < n; i++) await shot("form", clip(), { note: i === 0 ? note : undefined }); };
@@ -233,7 +243,7 @@ async function film(cdp, url, lang, text, day, moment, keep) {
   const kept = { lang, room: ROOM, from, formRoom, fps: FPS, size: [FW, FH], speed: SPEED, start: START, still, found,
     follow: { gap: follow.followGap, clear: follow.followClear, zone: follow.followZone }, crew: over.facts.crew, room3d: over.facts.room,
     answerCrew: { pickers: day.scenario.pickers, packers: day.scenario.packers }, endTick: over.facts.endTick, bar: over.bar.replace(/\s+/g, " ").trim(), cardOpen: over.card,
-    ticks: [over.facts.tick, end.tick], formBox: box, formCover: cover, drawing: fits, frames: frames.map(({ file, t, cut, note, tick }) => ({ file, t, cut, note, tick })) };
+    ticks: [over.facts.tick, end.tick], formBox: box, formCover: cover, formCoverTop: above.y, drawing: fits, frames: frames.map(({ file, t, cut, note, tick }) => ({ file, t, cut, note, tick })) };
   fs.writeFileSync(path.join(keep, "frames.json"), JSON.stringify(kept, null, 1));
   console.log(`room3d ${lang}: ${frames.length} pictures, ${(frames.length / FPS).toFixed(1)} s (follow ${cuts.follow.length}, form ${cuts.form.length}, over ${cuts.over.length}); `
     + `following ${found.id} at tick ${found.tick} (gap ${follow.followGap} m); form ${from} -> ${formRoom}; crew ${JSON.stringify(over.facts.crew)}, answer ${JSON.stringify(kept.answerCrew)}; bar "${kept.bar}"`);

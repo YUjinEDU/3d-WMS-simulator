@@ -827,6 +827,27 @@ async function pageRun(search, steps, engine, { noWords = false } = {}) {
         ok(id("ask-watch-day").hidden === false && id("ask-watch-what").textContent === VW.busiest("2023-01-12"), `watch: several days offer the busiest, named ("${id("ask-watch-what").textContent}")`);
         answerOf = () => Promise.resolve(ex()); cw = false; win.AskEngine = undefined;
       }, eng);
+      // 1b. of several days, the day chosen in the answer goes to the form too, without building it again; both days: none
+      await pageRun("?lang=en", async ({ doc, win, find, settle }) => {
+        const id = (x) => doc.getElementById(x), keep = { orders: [] }, given = [];
+        stub(win, keep);
+        const mount = win.AskRoom.mount;
+        win.AskRoom.mount = (...a) => ({ ...mount(...a), setDay: (d) => given.push(d) });
+        id("ask-room-open").listeners.click[0](); await settle();
+        answerOf = () => Promise.resolve(JSON.parse(JSON.stringify(SAVED.week)));
+        choose(find, csv("week.csv")); await settle();
+        const mounts = keep.orders.length, day = async (d) => { const select = find((n) => n.tagName === "select" && n.attributes.id === "ask-day"), form = find((n) => n.tagName === "form" && n.children.some((c) => c === select)); select.value = d; form.listeners.submit[0]({ preventDefault() {} }); await settle(); };
+        await day("2023-01-11");
+        ok(asks.at(-1).options.day === "2023-01-11" && given.join() === "2023-01-11" && keep.orders.length === mounts, `form: the day chosen in the answer (${given.join()}; the form built ${keep.orders.length - mounts} more times)`);
+        keep.o.onPeople({ room: cart, unit: "m" }); await settle();
+        ok(asks.at(-1).options.day === "2023-01-11" && given.length === 1, `form: asked for the room, the day stays (${asks.at(-1).options.day})`);
+        await day("");
+        ok(asks.at(-1).options.day === undefined && given.length === 2 && given[1] === undefined && keep.orders.length === mounts, "form: both days again: no day given");
+        await day("2023-01-10");
+        await day("2023-01-10");
+        ok(given.length === 3 && given[2] === "2023-01-10", `form: the same day twice is given once (${given.length})`);
+        answerOf = () => Promise.resolve(ex()); win.AskEngine = undefined;
+      }, eng);
       // 2. an old request touches nothing: a slow first file answering (and read) after a second one
       await pageRun("?lang=en", async ({ doc, win, head, find, settle }) => {
         const id = (x) => doc.getElementById(x), keep = { orders: [] }, late = [];

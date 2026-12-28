@@ -4,7 +4,11 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
-Nothing yet.
+**Repaired**
+- *My orders*: of a file of several days, the room form now follows the day chosen under the answer (its drawing, the one round it
+  walks and the pace it suggests); it stayed on the file's first day.
+- The simulator on a phone in English: the choice of role shows "Researcher" whole; it said "Researc".
+- The README's film of an own room: the line cut at the top of the form is gone.
 
 ## [0.1.0] - 2026-12-28
 

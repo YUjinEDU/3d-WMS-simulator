@@ -266,6 +266,7 @@ function freeOf(c) {
 
 // The front page, the simulator at /, as a visitor lands in it (the day running, the card): a picture in both languages at five widths (front/<lang>-<width>.png) and one fact each, which
 // fails the job: the header keeps its entries inside the window, on one row (the wordmark, "My orders", Enlarge on a phone too), with the name it should have at that width
+// and the role choice as wide as its longest name needs
 // (the whole name from 1280 px and from 800 to 1100 px, "3D WMS" between and below, the mark alone on a phone: docs/design/static-site.md).
 async function front(b, base) {
   const { send, ev, waitFor, sleep } = b, dir = path.join(out, "front"), rows = [], problems = [];
@@ -288,7 +289,11 @@ async function front(b, base) {
     const seen = JSON.parse(await ev(`JSON.stringify((() => {
       const h = document.querySelector('.wm_monitor .wm_header'), box = h.getBoundingClientRect(), mark = h.querySelector('b'), at = (e) => { const r = e.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
       const shown = (e) => e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
-      return { window: document.documentElement.clientWidth, height: Math.round(box.height), scroll: h.scrollWidth, name: mark.innerText.trim(), markShown: getComputedStyle(mark, '::before').display !== 'none',
+      // the role choice beside a copy as wide as its longest name needs: narrower, and a name is cut ("Researc")
+      const role = h.querySelector('select[data-role]'), copy = role.cloneNode(true);
+      copy.style.cssText = 'position:absolute;visibility:hidden;width:max-content;max-width:none'; h.append(copy);
+      const roles = { has: +role.getBoundingClientRect().width.toFixed(1), needs: +copy.getBoundingClientRect().width.toFixed(1) }; copy.remove();
+      return { window: document.documentElement.clientWidth, height: Math.round(box.height), scroll: h.scrollWidth, name: mark.innerText.trim(), roles, markShown: getComputedStyle(mark, '::before').display !== 'none',
         items: [...h.children].filter(shown).map((e) => ({ text: (e.innerText || e.textContent || e.tagName).trim().slice(0, 20), ...at(e) })),
         orders: shown(h.querySelector('[data-orders]')), enlarge: shown(h.querySelector('[data-view-all]')) };
     })())`));
@@ -300,6 +305,7 @@ async function front(b, base) {
     if (!seen.markShown) bad.push("the mark of the wordmark is not there");
     if (!seen.orders) bad.push("no My orders in the header");
     if (!seen.enlarge) bad.push("no Enlarge in the header");
+    if (seen.roles.has < seen.roles.needs - 0.5) bad.push(`the role choice is ${seen.roles.has} px wide, its longest name needs ${seen.roles.needs}`);
     if (seen.scroll > seen.window + 1) bad.push(`the header is ${seen.scroll} px wide in a ${seen.window} px window`);
     if (seen.height > 60) bad.push(`the header is ${seen.height} px high: an entry is on a second row`);
     for (const it of seen.items) if (it.right > seen.window + 1 || it.left < -1) bad.push(`"${it.text}" is outside the window (${it.left}..${it.right})`);

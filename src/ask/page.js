@@ -166,9 +166,9 @@
       if (!cur()) return;
       if (here.inRoom && !window.AskEngine) return void show({ ...here, kind: "unavailable" }); // the stand-in: the example's only
       let text = req.text;
-      // the room form counts the file as the engine reads it
+      // the room form counts the file as the engine reads it, on the day chosen
       const cols = req.options && req.options.columns, read = text !== undefined ? Promise.resolve(text) : engine.text ? engine.text({ name, file: req.file }) : null;
-      if (read) read.then((t) => cur() && roomForm({ text: t, columns: cols }), () => {});
+      if (read) read.then((t) => cur() && roomForm({ text: t, columns: cols, day: request.options.day }), () => {});
       // only the stand-in wants text (the engine decodes the bytes)
       if (text === undefined && !window.AskEngine) {
         show({ ...here, kind: "reading" });

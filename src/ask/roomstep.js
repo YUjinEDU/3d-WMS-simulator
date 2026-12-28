@@ -46,7 +46,13 @@
       if (o !== undefined) orders = o;
       const slot = document.getElementById("ask-room-form"), lang = page.lang();
       if (!page.open() || !slot) return;
-      if (shown && shown.slot === slot && same(shown.orders, orders) && shown.lang === lang) { const a = shown.api, s = a && (a.inner ? a.inner() : a); if (whatIf && s && s.whatIf) s.whatIf(); return; }
+      if (shown && shown.slot === slot && same(shown.orders, orders) && shown.lang === lang) {
+        const a = shown.api, s = a && (a.inner ? a.inner() : a), dayOf = (x) => (x && x.day) || undefined;
+        if (dayOf(shown.orders) !== dayOf(orders) && s && s.setDay) s.setDay(dayOf(orders)); // the same file, another day chosen in the answer
+        shown.orders = orders;
+        if (whatIf && s && s.whatIf) s.whatIf();
+        return;
+      }
       if (!window.AskRoom || !window.AskRoomLab || !RMW(lang)) return void files().then(() => form(undefined, whatIf), () => { slot.textContent = W().roomStep.notLoaded; });
       shown = { slot, orders, lang };
       const where = () => { const a = shown.api, s = a && (a.inner ? a.inner() : a); return s && s.state ? s.state().where : null; };

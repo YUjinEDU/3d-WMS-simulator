@@ -1407,6 +1407,11 @@ Found on the way: filled from aisle 1, the grouped list left webshop's third ais
 aisles than the room (as `rooms --where` does), so a shop with an empty aisle has to leave it out of the room.
 Without `--where` nothing changes: the goldens, the saved answers and test:lab are as they were.
 
+**The day in the form (2026-12-28).** In a file of several days the form draws, walks its one round and says its own pace on
+one day: the first the comparison uses, and for the pace the first day people answer. When the visitor chooses a day under the
+answer, all three are of that day (`orders.day`, `api.setDay(day)`; roomstep.js hands it on without building the form again, so
+the room, the open "What if" and the list stay). "What if I change it?" still compares the two rooms over the file's days.
+
 **The list in the form (2026-12-27, the data; its questions follow).** `api.setList(text, { parts, numbering, columns })`
 of `AskRoom.mount` reads the list against the file's products with `listForm`, and `lab/lib/listPlace.js` reads it once more
 (`listWhere`, the steps people take, now shared with `question.js`) to place it on each room the form counts (`listOn`). Read,
