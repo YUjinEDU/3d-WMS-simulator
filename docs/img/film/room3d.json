@@ -14,7 +14,7 @@
  ],
  "endTick": 66400,
  "minute": 276.67,
- "ref": "39c9e3e0cd4cb33333ff8de8f147b5f493227ffa",
+ "ref": "d09231a0baf97523b89f57dcb74f8a10c4b28bf1",
  "moment": {
   "k": 1,
   "id": "P2",
@@ -85,11 +85,11 @@
     "webp": {
      "width": 720,
      "q": 48,
-     "bytes": 767118
+     "bytes": 755236
     },
     "jpg": {
      "q": 2,
-     "bytes": 194409
+     "bytes": 194272
     }
    }
   },
@@ -141,11 +141,11 @@
     "webp": {
      "width": 720,
      "q": 48,
-     "bytes": 751378
+     "bytes": 760916
     },
     "jpg": {
      "q": 2,
-     "bytes": 190687
+     "bytes": 190826
     }
    }
   }
