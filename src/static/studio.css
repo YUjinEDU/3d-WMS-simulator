@@ -259,7 +259,7 @@ body:has(.wm_monitor) #BuildInfo { bottom:4px; right:7px; color:#666663; backgro
   .wm_header b::before { display:block; }
   .wm_header { gap:1px; padding:0 3px; }
   .wm_monitor .wm_header>button,.wm_monitor .wm_header>a[data-orders] { padding:3px 2px; } /* as specific as the rule at 1450 px that gives them 6px 4px */
-  .wm_header select { max-width:70px; }
+  .wm_monitor .wm_header [data-role] { appearance:none; font-size:10px; padding:3px 12px 3px 4px; background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5' fill='none' stroke='%23565752' stroke-width='1.2'%3E%3Cpath d='M1 1l3 3 3-3'/%3E%3C/svg%3E") no-repeat right 3px center/7px; } /* as specific as it has to be: the role choice's own rule further down gave it 12px, and "Researcher" was cut; a small arrow of its own */
 }
 .wm_crew header :is(strong,span,button) { white-space:nowrap; }
 [data-act="walk"] { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0 M5 12l2-4 5-1 4 5h4 M12 7l-2 7 5 3v5 M10 14l-2 4-4 3'/%3E%3C/svg%3E"); }

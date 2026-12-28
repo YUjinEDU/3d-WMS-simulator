@@ -1,11 +1,12 @@
 // "Your warehouse": the form where a visitor says what the room looks like, the drawing that follows every number, the room
 // changed beside it, and the first line of the rooms tool between them (docs/design/two-rooms.md, "What the visitor sees").
 // Self-contained: AskRoom.mount(element, orders, options) shows it in the element and calls back with the room.
-//   orders: null (no file yet), { text } (the order file as text, with the page's columns and dateOrder if chosen) or { items }
+//   orders: null (no file yet), { text } (the order file as text, with the page's columns, dateOrder and day if chosen) or { items }
 //   options: { lang, words (the page's words of that language, or their .room), onRoom(room), onPeople(room) (the button is
 //              shown only when it is given; beforePeople: a node of the page's own shown just before it, the deadline),
 //              shown only when it is given), address (true: the room is kept in ?room= and ?then=), lab (see below) }
 //   api.setList(text, settings): the visitor's list of where products stand (docs/design/two-rooms.md, "The list in the form")
+//   api.setDay(day): of a file of several days, the day chosen in the answer (also orders.day); none: the first day compared
 // The counting is the lab's own (lab/lib/roomCount.js, rooms.js, roomWords.js, orders.js readTable), injected as `lab`; in
 // the page it comes from roomlab.js beside this file (src/ask/make/room_lab.js, built by webpack), loaded here when missing,
 // and so is room.css. Every string is set as text; attributes come from this file or from numbers it computed. Uses a small
@@ -143,15 +144,21 @@
       items = t.items;
     }
     if (!items.length) return { error: "the file has no order rows" };
-    const inputs = lab.rc.dayInputs(items), { chosen } = lab.rc.chooseDays(inputs, lab.rooms.DAYS), day = lab.rc.prepareDay(inputs, chosen[0].day);
-    // paceDay: people's first day answered (orderDay plan), the day they count a pace on.
+    const inputs = lab.rc.dayInputs(items);
     const split = orders.text && lab.splitDays ? lab.splitDays(String(orders.text), { which: "largest", columns: orders.columns, dateOrder: orders.dateOrder }) : null;
-    const ask = split && split.ok ? lab.dayPlan(split, {}).asks[0] : null, paceDay = ask && inputs.days.some((d) => d.day === ask.day) ? ask.day : inputs.days.length === 1 ? inputs.days[0].day : day.day;
-    const lines = new Map();
-    for (const [p, t] of day.all) lines.set(p, t.lines);
     let units = 0, count = 0, rows = 0;
     for (const os of inputs.ordersByDay.values()) for (const o of os) { count++; rows += o.lines.length; for (const l of o.lines) units += l.qty; }
-    return { items, inputs, day, paceDay, products: inputs.products.length, oneDay: !day.otherDays, days: inputs.days.length, lines, rows, orders: count, unitsPerOrder: count ? units / count : null };
+    return onDay(lab, { items, inputs, split, products: inputs.products.length, days: inputs.days.length, rows, orders: count, unitsPerOrder: count ? units / count : null }, orders.day);
+  }
+  /** The file on the day of the drawing, the round and the pace: the one chosen in the answer, else (none, or not a day of
+   * the file) the first day the comparison uses. paceDay: people's first day answered (orderDay plan), the day they count a pace on. */
+  function onDay(lab, file, chosen) {
+    const { inputs, split } = file, has = (d) => inputs.days.some((x) => x.day === d), given = chosen && has(chosen) ? chosen : null;
+    const day = lab.rc.prepareDay(inputs, given || lab.rc.chooseDays(inputs, lab.rooms.DAYS).chosen[0].day);
+    const ask = split && split.ok ? lab.dayPlan(split, {}).asks[0] : null, paceDay = given || (ask && has(ask.day) ? ask.day : inputs.days.length === 1 ? inputs.days[0].day : day.day);
+    const lines = new Map();
+    for (const [p, t] of day.all) lines.set(p, t.lines);
+    return Object.assign(file, { day, paceDay, oneDay: !day.otherDays, lines, byCarry: null });
   }
   // The visitor's list (lw: listPlace.js listWhere) on room s: product -> place id; null: none, or it does not fit.
   const listOn = (lab, lw, s) => { const p = lw && lab.listOn(lw, formOf(lab.rc, s)); return p && p.ok ? p.list : null; };
@@ -841,8 +848,9 @@
       update(null);
       return list && list.form;
     }
+    function setDay(day) { if (ok) { onDay(lab, ok, day); update(null); } }
     update(null);
-    api = { ready: true, state: () => JSON.parse(JSON.stringify(st)), open: () => open, whatIf: () => { open = true; update(null); }, payload, setList, model: () => drawn, settle: () => settled, element };
+    api = { ready: true, state: () => JSON.parse(JSON.stringify(st)), open: () => open, whatIf: () => { open = true; update(null); }, payload, setList, setDay, model: () => drawn, settle: () => settled, element };
     return api;
   }
 

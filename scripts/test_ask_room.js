@@ -479,6 +479,34 @@ for (const [W, lang] of [[EN, "en"], [KO, "ko"]]) for (const unit of ["m", "ft"]
   ok(!kept[0] && kept[2] && kept[3] && kept[4], `${lang} ${unit}: "${W.key.packing}" left out or kept where it should not be: ${kept}`);
 }
 
+// ---------- the day chosen in the answer ----------
+// A file of several days, one day chosen under the answer: the drawing, the round and the pace are of that day, the pace the
+// one people count on it; the form is not built again, so the room, the open "What if" and the list stay; no day: as before.
+{
+  for (const name of ["candles", "webshop"]) {
+    const p = page(name, { search: "?room=4-6-1.4-4-6-m-f" }), first = JSON.stringify(p.api.model()), kept = JSON.stringify(p.api.state()), days = Room.readOrders(lab, { text: FILES[name] }).inputs.days.map((d) => d.day), seen = new Set();
+    ok(days.length > 1, `day ${name}: a file of one day tests nothing`);
+    for (const day of days) {
+      p.api.setDay(day); p.run();
+      const f = Room.readOrders(lab, { text: FILES[name], day }), st = p.api.state(), m = p.api.model(), q = open({ text: FILES[name], encoding: null }, { day, room: { ...Room.formOfRoom(rc, st.now), products: "fronts" } }, null), of = q.forDay(q.asks[0]);
+      ok(f.day.day === day && f.paceDay === day && q.asks[0].day === day, `day ${name} ${day}: the form draws ${f.day.day} and counts its pace on ${f.paceDay}, people on ${q.asks[0].day}`);
+      ok(Math.abs(m.pace.own - of.room.data.pace.own) <= 0.5, `day ${name} ${day}: the form's pace ${m.pace.own}, people's ${of.room.data.pace.own}`);
+      const c = rc.countRoom(Room.formOfRoom(rc, st.now), rc.prepareDay(f.inputs, day), { rule: "fronts" }), r = Room.roundOf(lab, c, { ...f, byCarry: undefined }, rc.TOTE_UNITS), w = lab.roomWords.words("en");
+      ok(m.now.round === EN.round(r.orders, w.num(r.orders), w.len(r.metres, "m")) && p.one("rm-round").textContent === m.now.round, `day ${name} ${day}: the round is "${m.now.round}", not that day's`);
+      ok(JSON.stringify(m) === JSON.stringify(Room.modelOf(lab, EN, "en", st, f)), `day ${name} ${day}: not what a form opened on that day shows`);
+      ok(JSON.stringify(st) === kept && p.api.open(), `day ${name} ${day}: the room or the open "What if" changed`);
+      seen.add(JSON.stringify(m.now.drawing));
+    }
+    ok(seen.size === days.length, `day ${name}: ${seen.size} drawings for ${days.length} days`);
+    for (const none of [undefined, "", "1999-01-01"]) { p.api.setDay(days.at(-1)); p.api.setDay(none); p.run(); ok(JSON.stringify(p.api.model()) === first, `day ${name}: ${JSON.stringify(none)} is not the form as it opens`); }
+  }
+  const p = page("webshop"); p.api.setList(read("lab/samples/people/webshop_places.csv"), { parts: "aisle=1 bay=2 shelf=3" });
+  const before = JSON.stringify(p.api.payload()); ok(p.api.payload().list, "day: no list to keep");
+  p.api.setDay(Room.readOrders(lab, { text: FILES.webshop }).inputs.days.at(-1).day); p.run();
+  ok(JSON.stringify(p.api.payload()) === before, "day: the visitor's list went with the day");
+  for (const name of ["example", "undated"]) { const one = page(name), m = JSON.stringify(one.api.model()); one.api.setDay("2023-01-12"); one.run(); ok(JSON.stringify(one.api.model()) === m, `day ${name}: a file of one day changed`); }
+}
+
 // ---------- one round ----------
 {
   // On every trip of the example and of two days, in rooms of each size: the drawn way is as long as the count's.
@@ -604,8 +632,8 @@ function timing() {
   // (2026-12-27) for a slow pace counted and said, and what one line of the file is, beside the question; 79,000 (2026-12-27)
   // for where the packing table stands (three choices, a ready change, the products kept on their shelves when it moves); 81,000
   // (2026-12-27) for the visitor's list of where products stand counted in both rooms and the line; 82,000 (2026-12-27) for its
-  // field; 83,000 (2026-12-27) for "I don't know" said beside the drawing as assumed, and what best sellers moved are worth without it; 84,000 (2026-12-27) for the pace counted on people's first day and the room behind the # of the address (addressWith, never sent to the host). Its questions are in roomlist.js, loaded when a list is chosen, under 6,000 bytes.
-  ok(bytes[0] + bytes[1] < 84000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 84,000`);
+  // field; 83,000 (2026-12-27) for "I don't know" said beside the drawing as assumed, and what best sellers moved are worth without it; 84,000 (2026-12-27) for the pace counted on people's first day and the room behind the # of the address (addressWith, never sent to the host); 85,000 (2026-12-28) for the day chosen in the answer (setDay). The list's questions are in roomlist.js, loaded when a list is chosen, under 6,000 bytes.
+  ok(bytes[0] + bytes[1] < 85000, `room.js and room.css are ${bytes[0] + bytes[1]} bytes, more than 85,000`);
   const listBytes = Buffer.byteLength(read("src/ask/roomlist.js").replace(/\r\n/g, "\n"));
   ok(listBytes < 6000, `roomlist.js is ${listBytes} bytes, more than 6,000`);
   console.log(`room.js ${bytes[0]} and room.css ${bytes[1]} bytes; a key press ${times[15].toFixed(1)} ms (median of 30, the example)`);
