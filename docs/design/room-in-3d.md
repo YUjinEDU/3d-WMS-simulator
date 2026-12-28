@@ -1,6 +1,6 @@
 # The visitor's own room in 3D
 
-Status 2026-12-27: built on `YUjinEDU/product-race` (with `product-site`, `product-layout-study` and `product-screen` merged). The spike that asked whether a room can be drawn well enough is `YUjinEDU/product-room3d` (a trial, not merged); this is the room done properly. The answer page's side of "Watch this day in 3D" and the hall's own day are `see-your-day.md`.
+Status 2026-12-27: built on `YUjinEDU/product-race` (with `product-site`, `product-layout-study` and `product-screen` merged). The spike that asked whether a room can be drawn well enough was a trial of half a day that was not merged and is deleted; this is the room done properly. The answer page's side of "Watch this day in 3D" and the hall's own day are `see-your-day.md`.
 
 What the visitor gets: on the answer page they gave their orders and their room and have an answer. "Watch this day in 3D" opens **their** room: the form's aisles, shelves and packing tables, the answer's crew, their orders coming in at their times, people with a tote (a cart when a trip takes more than 8 boxes) walking to the shelves where their products stand, the packers at the tables, and the last order packed at the minute the try says. The aisles carry the form drawing's numbers, on the same side.
 

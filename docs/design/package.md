@@ -68,5 +68,5 @@ can still refuse a name that is too like an existing one when it is published):
 
 ## What the owner has to decide before a first publish
 `private: true` is set, so that nobody publishes by mistake (take it out for the release); the `author` field is left out on purpose; the
-version (0.0.1); whether the licence of the fonts (OFL, `type/LICENSE.txt`) and of three.js (`licenses/three.txt`) in `dist-package/`
+version (0.1.0 since the GitHub release of 2026-12-28, which does not publish to npm); whether the licence of the fonts (OFL, `type/LICENSE.txt`) and of three.js (`licenses/three.txt`) in `dist-package/`
 are enough next to `LICENSE` and `NOTICE.md` (they are copied the same way as for the static site).
